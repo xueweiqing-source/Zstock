@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import db as D          # noqa: E402
-import scrapers as S    # noqa: E402
+from services import providers as S  # noqa: E402
 
 BARS_CAP = 640             # 腾讯接口单次返回上限（实测 640/641 根封顶）
 

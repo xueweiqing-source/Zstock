@@ -1,0 +1,77 @@
+"""数据源统一出口
+
+**对外只从这里 import**。函数名与签名尽量保持与 1.x `scrapers.py` 一致，
+使 `run_pipeline.py` / blueprint 只需改 import 路径，无需改调用逻辑。
+
+命名映射（1.x → 2.0）：
+    fetch_em_popularity   → eastmoney.fetch_popularity
+    fetch_ths_hot         → ths.fetch_hot
+    fetch_em_hk_by_amount → eastmoney.fetch_hk_by_amount
+    fetch_em_hk_by_change → eastmoney.fetch_hk_by_change
+    fetch_quotes_batch    → tencent.fetch_quotes_batch
+    parse_tencent_quote   → tencent.parse_quote
+    fetch_kline           → tencent.fetch_kline
+    fetch_fundamentals    → eastmoney.fetch_fundamentals
+    fetch_news            → eastmoney.fetch_news
+    fetch_indices         → pool.fetch_indices
+    fetch_market_overview → pool.fetch_market_overview
+    build_stock_pool      → pool.build_stock_pool
+
+2.0 新增：
+    fetch_foreign_news    国外新闻 RSS（消息栏国外栏）
+    fetch_stock_detail    东财个股详情（港股 PB 补齐）
+"""
+from __future__ import annotations
+
+from services.providers import eastmoney, pool, rss, tencent, ths
+from services.providers.base import breaker, cache, first_ok, http, now_iso
+
+# ---------- 基础设施（供上层做降级/观测）----------
+base = __import__("services.providers.base", fromlist=["base"])
+
+# ---------- 热股池 ----------
+fetch_em_popularity = eastmoney.fetch_popularity
+fetch_ths_hot = ths.fetch_hot
+fetch_em_hk_by_amount = eastmoney.fetch_hk_by_amount
+fetch_em_hk_by_change = eastmoney.fetch_hk_by_change
+build_stock_pool = pool.build_stock_pool
+
+# ---------- 行情 / K 线 ----------
+fetch_quotes_batch = tencent.fetch_quotes_batch
+parse_tencent_quote = tencent.parse_quote
+fetch_kline = tencent.fetch_kline
+infer_a_market = tencent.infer_a_market
+to_tencent_symbol = tencent.to_tencent_symbol
+
+# ---------- 财务 / 详情 ----------
+fetch_fundamentals = eastmoney.fetch_fundamentals
+fetch_stock_detail = eastmoney.fetch_stock_detail
+em_secucode = eastmoney.em_secucode
+em_secid = eastmoney.em_secid
+
+# ---------- 新闻 ----------
+fetch_news = eastmoney.fetch_news
+fetch_foreign_news = rss.fetch_foreign_news
+fetch_rss_feed = rss.fetch_feed
+
+# ---------- 指数 / 市场概览 ----------
+fetch_indices = pool.fetch_indices
+fetch_index_kline = pool.fetch_index_kline
+fetch_market_overview = pool.fetch_market_overview
+
+__all__ = [
+    # 基础设施
+    "http", "cache", "breaker", "first_ok", "now_iso", "base",
+    # 热股池
+    "fetch_em_popularity", "fetch_ths_hot", "fetch_em_hk_by_amount",
+    "fetch_em_hk_by_change", "build_stock_pool",
+    # 行情
+    "fetch_quotes_batch", "parse_tencent_quote", "fetch_kline",
+    "infer_a_market", "to_tencent_symbol",
+    # 财务
+    "fetch_fundamentals", "fetch_stock_detail", "em_secucode", "em_secid",
+    # 新闻
+    "fetch_news", "fetch_foreign_news", "fetch_rss_feed",
+    # 指数
+    "fetch_indices", "fetch_index_kline", "fetch_market_overview",
+]

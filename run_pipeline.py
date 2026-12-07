@@ -13,7 +13,7 @@ import traceback
 from datetime import datetime, timedelta
 
 import config as C
-import scrapers as S
+from services import providers as S
 import analysis as A
 import report_gen as R
 import db as D

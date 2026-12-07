@@ -68,11 +68,29 @@ USER_AGENT = (
 TOP_N_A = 100
 TOP_N_HK = 100
 
+# ---------- 熔断（PRD §11.2.3 坑 10）----------
+# 东财 push2 是 IP 级限流：连续高频请求后整个域名被掐断（RemoteDisconnected），
+# 且 1.x 的 HTTP_RETRIES=3 线性重试只会把封禁时间拉长。
+# 熔断按 host 维度：连续失败达阈值即打开，冷却期内直接短路不再请求。
+CB_FAIL_THRESHOLD = 5          # 连续失败多少次后打开熔断
+CB_COOLDOWN_SECONDS = 120      # 熔断打开后冷却多久再放行探测
+CB_HALF_OPEN_MAX = 1           # 冷却结束后允许几次试探请求
+
+# ---------- 缓存（PRD §5.1 / §6.1.3）----------
+# 5s 前端轮询不得叠加外网调用：后端 TTL 3s + singleflight 单飞。
+QUOTE_CACHE_TTL = 3            # 行情/指数缓存秒数（交易时段）
+QUOTE_CACHE_TTL_IDLE = 30      # 非交易时段降频缓存秒数
+
 # ---------- 数据源标识 ----------
 SRC_EASTMONEY = "东方财富"
 SRC_THS = "同花顺"
 SRC_TENCENT = "腾讯财经"
 SRC_EM_NEWS = "东方财富7x24快讯"
+SRC_GOOGLE_NEWS = "Google News"
+SRC_CNBC = "CNBC"
+SRC_INVESTING = "Investing.com"
+SRC_BBC = "BBC Business"
+SRC_FT = "Financial Times"
 
 # ---------- 分析参数 ----------
 KLINE_DAYS = 250

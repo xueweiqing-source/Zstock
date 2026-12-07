@@ -13,8 +13,11 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # 代码
+# 注意：这里是逐文件 COPY，新增顶层目录/模块必须同步加进来，否则容器内 ImportError。
 COPY config.py scrapers.py indicators.py analysis.py llm.py \
-     db.py report_gen.py webapp.py run_pipeline.py backtest.py ./
+     db.py db_schema.py report_gen.py webapp.py run_pipeline.py backtest.py ./
+COPY app/ ./app/
+COPY services/ ./services/
 COPY templates/ ./templates/
 COPY static/ ./static/
 COPY deploy/ ./deploy/

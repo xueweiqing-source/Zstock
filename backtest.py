@@ -535,7 +535,7 @@ def load_pool_from_db(since: str = "") -> tuple:
     D.init_db()
     with D.get_conn() as conn:
         sql = ("SELECT code, market, created_at, direction, confidence FROM predictions"
-               + (" WHERE created_at >= ?" if since else "")
+               + (" WHERE created_at >= %s" if since else "")
                + " ORDER BY code, market, created_at")
         rows = D._rows(D._exec(conn, sql, (since,) if since else ()))
     preds_map: Dict[tuple, list] = {}
@@ -699,7 +699,7 @@ def main() -> int:
         with D.get_conn() as conn:
             cur = D._exec(conn, """
                 SELECT p.created_at, p.direction FROM predictions p
-                WHERE p.code=? AND p.market=? ORDER BY p.created_at""", (code, market))
+                WHERE p.code=%s AND p.market=%s ORDER BY p.created_at""", (code, market))
             preds = D._rows(cur)
         if not preds:
             print(f"predictions 表无 {code}.{market} 的预测记录，pred 策略无信号。")

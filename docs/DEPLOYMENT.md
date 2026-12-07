@@ -160,22 +160,33 @@ location ^~ /forecast/ {
 
 > `crontab -l` 空表时返回非零，合并时用临时文件 + `|| true`。
 
-## 八、从旧版（systemd + SQLite）迁移
+## 八、2.0 数据库迁移（仅 MySQL）
+
+2.0 起**只保留 MySQL**（SQLite 后端与 `deploy/migrate_sqlite_to_mysql.py` 已移除；
+如需 1.x 时代的 SQLite → MySQL 迁移脚本，从 git 历史取）。
 
 `install-docker.sh` 已内置自动迁移。若需手动：
 
 ```bash
-# 1. 备份
-cp /var/www/stock-forecast/data/forecast.db /tmp/forecast.db.bak
+# 1. 备份（务必先备份）
+docker compose exec -T mysql mysqldump -uzstock -p"$DB_PASSWORD" zstock > /tmp/zstock.bak.sql
 
-# 2. 在容器里迁移
-docker compose exec web python deploy/migrate_sqlite_to_mysql.py --sqlite data/forecast.db
+# 2. 幂等迁移（唯一 schema 源：deploy/schema/schema_2_0.sql）
+docker compose exec -T web python deploy/migrate_2_0.py
 
-# 3. 校验
-docker compose exec web python -c "import db as D; print(D.list_runs(5))"
+# 3. 先看要做什么、确认无误再执行
+docker compose exec -T web python deploy/migrate_2_0.py --dry-run
+
+# 4. 校验
+docker compose exec -T web python -c "import db as D; D.init_db(); print(D.list_runs(5))"
 ```
 
-迁移脚本可重复执行（`INSERT IGNORE`，已存在的行跳过）。
+迁移脚本可重复执行（建表 `CREATE TABLE IF NOT EXISTS`；加列/加索引先查
+`information_schema` 再执行 —— MySQL 8.0 **不支持** `ADD COLUMN IF NOT EXISTS` /
+`CREATE INDEX IF NOT EXISTS`）。对已有库可用 `--expect-existing` 防止误对空库执行。
+
+> 时区依赖：2.0 的市场交易时段状态机（`services/session.py`）用 `zoneinfo`，
+> slim 镜像/Windows 需 `tzdata`（已列入 `requirements.txt`）。
 
 ## 九、故障排查
 

@@ -82,15 +82,18 @@ Zstock/
 ├── backtest.py             # 策略回测器（纯 Python）：资金曲线/回撤/胜率/夏普 + CLI
 ├── analysis.py             # 三层打分 + 交叉验证 + 大盘预测 + 消息情绪
 ├── llm.py                  # LLM 研判（OpenAI 兼容，可降级）
-├── db.py                   # 数据层：MySQL（生产）/ SQLite（本地兜底）
+├── db.py                   # 数据层：MySQL（2.0 起仅 MySQL，SQLite 后端已移除）
 ├── report_gen.py           # HTML 报告生成（无 JS、内联样式、涨红跌绿）
-├── webapp.py               # Flask 平台（登录鉴权 + 多页）
+├── webapp.py               # Flask 平台入口（仅 app = create_app()）
 ├── run_pipeline.py         # cron 主入口
+├── app/                    # 应用工厂 + blueprints（auth/home/predictions/reports/stock/backtest/settings/system）
+├── services/               # 服务层：providers（东财/腾讯/同花顺/RSS）+ session（市场交易时段状态机）
 ├── templates/              # Jinja2 页面模板
 ├── deploy/
 │   ├── install-docker.sh           # Docker 一键部署
 │   ├── backfill_klines.py          # K 线历史回补（后复权，量化底座）
-│   ├── migrate_sqlite_to_mysql.py  # SQLite → MySQL 迁移
+│   ├── migrate_2_0.py              # 2.0 schema 幂等迁移（唯一 schema 源 deploy/schema/schema_2_0.sql）
+│   ├── proxy/                      # 独立 mihomo 代理容器（容器访问国外新闻源）
 │   ├── mysql-tuning.cnf            # MySQL 低内存调优
 │   └── nginx-forecast.conf         # 反代片段
 ├── docs/                   # 部署指南 / 规则调参指南

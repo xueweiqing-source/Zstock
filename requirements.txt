@@ -2,3 +2,5 @@ flask>=3.0
 gunicorn>=21.2
 requests>=2.31
 pymysql>=1.1
+# Windows / slim 镜像无 IANA 时区库，services/session.py 的 zoneinfo 依赖它
+tzdata>=2024.1

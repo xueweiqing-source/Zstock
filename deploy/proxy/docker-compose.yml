@@ -1,0 +1,50 @@
+# Zstock 独立代理容器（mihomo / clash 内核）
+# 目的: 不依赖宿主机 FlClash 客户端, 让 web / worker 容器经代理访问国外数据源
+#
+# 用法:
+#   docker compose -f deploy/proxy/docker-compose.yml up -d
+#   docker compose -f deploy/proxy/docker-compose.yml logs -f proxy
+#   docker compose -f deploy/proxy/docker-compose.yml down
+#
+# 前置:
+#   1. 镜像已拉取并打本地 tag:  docker tag docker.1ms.run/metacubex/mihomo:latest mihomo:local
+#   2. 配置目录 D:/projects/zstock-secrets/mihomo/config.yaml 已生成
+#      (仓库外, 含节点凭据, 严禁入库)
+#
+# 注意: 配置目录必须 rw 挂载 —— mihomo 首次启动要往里缓存 GeoIP/GeoSite 数据。
+
+services:
+  proxy:
+    image: mihomo:local
+    container_name: zstock-proxy
+    restart: unless-stopped
+    # tun 已在配置里关闭, 不需要 NET_ADMIN / /dev/net/tun
+    volumes:
+      - D:/projects/zstock-secrets/mihomo:/root/.config/mihomo
+    ports:
+      # 绑 127.0.0.1, 不对局域网暴露。
+      # 容器间走 http://proxy:7890, 与宿主机端口无关; publish 仅为方便宿主机调试。
+      # 2026-12-07: FlClash 已关闭, 端口改回 7890 / 9090, 宿主机等价于"代理常驻"。
+      - "127.0.0.1:7890:7890"   # mixed-port: HTTP + SOCKS5
+      - "127.0.0.1:9090:9090"   # external-controller (RESTful API)
+    environment:
+      - TZ=Asia/Shanghai
+    healthcheck:
+      test: ["CMD", "/mihomo", "-v"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+# 其他容器引用方式 (在 zstock 主 compose 的 web / worker 里加):
+#   environment:
+#     HTTP_PROXY:  http://proxy:7890
+#     HTTPS_PROXY: http://proxy:7890
+#     NO_PROXY:    localhost,127.0.0.1,mysql,proxy,eastmoney.com,gtimg.cn,10jqka.com.cn
+#   depends_on: [proxy]
+# 并且把 proxy 所在网络加入 web / worker (external network):
+#   networks:
+#     - zstock_proxy_net
+# networks:
+#   zstock_proxy_net:
+#     external: true

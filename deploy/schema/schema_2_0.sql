@@ -1,0 +1,443 @@
+-- ============================================================================
+-- Zstock 2.0 数据库 Schema（单一源，仅 MySQL）
+-- ============================================================================
+-- 用途：这是 Zstock 数据库结构的**唯一**定义来源。db.py 的 init_db() 读本文件，
+--       deploy/migrate_2_0.py 也读本文件做幂等升级。**不要再在 Python 里内嵌 DDL。**
+--
+-- 执行方式（由 migrate_2_0.py 解析，勿直接 mysql < 执行）：
+--   -- @section: tables         直接执行（全部 CREATE TABLE IF NOT EXISTS，天然幂等）
+--   -- @section: alter_columns  先查 information_schema.COLUMNS，列不存在才执行
+--   -- @section: indexes        先查 information_schema.STATISTICS，索引不存在才执行
+--
+-- 为什么分 section：MySQL 8.0 **不支持** `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`，
+--   也不支持 `CREATE INDEX IF NOT EXISTS`（那是 MariaDB 语法），直接执行会报错，
+--   所以这两类语句必须由脚本先探测再决定是否执行。
+--
+-- 类型约定：
+--   1. 现有 7 张表（1.x 遗留）的时间字段保持 VARCHAR(32)，存 "%Y-%m-%d %H:%M:%S"。
+--      原因：1.x 的写入代码直接塞字符串，改类型会破坏现有写入逻辑与既有数据。
+--   2. 2.0 新增表统一用 DATETIME / DATE，便于范围查询与索引。
+--   3. 迁移只做"加列/加表/加索引"，**不删列、不改类型**，保证 1.x → 2.0 可平滑升级。
+--
+-- 字符集：utf8mb4 / utf8mb4_unicode_ci，与 docker-compose.yml 的 mysql 服务一致。
+-- ============================================================================
+
+
+-- @section: tables
+
+-- ---------------------------------------------------------------------------
+-- 一、1.x 现有 7 张表（含 2.0 新增列，全新库一次建齐）
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS runs (
+    run_id          VARCHAR(32)  NOT NULL PRIMARY KEY,
+    generated_at    VARCHAR(32),
+    weekday         VARCHAR(16),
+    news_window     VARCHAR(255),
+    market_trend    VARCHAR(16),
+    market_score    DOUBLE,
+    market_factors  TEXT,
+    market_risks    TEXT,
+    sentiment_score DOUBLE,
+    sentiment_label VARCHAR(32),
+    news_count      INT,
+    stock_count     INT,
+    notes           TEXT,
+    -- 2.0 新增：P0-1 交易日守卫
+    is_trading_day  TINYINT(1)   DEFAULT NULL COMMENT '本期是否为交易日；周末/节假日跑出的预测置 0',
+    skipped_reason  VARCHAR(255) DEFAULT NULL COMMENT '非交易日跳过原因，如 "周末" / "节假日: 国庆"',
+    KEY idx_runs_time (generated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS reports (
+    run_id      VARCHAR(32) NOT NULL PRIMARY KEY,
+    html        LONGTEXT,
+    json_data   LONGTEXT,
+    created_at  VARCHAR(32),
+    CONSTRAINT fk_reports_run FOREIGN KEY (run_id) REFERENCES runs(run_id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS pool_items (
+    id              INT AUTO_INCREMENT PRIMARY KEY,
+    run_id          VARCHAR(32),
+    code            VARCHAR(16),
+    market          VARCHAR(8),
+    name            VARCHAR(64),
+    `rank`          INT,
+    sources         TEXT,
+    sources_detail  TEXT,
+    tags            TEXT,
+    fetched_at      VARCHAR(32),
+    UNIQUE KEY uq_pool (run_id, code, market),
+    KEY idx_pool_run (run_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS predictions (
+    id              INT AUTO_INCREMENT PRIMARY KEY,
+    run_id          VARCHAR(32),
+    code            VARCHAR(16),
+    market          VARCHAR(8),
+    name            VARCHAR(64),
+    direction       VARCHAR(16),
+    confidence      VARCHAR(8),
+    composite_score DOUBLE,
+    brief           TEXT,
+    fund_score      DOUBLE, fund_verdict VARCHAR(32), fund_dir VARCHAR(16),
+    val_score       DOUBLE, val_verdict  VARCHAR(32), val_dir  VARCHAR(16),
+    tech_score      DOUBLE, tech_verdict VARCHAR(32), tech_dir VARCHAR(16),
+    price_at_pred   DOUBLE,
+    created_at      VARCHAR(32),
+    result_pct      DOUBLE,
+    hit             INT,
+    result_date     VARCHAR(32),
+    -- 2.0 新增
+    target_date     DATE         DEFAULT NULL COMMENT 'P0-1：预测目标交易日（t+1）。回测按此列对账，不再用实时价',
+    confidence_score DOUBLE       DEFAULT NULL COMMENT 'P0-3：数值化置信度 0-100，原先算了未落库',
+    run_type        VARCHAR(16)  DEFAULT 'scheduled' COMMENT 'scheduled=定时正式跑 / manual=手动补跑 / backfill=历史回填',
+    UNIQUE KEY uq_pred (run_id, code, market),
+    KEY idx_pred_code (code, market),
+    KEY idx_pred_run (run_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS quotes_snap (
+    run_id      VARCHAR(32),
+    code        VARCHAR(16),
+    market      VARCHAR(8),
+    price       DOUBLE,
+    change_pct  DOUBLE,
+    pe_ttm      DOUBLE,
+    pb          DOUBLE,
+    ma20        DOUBLE,
+    ma60        DOUBLE,
+    rsi14       DOUBLE,
+    macd_hist   DOUBLE,
+    pos_52w     DOUBLE,
+    chg_5d      DOUBLE,
+    PRIMARY KEY (run_id, code, market)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS news_items (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    run_id      VARCHAR(32),
+    news_time   VARCHAR(32),
+    title       VARCHAR(512),
+    summary     TEXT,
+    url         VARCHAR(512),
+    source      VARCHAR(64),
+    -- 2.0 新增：首页消息栏需要国内外分栏 + TOP10 + 去重
+    region      VARCHAR(16)  DEFAULT 'domestic' COMMENT 'domestic=国内 / foreign=国外（消息栏 TAB 分栏依据）',
+    hash        CHAR(64)     DEFAULT NULL COMMENT '标题+链接的 SHA256，用于跨期去重',
+    `rank`      INT          DEFAULT NULL COMMENT '当期 TOP10 排序名次，1-10；未进榜为 NULL',
+    fetched_at  DATETIME     DEFAULT NULL COMMENT '本条实际抓取时间（消息栏每 5min 拉取）',
+    KEY idx_news_run (run_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS klines (
+    code        VARCHAR(16)  NOT NULL,
+    market      VARCHAR(8)   NOT NULL,
+    `date`      VARCHAR(16)  NOT NULL,
+    open        DOUBLE,
+    high        DOUBLE,
+    low         DOUBLE,
+    close       DOUBLE,
+    volume      DOUBLE,
+    fq_type     VARCHAR(8)   NOT NULL DEFAULT 'hfq',
+    updated_at  VARCHAR(32),
+    PRIMARY KEY (code, market, `date`),
+    KEY idx_klines_date (`date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- ---------------------------------------------------------------------------
+-- 二、2.0 新增：股票池与自选（PRD §6 / §10.1）
+-- ---------------------------------------------------------------------------
+
+-- 全量个股主数据：股票池默认展示热点股 + 实时搜索走本地库（避免每次打外网）
+CREATE TABLE IF NOT EXISTS stock_master (
+    code        VARCHAR(16)  NOT NULL,
+    market      VARCHAR(8)   NOT NULL COMMENT 'SH / SZ / HK / US / KR',
+    name        VARCHAR(64)  NOT NULL,
+    currency    VARCHAR(8)   DEFAULT 'CNY',
+    industry    VARCHAR(64)  DEFAULT NULL,
+    list_date   DATE         DEFAULT NULL,
+    delist_date DATE         DEFAULT NULL,
+    status      VARCHAR(16)  NOT NULL DEFAULT 'active' COMMENT 'active / suspended / delisted',
+    is_hot      TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '股票池默认展示的热点股标记',
+    hot_rank    INT          DEFAULT NULL COMMENT '热点榜名次，越小越热',
+    updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (code, market),
+    KEY idx_sm_hot (is_hot, hot_rank),
+    KEY idx_sm_name (name),
+    KEY idx_sm_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 自选分组（D8：自选可属多个分组，故分组独立成表）
+CREATE TABLE IF NOT EXISTS watch_groups (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    name        VARCHAR(64)  NOT NULL,
+    sort_order  INT          NOT NULL DEFAULT 0,
+    is_default  TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '默认组：不可删；自选移出全部分组时自动回落此组',
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_wg_name (name),
+    KEY idx_wg_sort (sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 自选个股本体（**不含 group_id**，分组关系在 watchlist_groups）
+CREATE TABLE IF NOT EXISTS watchlist (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    code        VARCHAR(16)  NOT NULL,
+    market      VARCHAR(8)   NOT NULL,
+    name        VARCHAR(64)  DEFAULT NULL,
+    note        VARCHAR(255) DEFAULT NULL,
+    sort_order  INT          NOT NULL DEFAULT 0,
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_wl_code (code, market),
+    KEY idx_wl_sort (sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 自选 × 分组 多对多关联（D8 核心）
+-- 删除分组只解除关联（group_id 级联删），不删 watchlist 本体（watch_id 级联仅在删自选时生效）
+CREATE TABLE IF NOT EXISTS watchlist_groups (
+    watch_id    INT NOT NULL,
+    group_id    INT NOT NULL,
+    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (watch_id, group_id),
+    KEY idx_wlg_group (group_id),
+    CONSTRAINT fk_wlg_watch FOREIGN KEY (watch_id) REFERENCES watchlist(id) ON DELETE CASCADE,
+    CONSTRAINT fk_wlg_group FOREIGN KEY (group_id) REFERENCES watch_groups(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- ---------------------------------------------------------------------------
+-- 三、2.0 新增：首页指数栏（PRD §5）
+-- ---------------------------------------------------------------------------
+
+-- 指数快照：每个交易日每个指数一条，供休市展示与历史回看
+CREATE TABLE IF NOT EXISTS index_quotes (
+    market      VARCHAR(8)   NOT NULL,
+    code        VARCHAR(16)  NOT NULL,
+    `date`      DATE         NOT NULL,
+    name        VARCHAR(64)  DEFAULT NULL,
+    price       DOUBLE       DEFAULT NULL COMMENT '现价 / 休市时为最近交易日收盘价',
+    change_amt  DOUBLE       DEFAULT NULL,
+    change_pct  DOUBLE       DEFAULT NULL,
+    `open`      DOUBLE       DEFAULT NULL COMMENT '今开 / 休市时为最近交易日开盘价',
+    prev_close  DOUBLE       DEFAULT NULL COMMENT '昨收',
+    amount      DOUBLE       DEFAULT NULL COMMENT '成交额（可选）',
+    status      VARCHAR(16)  DEFAULT NULL COMMENT 'trading=交易中 / closed=已收盘 / holiday=休市',
+    quote_time  DATETIME     DEFAULT NULL COMMENT '数据时点（市场本地时间）',
+    updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (market, code, `date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 指数日线：用于"前 1 交易日开/收"，也用于指数 K 线
+CREATE TABLE IF NOT EXISTS index_daily (
+    code        VARCHAR(16) NOT NULL,
+    market      VARCHAR(8)  NOT NULL,
+    `date`      DATE        NOT NULL,
+    `open`      DOUBLE,
+    high        DOUBLE,
+    low         DOUBLE,
+    close       DOUBLE,
+    volume      DOUBLE,
+    amount      DOUBLE,
+    PRIMARY KEY (code, market, `date`),
+    KEY idx_id_date (`date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 交易日历：市场交易时段状态机的数据依据（判断"当前 or 前 1 交易日"）
+CREATE TABLE IF NOT EXISTS market_calendar (
+    market         VARCHAR(8)  NOT NULL,
+    `date`         DATE        NOT NULL,
+    is_trading_day TINYINT(1)  NOT NULL DEFAULT 1,
+    note           VARCHAR(64) DEFAULT NULL COMMENT '如 "国庆" / "春节" / "台风休市"',
+    updated_at     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (market, `date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- ---------------------------------------------------------------------------
+-- 四、2.0 新增：回测持久化与横向对比（PRD §8.2.3 / §8.2.4）
+-- ---------------------------------------------------------------------------
+
+-- 指标/规则参数版本：回测必须绑定版本快照，保证结果可复现（PRD §8.1.3）
+CREATE TABLE IF NOT EXISTS indicator_versions (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    kind        VARCHAR(32)  NOT NULL COMMENT 'technical=技术指标参数 / rule=43 项分析规则阈值',
+    version     VARCHAR(32)  NOT NULL,
+    params_json LONGTEXT     NOT NULL COMMENT '该版本的完整参数快照 JSON',
+    is_active   TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '同 kind 下仅一条为 1（当前生效）',
+    note        VARCHAR(255) DEFAULT NULL,
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_iv (kind, version),
+    KEY idx_iv_active (kind, is_active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 回测任务主表
+CREATE TABLE IF NOT EXISTS bt_runs (
+    id                   INT AUTO_INCREMENT PRIMARY KEY,
+    name                 VARCHAR(128) NOT NULL,
+    type                 VARCHAR(32)  NOT NULL COMMENT 'single=单标的 / pool=全池 / portfolio=组合',
+    strategy             VARCHAR(64)  DEFAULT NULL,
+    params_json          LONGTEXT     DEFAULT NULL COMMENT '策略参数 JSON',
+    universe_json        LONGTEXT     DEFAULT NULL COMMENT '标的池 JSON',
+    indicator_version_id INT          DEFAULT NULL COMMENT '绑定的指标参数版本快照（可复现关键）',
+    start_date           DATE         DEFAULT NULL,
+    end_date             DATE         DEFAULT NULL,
+    init_cash            DOUBLE       DEFAULT NULL,
+    commission           DOUBLE       DEFAULT NULL,
+    stamp_tax            DOUBLE       DEFAULT NULL,
+    slippage_bps         DOUBLE       DEFAULT NULL,
+    stop_loss_pct        DOUBLE       DEFAULT NULL,
+    status               VARCHAR(16)  NOT NULL DEFAULT 'pending' COMMENT 'pending / running / succeeded / failed',
+    progress             DOUBLE       NOT NULL DEFAULT 0 COMMENT '0-100',
+    error                TEXT         DEFAULT NULL,
+    created_at           DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    started_at           DATETIME     DEFAULT NULL,
+    finished_at          DATETIME     DEFAULT NULL,
+    duration_sec         DOUBLE       DEFAULT NULL,
+    KEY idx_btr_status (status, created_at),
+    KEY idx_btr_type (type),
+    CONSTRAINT fk_btr_iv FOREIGN KEY (indicator_version_id) REFERENCES indicator_versions(id)
+        ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 回测绩效指标（横向对比的指标表数据源）
+CREATE TABLE IF NOT EXISTS bt_metrics (
+    run_id           INT NOT NULL PRIMARY KEY,
+    total_return_pct DOUBLE DEFAULT NULL,
+    ann_return_pct   DOUBLE DEFAULT NULL,
+    max_drawdown_pct DOUBLE DEFAULT NULL,
+    sharpe           DOUBLE DEFAULT NULL,
+    calmar           DOUBLE DEFAULT NULL,
+    buy_hold_pct     DOUBLE DEFAULT NULL,
+    excess_pct       DOUBLE DEFAULT NULL,
+    n_trades         INT    DEFAULT NULL,
+    n_open           INT    DEFAULT NULL,
+    win_rate_pct     DOUBLE DEFAULT NULL,
+    profit_factor    DOUBLE DEFAULT NULL COMMENT 'P0-4：无盈亏比时必须写 NULL，禁止写入 inf/nan（会产出非法 JSON Infinity）',
+    avg_win_pct      DOUBLE DEFAULT NULL,
+    avg_loss_pct     DOUBLE DEFAULT NULL,
+    CONSTRAINT fk_btm_run FOREIGN KEY (run_id) REFERENCES bt_runs(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 净值曲线（组合曲线 + 基准曲线，供对比视图叠加）
+CREATE TABLE IF NOT EXISTS bt_equity (
+    run_id       INT    NOT NULL,
+    `date`       DATE   NOT NULL,
+    equity       DOUBLE NOT NULL,
+    bench_equity DOUBLE DEFAULT NULL,
+    PRIMARY KEY (run_id, `date`),
+    CONSTRAINT fk_bte_run FOREIGN KEY (run_id) REFERENCES bt_runs(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 交易明细
+CREATE TABLE IF NOT EXISTS bt_trades (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    run_id      INT          NOT NULL,
+    seq         INT          NOT NULL COMMENT '回测内序号',
+    code        VARCHAR(16)  DEFAULT NULL,
+    market      VARCHAR(8)   DEFAULT NULL,
+    entry_date  DATE         DEFAULT NULL,
+    entry_price DOUBLE       DEFAULT NULL,
+    exit_date   DATE         DEFAULT NULL,
+    exit_price  DOUBLE       DEFAULT NULL,
+    shares      DOUBLE       DEFAULT NULL,
+    ret_pct     DOUBLE       DEFAULT NULL,
+    reason      VARCHAR(64)  DEFAULT NULL COMMENT '开平仓原因，如 "信号" / "止损" / "到期"',
+    UNIQUE KEY uq_btt (run_id, seq),
+    KEY idx_btt_code (run_id, code, market),
+    CONSTRAINT fk_btt_run FOREIGN KEY (run_id) REFERENCES bt_runs(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 全池模式分标的明细
+CREATE TABLE IF NOT EXISTS bt_per_stock (
+    run_id          INT         NOT NULL,
+    code            VARCHAR(16) NOT NULL,
+    market          VARCHAR(8)  NOT NULL,
+    bars            INT         DEFAULT NULL,
+    n_preds         INT         DEFAULT NULL,
+    n_bull          INT         DEFAULT NULL,
+    pred_return_pct DOUBLE      DEFAULT NULL,
+    buy_hold_pct    DOUBLE      DEFAULT NULL,
+    excess_pct      DOUBLE      DEFAULT NULL,
+    max_dd_pct      DOUBLE      DEFAULT NULL,
+    n_trades        INT         DEFAULT NULL,
+    win_rate        DOUBLE      DEFAULT NULL,
+    PRIMARY KEY (run_id, code, market),
+    CONSTRAINT fk_btps_run FOREIGN KEY (run_id) REFERENCES bt_runs(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 横向对比组（保存 2-5 组回测组合，便于复看）
+CREATE TABLE IF NOT EXISTS bt_compare_groups (
+    id           INT AUTO_INCREMENT PRIMARY KEY,
+    name         VARCHAR(128) NOT NULL,
+    run_ids_json TEXT         NOT NULL COMMENT '回测 id 数组 JSON，如 [3,7,12]',
+    note         VARCHAR(255) DEFAULT NULL,
+    created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_btcg_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- ---------------------------------------------------------------------------
+-- 五、2.0 新增：运维支撑
+-- ---------------------------------------------------------------------------
+
+-- 定时/异步任务执行记录（pipeline / 回测 worker / 消息栏抓取）
+CREATE TABLE IF NOT EXISTS task_logs (
+    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+    task_name    VARCHAR(64) NOT NULL,
+    status       VARCHAR(16) NOT NULL COMMENT 'running / succeeded / failed / skipped',
+    started_at   DATETIME    DEFAULT NULL,
+    finished_at  DATETIME    DEFAULT NULL,
+    duration_sec DOUBLE      DEFAULT NULL,
+    message      TEXT        DEFAULT NULL,
+    payload_json LONGTEXT    DEFAULT NULL,
+    KEY idx_tl_name (task_name, started_at),
+    KEY idx_tl_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- @section: alter_columns
+
+-- ---------------------------------------------------------------------------
+-- 1.x → 2.0 增量列（库已存在时 CREATE TABLE IF NOT EXISTS 不会加列，故在此声明）
+-- 由 migrate_2_0.py 先查 information_schema.COLUMNS，不存在才执行。
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE runs ADD COLUMN is_trading_day TINYINT(1) DEFAULT NULL
+    COMMENT '本期是否为交易日；周末/节假日跑出的预测置 0';
+ALTER TABLE runs ADD COLUMN skipped_reason VARCHAR(255) DEFAULT NULL
+    COMMENT '非交易日跳过原因，如 "周末" / "节假日: 国庆"';
+
+ALTER TABLE predictions ADD COLUMN target_date DATE DEFAULT NULL
+    COMMENT 'P0-1：预测目标交易日（t+1）。回测按此列对账，不再用实时价';
+ALTER TABLE predictions ADD COLUMN confidence_score DOUBLE DEFAULT NULL
+    COMMENT 'P0-3：数值化置信度 0-100，原先算了未落库';
+ALTER TABLE predictions ADD COLUMN run_type VARCHAR(16) DEFAULT 'scheduled'
+    COMMENT 'scheduled=定时正式跑 / manual=手动补跑 / backfill=历史回填';
+
+ALTER TABLE news_items ADD COLUMN region VARCHAR(16) DEFAULT 'domestic'
+    COMMENT 'domestic=国内 / foreign=国外（消息栏 TAB 分栏依据）';
+ALTER TABLE news_items ADD COLUMN hash CHAR(64) DEFAULT NULL
+    COMMENT '标题+链接的 SHA256，用于跨期去重';
+ALTER TABLE news_items ADD COLUMN `rank` INT DEFAULT NULL
+    COMMENT '当期 TOP10 排序名次，1-10；未进榜为 NULL';
+ALTER TABLE news_items ADD COLUMN fetched_at DATETIME DEFAULT NULL
+    COMMENT '本条实际抓取时间（消息栏每 5min 拉取）';
+
+
+-- @section: indexes
+
+-- ---------------------------------------------------------------------------
+-- 2.0 新增索引（MySQL 不支持 CREATE INDEX IF NOT EXISTS，由脚本探测后执行）
+-- ---------------------------------------------------------------------------
+
+CREATE INDEX idx_runs_trading ON runs (is_trading_day);
+CREATE INDEX idx_pred_target ON predictions (target_date);
+CREATE INDEX idx_pred_run_type ON predictions (run_type);
+CREATE INDEX idx_pred_target_code ON predictions (target_date, code, market);
+CREATE INDEX idx_news_region ON news_items (region, news_time);
+CREATE INDEX idx_news_hash ON news_items (hash);
+CREATE INDEX idx_news_rank ON news_items (run_id, region, `rank`);
