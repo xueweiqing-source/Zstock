@@ -428,3 +428,76 @@ def sessions_snapshot(keys: Iterable[str] = ("A", "HK", "US"),
         "calendar_verified": all(i.get("calendar_verified") for i in items) if items else False,
         "generated_at": now.astimezone(_tz(BJ_TZ)).strftime("%Y-%m-%d %H:%M:%S"),
     }
+
+
+# ============================================================
+# 供 pipeline 交易日守卫使用（P0-1）
+# ============================================================
+
+# 个股市场 → 交易日历市场键（沪深北共用 A 股日历）
+STOCK_MARKET_TO_SESSION = {"SH": "A", "SZ": "A", "BJ": "A", "HK": "HK"}
+
+
+def session_market(stock_market: str) -> str:
+    """个股市场（SH/SZ/BJ/HK）→ 交易日历市场键（A/HK）。未知市场抛 ValueError。"""
+    m = (stock_market or "").strip().upper()
+    if m in STOCK_MARKET_TO_SESSION:
+        return STOCK_MARKET_TO_SESSION[m]
+    return normalize_market(m)
+
+
+def _today(market: str, now: Optional[datetime] = None) -> date:
+    if now is None:
+        now = datetime.now(_tz("UTC"))
+    elif now.tzinfo is None:
+        now = now.replace(tzinfo=_tz(BJ_TZ))
+    return now.astimezone(_tz(MARKETS[normalize_market(market)].tz)).date()
+
+
+def is_open_day(market: str, d: Optional[date] = None,
+                now: Optional[datetime] = None) -> Tuple[bool, bool]:
+    """某市场某日是否开市。返回 (是否开市, 是否经过日历校验)。
+
+    日历无记录 → 按工作日降级并标记未校验（不假装已校验）。
+    """
+    m = normalize_market(market)
+    return _is_open_day(m, d or _today(m, now))
+
+
+def next_trading_day_after(market: str, d: Optional[date] = None,
+                           now: Optional[datetime] = None) -> Tuple[date, bool]:
+    """d **之后**最近一个交易日（不含 d）。返回 (日期, 是否经过日历校验)。
+
+    预测目标日用：pipeline 22:00 跑，目标日必须是"次一交易日"，
+    不能是自然日 +1（周末/节假日会产出僵尸预测 —— P0-1 根因）。
+    """
+    m = normalize_market(market)
+    return _next_trading_day(m, d or _today(m, now))
+
+
+def can_settle(market: str, target_date: str,
+               now: Optional[datetime] = None) -> Tuple[bool, str]:
+    """预测能否结算（对账）。返回 (可否结算, 原因)。
+
+    规则（宁可不算，也不拿错价格充数）：
+    - target_date 解析失败 → 否
+    - target_date 在未来 → 否（目标日未到）
+    - target_date 已过期（< 今天）→ 否：目标日收盘价已不可得，用当前价结算会污染命中率
+    - target_date == 今天 → 仅当该市场**已收盘**才可结算（盘中/盘前不结算）
+    """
+    m = normalize_market(market)
+    try:
+        td = date.fromisoformat(str(target_date)[:10])
+    except (ValueError, TypeError):
+        return False, f"target_date 非法：{target_date!r}"
+
+    today = _today(m, now)
+    if td > today:
+        return False, "目标日未到"
+    if td < today:
+        return False, "目标日已过期（未按目标日收盘价结算，避免用错价格）"
+
+    s = market_session(m, now)
+    if s["is_trading"] or s["phase"] in ("PRE_OPEN", "MORNING", "BREAK", "AFTERNOON"):
+        return False, f"目标日尚未收盘（{s['phase']}）"
+    return True, ""

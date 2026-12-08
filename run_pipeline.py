@@ -2,19 +2,30 @@
 
 cron 调用：每日 22:00 执行（Asia/Shanghai），预测次一交易日。
 消息面窗口 = 当日 00:00 至执行时点。
+
+P0-1 交易日守卫（2026-12-08）：
+- 非交易日**不抓取、不产出预测**，只写一条 `runs`（is_trading_day=0 + skipped_reason），
+  避免周末/节假日用陈旧行情产出"僵尸预测"污染命中率。
+- 每只预测按**其所在市场的次一交易日**填 `target_date`（A股与港股日历不同），
+  绝不用"自然日 +1"兜底；日历无数据时降级为工作日并标注未校验。
+- 回测对账只结算**目标日已收盘**的预测；目标日未到 / 已过期的一律不结算（宁可不算，不用错价格）。
+- 手工强制运行：`--force` 或 `SF_FORCE_RUN=1`（run_type=manual）。
 """
 from __future__ import annotations
 
 import json
 import logging
+import os
 import sys
 import time
 import traceback
 from datetime import datetime, timedelta
+from typing import Any, Dict
 
 import config as C
 from services import providers as S
 from services import jsonutil as JU  # P0-4：非有限浮点清洗，避免落盘/入库非法 JSON
+from services import session as SS    # P0-1：交易日守卫 / 目标交易日 / 结算守卫
 import analysis as A
 import report_gen as R
 import db as D
@@ -26,6 +37,68 @@ logging.basicConfig(
 )
 log = logging.getLogger("pipeline")
 
+WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+MARKET_LABEL = {"A": "A股", "HK": "港股"}
+
+_LAST_TASK_ID: int | None = None  # 供 __main__ 异常时补记 failed
+
+
+def force_run() -> bool:
+    """手工强制运行（忽略交易日守卫）。"""
+    return "--force" in sys.argv or os.environ.get("SF_FORCE_RUN") == "1"
+
+
+def trading_day_guard(now: datetime) -> Dict[str, Any]:
+    """判断今天是否需要跑 pipeline。
+
+    返回 {run, open_markets, closed_markets, verified, reason}。
+    A 股与港股任一开市即跑；两者都休市则整轮跳过。
+    日历无数据时按工作日降级，`verified=False`（调用方必须提示"节假日未校验"）。
+    """
+    open_markets, closed_markets = [], []
+    verified = True
+    for m in ("A", "HK"):
+        is_open, ok = SS.is_open_day(m, now=now)
+        verified = verified and ok
+        (open_markets if is_open else closed_markets).append(m)
+
+    if open_markets:
+        reason = ""
+    else:
+        labels = "/".join(MARKET_LABEL[m] for m in closed_markets)
+        reason = f"{labels}今日均休市（周末或节假日）"
+    if not verified:
+        log.warning("交易日历无数据：按工作日降级判断，节假日未校验（补齐 market_calendar 后自动生效）")
+    return {
+        "run": bool(open_markets),
+        "open_markets": open_markets,
+        "closed_markets": closed_markets,
+        "verified": verified,
+        "reason": reason,
+    }
+
+
+def save_skipped_run(run_id: str, now: datetime, guard: Dict[str, Any]) -> Dict[str, Any]:
+    """非交易日：只落一条 runs 记录（不抓取、不产出预测、不生成报告）。"""
+    reason = guard["reason"] + ("" if guard["verified"] else "；交易日历未校验")
+    result = {
+        "meta": {
+            "run_id": run_id,
+            "generated_at": now.strftime("%Y-%m-%d %H:%M:%S"),
+            "report_date": now.strftime("%Y-%m-%d"),
+            "run_weekday": WEEKDAYS[now.weekday()],
+            "news_window": "—（非交易日，未采集）",
+            "is_trading_day": 0,
+            "skipped_reason": reason,
+            "run_type": "scheduled",
+        },
+        "pool": {}, "market_forecast": {}, "stocks": [],
+        "news": {}, "news_list": [], "sources": [], "gaps": [],
+    }
+    D.save_run(result)
+    log.info("==== 非交易日，跳过本轮（%s）====", reason)
+    return {"skipped": True, "reason": reason, "run_id": run_id, "stocks": 0}
+
 
 def news_window_hours() -> tuple:
     """每日运行：采集当日 00:00 至执行时点的消息面"""
@@ -34,22 +107,59 @@ def news_window_hours() -> tuple:
     return max(hours, 1.0), f"{now.strftime('%Y-%m-%d')} 当日消息（00:00 至执行时点）"
 
 
-def run_backtest(run_id: str) -> dict:
-    """对往期预测回填实际涨跌与命中"""
+def run_backtest(run_id: str, now: datetime | None = None) -> dict:
+    """对往期预测回填实际涨跌与命中。
+
+    P0-1 结算守卫：只结算**目标日已收盘**的预测。
+    - target_date 为空（1.x 历史数据）→ 保留旧行为（用当前价结算），单独计数并告警
+    - 目标日未到 / 已过期 / 目标日尚未收盘 → 不结算，计入 skipped（宁可不算，不用错价格充数）
+    """
     rules = C.load_rules()
     flat_pct = float(rules.get("backtest_flat_pct", 1.0))
     pending = D.list_unverified_predictions(run_id)
     if not pending:
-        return {"checked": 0, "filled": 0}
-    log.info("回测：待对账往期预测 %d 条（震荡阈值 %.1f%%）", len(pending), flat_pct)
+        return {"checked": 0, "filled": 0, "skipped": 0}
+
+    settleable, skipped = [], {}
+    for p in pending:
+        if not p.get("price_at_pred"):
+            continue
+        td = p.get("target_date")
+        if not td:
+            # 1.x 遗留：无 target_date，无法判断目标日是否已收盘
+            settleable.append(p)
+            skipped.setdefault("legacy_no_target_date", []).append(p["code"])
+            continue
+        try:
+            sm = SS.session_market(p["market"])
+        except ValueError:
+            skipped.setdefault("unknown_market", []).append(f'{p["market"]}.{p["code"]}')
+            continue
+        ok, why = SS.can_settle(sm, str(td), now=now)
+        if ok:
+            settleable.append(p)
+        else:
+            skipped.setdefault(why, []).append(f'{p["market"]}.{p["code"]}@{td}')
+
+    for why, items in skipped.items():
+        log.warning("回测：跳过 %d 条（%s）%s", len(items), why,
+                    f" 例：{items[:3]}" if items else "")
+
+    if not settleable:
+        log.info("回测：无满足结算条件的预测（待对账 %d 条全部跳过）", len(pending))
+        return {"checked": 0, "filled": 0, "skipped": sum(len(v) for v in skipped.values()),
+                "skip_reasons": {k: len(v) for k, v in skipped.items()}}
+
+    log.info("回测：待对账 %d 条，可结算 %d 条（震荡阈值 %.1f%%）",
+             len(pending), len(settleable), flat_pct)
 
     need = [(p["market"], p["code"], p["id"], p["direction"], p["price_at_pred"])
-            for p in pending if p.get("price_at_pred")]
+            for p in settleable]
     pairs = [(m, c) for m, c, *_ in need]
     live_quotes = S.fetch_quotes_batch(pairs)
 
     filled = 0
-    today = datetime.now().strftime("%Y-%m-%d")
+    today = (now or datetime.now()).strftime("%Y-%m-%d")
     for market, code, pid, direction, pred_price in need:
         q = live_quotes.get(code)
         if not q or q.get("price") is None or not pred_price:
@@ -65,7 +175,9 @@ def run_backtest(run_id: str) -> dict:
         D.record_result(pid, round(pct, 2), hit, today)
         filled += 1
     log.info("回测：对账完成 %d/%d", filled, len(need))
-    return {"checked": len(need), "filled": filled}
+    return {"checked": len(need), "filled": filled,
+            "skipped": sum(len(v) for v in skipped.values()),
+            "skip_reasons": {k: len(v) for k, v in skipped.items()}}
 
 
 def run() -> dict:
@@ -75,12 +187,64 @@ def run() -> dict:
     D.init_db()
     log.info("==== pipeline 启动 %s ====", run_id)
 
+    task_id = None
+    global _LAST_TASK_ID
+    try:
+        task_id = D.log_task_start("pipeline", {"run_id": run_id, "force": force_run()})
+        _LAST_TASK_ID = task_id
+    except Exception as e:  # noqa: BLE001  任务日志失败不能阻塞主流程
+        log.warning("任务日志写入失败：%s", e)
+
+    # ---------- 0. 交易日守卫（P0-1）----------
+    guard = trading_day_guard(now)
+    forced = force_run()
+    if not guard["run"] and not forced:
+        summary = save_skipped_run(run_id, now, guard)
+        if task_id:
+            D.log_task_finish(task_id, "skipped", guard["reason"])
+        return summary
+    if forced and not guard["run"]:
+        log.warning("强制运行（--force / SF_FORCE_RUN=1）：%s，仍按非交易日处理目标日", guard["reason"])
+
+    # 各市场的预测目标日 = 今日之后的最近交易日（A股与港股日历不同）
+    target_dates: Dict[str, str] = {}
+    target_verified = True
+    for m in ("A", "HK"):
+        td, ok = SS.next_trading_day_after(m, now=now)
+        target_dates[m] = td.isoformat()
+        target_verified = target_verified and ok
+        if not ok:
+            log.warning("%s 目标交易日未校验（按工作日降级）：%s", MARKET_LABEL[m], td)
+    log.info("预测目标交易日：A股 %s / 港股 %s%s", target_dates["A"], target_dates["HK"],
+             "" if target_verified else "（日历未校验）")
+
     # ---------- 1. 热股池 ----------
     log.info("步骤 1/7 抓取热点股票池 …")
     pool = S.build_stock_pool()
     stocks = pool["pool"]
     log.info("股票池合并完成：A股 %d 只，港股 %d 只，合计 %d",
              pool["stats"]["merged_a"], pool["stats"]["merged_hk"], pool["stats"]["total"])
+
+    # P0-1：休市市场的标的用陈旧行情分析没有意义 → 不产出预测
+    if not forced and guard["closed_markets"]:
+        kept, dropped = [], {}
+        for item in stocks:
+            try:
+                sm = SS.session_market(item["market"])
+            except ValueError:
+                sm = "A"
+            if sm in guard["open_markets"]:
+                kept.append(item)
+            else:
+                dropped[sm] = dropped.get(sm, 0) + 1
+        stocks = kept
+        for m, n in dropped.items():
+            log.warning("%s今日休市：跳过 %d 只（不产出预测）", MARKET_LABEL.get(m, m), n)
+        if not stocks:
+            summary = save_skipped_run(run_id, now, guard)
+            if task_id:
+                D.log_task_finish(task_id, "skipped", "池内标的所属市场今日均休市")
+            return summary
 
     # ---------- 2. 批量行情 ----------
     log.info("步骤 2/7 抓取批量行情 …")
@@ -119,6 +283,14 @@ def run() -> dict:
         if i % 25 == 0:
             log.info("  … 已处理 %d/%d", i, len(stocks))
     log.info("个股分析完成 %d 只", len(stock_results))
+
+    # P0-1：每只预测按**其所在市场**填目标交易日（A股与港股日历不同）
+    for s in stock_results:
+        try:
+            sm = SS.session_market(s["market"])
+        except ValueError:
+            sm = "A"
+        s["target_date"] = target_dates.get(sm) or target_dates["A"]
 
     # ---------- 4. 消息面 ----------
     log.info("步骤 4/7 抓取消息面 …")
@@ -180,7 +352,7 @@ def run() -> dict:
 
     # ---------- 6. 回测对账 ----------
     log.info("步骤 6/7 回测对账往期预测 …")
-    bt = run_backtest(run_id)
+    bt = run_backtest(run_id, now=now)
     market_fc["backtest"] = bt
 
     # ---------- 7. 生成报告 + 落库 ----------
@@ -213,14 +385,28 @@ def run() -> dict:
     no_kline = [s for s in stock_results if s["technical"].get("score") is None]
     if no_kline:
         gaps.append(f"K线数据缺口 {len(no_kline)} 只，技术面层已标记「数据不足」")
+    # P0-1：守卫相关的缺口必须如实标注
+    if not guard["verified"]:
+        gaps.append("交易日历未校验：目标交易日按工作日推断，节假日可能不准（补齐 market_calendar 后自动生效）")
+    if not forced and guard["closed_markets"]:
+        closed = "/".join(MARKET_LABEL.get(m, m) for m in guard["closed_markets"])
+        gaps.append(f"{closed}今日休市：相关标的未产出预测")
 
     result = {
         "meta": {
             "run_id": run_id,
             "generated_at": now.strftime("%Y-%m-%d %H:%M:%S"),
             "report_date": now.strftime("%Y-%m-%d"),
-            "run_weekday": ["周一", "周二", "周三", "周四", "周五", "周六", "周日"][now.weekday()],
+            "run_weekday": WEEKDAYS[now.weekday()],
             "news_window": window_desc,
+            # P0-1
+            "is_trading_day": 1,
+            "skipped_reason": None,
+            "target_date": target_dates["A"],          # 主口径（A股），分市场见 target_dates
+            "target_dates": target_dates,
+            "target_date_verified": target_verified,
+            "calendar_verified": guard["verified"],
+            "run_type": "manual" if forced else "scheduled",
         },
         "pool": pool,
         "market_forecast": market_fc,
@@ -252,10 +438,17 @@ def run() -> dict:
     log.info("==== pipeline 完成 %s，耗时 %.1fs ====", html_path, elapsed)
     log.info("大盘判断：%s（综合分 %s，引擎 %s）",
              market_fc.get("trend"), market_fc.get("composite_score"), market_fc.get("engine"))
+    if task_id:
+        try:
+            D.log_task_finish(task_id, "succeeded",
+                              f"stocks={len(stock_results)} target={target_dates['A']}")
+        except Exception as e:  # noqa: BLE001
+            log.warning("任务日志更新失败：%s", e)
     return {
         "html": str(html_path), "json": str(json_path), "elapsed": elapsed,
         "stocks": len(stock_results), "market_trend": market_fc.get("trend"),
         "engine": market_fc.get("engine"), "backtest": bt,
+        "target_dates": target_dates, "skipped": False,
     }
 
 
@@ -266,4 +459,9 @@ if __name__ == "__main__":
         sys.exit(0)
     except Exception:
         traceback.print_exc()
+        if _LAST_TASK_ID:
+            try:
+                D.log_task_finish(_LAST_TASK_ID, "failed", traceback.format_exc()[-1500:])
+            except Exception:  # noqa: BLE001
+                pass
         sys.exit(1)

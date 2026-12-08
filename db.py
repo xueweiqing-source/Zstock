@@ -206,7 +206,8 @@ def save_run(result: Dict[str, Any]) -> None:
                 val.get("score"), val.get("verdict"), val.get("direction"),
                 tech.get("score"), tech.get("verdict"), tech.get("direction"),
                 q.get("price"), meta["generated_at"],
-                meta.get("target_date"),                 # P0-1：预测目标交易日
+                # P0-1：优先用个股自带的 target_date（A股/港股日历不同），否则回退 meta
+                s.get("target_date") or meta.get("target_date"),
                 cv.get("confidence_score"),              # P0-3：数值化置信度
                 run_type,
             ))
