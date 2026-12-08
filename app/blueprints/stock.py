@@ -16,7 +16,7 @@ from app.security import login_required
 
 bp = Blueprint("stock", __name__)
 
-_VALID_MARKETS = ("SH", "SZ", "HK")
+_VALID_MARKETS = ("SH", "SZ", "BJ", "HK")
 
 
 @bp.route("/api/stock/<market>/<code>")
@@ -50,11 +50,12 @@ def api_stock_klines(market: str, code: str):
     days = min(max(request.args.get("days", 120, type=int), 10), 500)
 
     rows: List[dict] = []
-    fq_used = "qfq"
+    # 北交所腾讯只有不复权数据，不能把返回标成 qfq（口径必须诚实）
+    fq_used = "qfq" if S.kline_fq_supported(market) else ""
 
     # 1. 优先实时抓取 qfq（前复权，历史价与现价可比）
     try:
-        rows = S.fetch_kline(market, code, days=days, fq="qfq")
+        rows = S.fetch_kline(market, code, days=days, fq=fq_used or "qfq")
     except Exception:
         rows = []
 
@@ -64,7 +65,8 @@ def api_stock_klines(market: str, code: str):
             db_rows = D.get_klines(code, market, limit=days)
             if db_rows:
                 rows = db_rows
-                fq_used = "hfq"
+                # 以库里记录的口径为准（北交所回补落的是不复权）
+                fq_used = db_rows[0].get("fq_type") or fq_used
         except Exception:
             pass
 

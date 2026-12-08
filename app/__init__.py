@@ -33,6 +33,10 @@ def create_app() -> Flask:
     C.validate_security()
     app.secret_key = C.ensure_secret_key()
 
+    # P0-4：非有限浮点（inf/nan）清洗 + allow_nan=False，绝不输出非法 JSON
+    from app.json_provider import SafeJSONProvider
+    app.json = SafeJSONProvider(app)
+
     url_prefix = os.environ.get("SF_URL_PREFIX", "/forecast").rstrip("/")
 
     app.config.update(

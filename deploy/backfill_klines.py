@@ -67,12 +67,16 @@ def backfill_one(code: str, market: str, since: str, fq: str) -> int:
     end = datetime.now()
     total = 0
     prev_oldest = ""
+    # 北交所腾讯只有不复权数据：落库口径必须如实标 ""，不能标成 hfq/qfq
+    actual_fq = fq if S.kline_fq_supported(market) else ""
+    if actual_fq != fq:
+        print(f"  [口径] {market} {code} 不支持 {fq} 复权，按不复权落库（fq_type=''）")
     while end >= since_d:
         rows = S.fetch_kline(market, code, days=BARS_CAP, fq=fq,
                              end=end.strftime("%Y-%m-%d"))
         if not rows:
             break
-        total += D.upsert_klines(code, market, rows, fq_type=fq)
+        total += D.upsert_klines(code, market, rows, fq_type=actual_fq)
         oldest = rows[0]["date"]          # 返回为日期升序，首行即最旧
         if oldest <= since:
             break
@@ -101,7 +105,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="历史 K 线回补（后复权，幂等）")
     ap.add_argument("--since", default="2020-01-01", help="回补起始日 YYYY-MM-DD，默认 2020-01-01")
     ap.add_argument("--codes", default="", help="指定标的，逗号分隔，如 600519.SH,00700.HK")
-    ap.add_argument("--market", default="", help="市场过滤 SH/SZ/HK")
+    ap.add_argument("--market", default="", help="市场过滤 SH/SZ/BJ/HK")
     ap.add_argument("--fq", default="hfq", choices=["hfq", "qfq", ""],
                     help="复权口径，默认 hfq（后复权，量化口径）")
     ap.add_argument("--limit", type=int, default=0, help="最多处理 N 只（冒烟测试用），0=不限")

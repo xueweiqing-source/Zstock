@@ -42,6 +42,9 @@ parse_tencent_quote = tencent.parse_quote
 fetch_kline = tencent.fetch_kline
 infer_a_market = tencent.infer_a_market
 to_tencent_symbol = tencent.to_tencent_symbol
+market_from_symbol = tencent.market_from_symbol
+kline_fq_supported = tencent.kline_fq_supported
+ths_map_market = ths.map_market
 
 # ---------- 财务 / 详情 ----------
 fetch_fundamentals = eastmoney.fetch_fundamentals
@@ -67,7 +70,8 @@ __all__ = [
     "fetch_em_hk_by_change", "build_stock_pool",
     # 行情
     "fetch_quotes_batch", "parse_tencent_quote", "fetch_kline",
-    "infer_a_market", "to_tencent_symbol",
+    "infer_a_market", "to_tencent_symbol", "market_from_symbol",
+    "kline_fq_supported", "ths_map_market",
     # 财务
     "fetch_fundamentals", "fetch_stock_detail", "em_secucode", "em_secid",
     # 新闻

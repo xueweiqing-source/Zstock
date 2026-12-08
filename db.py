@@ -373,7 +373,7 @@ def backtest_summary() -> Dict[str, Any]:
         by_conf = {c: _stat([x for x in rows if x["confidence"] == c])
                    for c in ("高", "中", "低")}
         by_mkt = {m: _stat([x for x in rows if x["market"] == m])
-                  for m in ("SH", "SZ", "HK")}
+                  for m in ("SH", "SZ", "BJ", "HK")}
 
         return {
             "total": _stat(rows),

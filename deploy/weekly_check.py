@@ -17,7 +17,6 @@ cron 示例（每周一 08:00，生产）：
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -25,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import backtest as B   # noqa: E402
 import config as C     # noqa: E402
+from services import jsonutil as JU  # noqa: E402  P0-4：非有限浮点清洗
 
 
 def main() -> int:
@@ -53,7 +53,7 @@ def main() -> int:
         out_dir.mkdir(parents=True, exist_ok=True)
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         out = out_dir / f"pool_check_{ts}.json"
-        out.write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
+        out.write_text(JU.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"\n[体检] 报告已存档 {out}")
 
     # 单行健康摘要（便于 grep / 监控）

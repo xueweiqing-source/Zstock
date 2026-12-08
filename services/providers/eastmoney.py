@@ -28,22 +28,25 @@ EM_HEADERS = {"User-Agent": C.USER_AGENT, "Referer": "https://quote.eastmoney.co
 
 
 def em_secucode(market: str, code: str) -> str:
-    """东财 secucode：600519.SH / 00700.HK"""
+    """东财 secucode：600519.SH / 00700.HK / 920002.BJ"""
     m = (market or "").upper()
-    if m in ("HK", "SH", "SZ"):
+    if m in ("HK", "SH", "SZ", "BJ"):
         return f"{code}.{m}"
     from services.providers.tencent import infer_a_market
     return f"{code}.{infer_a_market(code)}"
 
 
 def em_secid(market: str, code: str) -> str:
-    """东财 secid：1.600519 / 116.00700"""
+    """东财 secid：1.600519 / 116.00700 / 0.920002
+
+    北交所与深市同为 `0.` 前缀（实测 0.920002 有数据、1.920002 返回 None）。
+    """
     m = (market or "").upper()
     if m == "HK":
         return f"116.{code}"
     if m == "SH":
         return f"1.{code}"
-    if m == "SZ":
+    if m in ("SZ", "BJ"):
         return f"0.{code}"
     if m == "US":
         return f"105.{code}"
@@ -69,13 +72,15 @@ def fetch_popularity(market: str = "", page_size: int = 100) -> List[dict]:
     if not data or data.get("code") != 0:
         return out
     for item in data.get("data") or []:
-        sc = (item.get("sc") or "").upper()  # 形如 SH600487 / SZ002085
+        sc = (item.get("sc") or "").upper()  # 形如 SH600487 / SZ002085 / BJ920002
         if len(sc) < 3:
             continue
         prefix, code = sc[:2], sc[2:]
+        from services.providers.tencent import infer_a_market
         out.append({
             "code": code,
-            "market": "SH" if prefix == "SH" else "SZ",
+            # 前缀不是 SH/SZ/BJ 时按代码段推断（原来一律兜底成 SZ）
+            "market": prefix if prefix in ("SH", "SZ", "BJ") else infer_a_market(code),
             "rank": item.get("rk"),
             "source": C.SRC_EASTMONEY,
             "source_detail": "人气榜",

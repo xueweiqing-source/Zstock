@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 
 import config as C
 from services import providers as S
+from services import jsonutil as JU  # P0-4：非有限浮点清洗，避免落盘/入库非法 JSON
 import analysis as A
 import report_gen as R
 import db as D
@@ -232,7 +233,8 @@ def run() -> dict:
     }
 
     html_text = R.render_report(result)
-    json_text = json.dumps(result, ensure_ascii=False, indent=1, default=str)
+    # P0-4：非有限浮点（inf/nan）必须清洗，否则落盘/入库的是非法 JSON
+    json_text = JU.dumps(result, ensure_ascii=False, indent=1, default=str)
 
     # 同时落文件（便于直接归档）与入库（便于统一备份）
     html_path = C.REPORTS_DIR / f"report_{run_id}.html"

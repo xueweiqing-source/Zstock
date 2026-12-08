@@ -187,7 +187,15 @@ def _stats(equity: List[Tuple[str, float]], trades: List[Dict[str, Any]],
         "n_trades": len(closed),
         "n_open": sum(1 for t in trades if t.get("open")),
         "win_rate_pct": round(len(wins) / len(closed) * 100, 1) if closed else None,
-        "profit_factor": round(gross_win / gross_loss, 2) if gross_loss > 0 else (None if not wins else float("inf")),
+        # P0-4：gross_loss=0 时旧代码返回 float("inf")，jsonify 会输出非法 JSON `Infinity`
+        # → 浏览器 JSON.parse 抛错，整个回测接口响应作废。
+        # 数学上此时盈亏比是 ∞，但**不能落 inf**：改为 None + 文字说明，缺口只标不估。
+        "profit_factor": round(gross_win / gross_loss, 2) if gross_loss > 0 else None,
+        "profit_factor_note": (
+            "" if gross_loss > 0
+            else "无亏损交易（盈亏比无定义）" if wins
+            else "无已平仓盈利交易"
+        ),
         "avg_win_pct": round(gross_win / len(wins), 2) if wins else None,
         "avg_loss_pct": round(-gross_loss / len(losses), 2) if losses else None,
     })
@@ -555,6 +563,9 @@ STRATEGIES = ("ma", "rsi", "pred")
 def _fmt_report(result: Dict[str, Any], label: str) -> str:
     s = result["stats"]
     m = result["meta"]
+    # P0-4：盈亏比可能是 None（无亏损交易），不能直接打印 "None"
+    pf = s.get("profit_factor")
+    pf_txt = f"{pf:.2f}" if pf is not None else (s.get("profit_factor_note") or "n/a")
     lines = [
         f"策略: {label}   区间: {m['start']} ~ {m['end']}（{m['bars']} 根）",
         f"初始资金 {m['init_cash']:,.0f} → 期末 {s['final_equity']:,.0f}",
@@ -563,7 +574,7 @@ def _fmt_report(result: Dict[str, Any], label: str) -> str:
         f"最大回撤 {s['max_drawdown_pct']:.2f}%  | 夏普 {s['sharpe'] if s['sharpe'] is not None else 'n/a'}"
         f"  | 交易 {s['n_trades']} 笔（未平仓 {s['n_open']}）"
         f"  | 胜率 {s['win_rate_pct'] if s['win_rate_pct'] is not None else 'n/a'}"
-        f"  | 盈亏比 {s['profit_factor']}",
+        f"  | 盈亏比 {pf_txt}",
     ]
     if result["trades"]:
         reason_cn = {"stop": "止损", "signal": "信号", "open": "持仓"}
@@ -628,7 +639,8 @@ def _fmt_pool_report(rep: Dict[str, Any]) -> str:
 
 def main() -> int:
     import argparse
-    import json
+
+    from services import jsonutil as JU  # P0-4：非有限浮点清洗，避免落盘非法 JSON
 
     ap = argparse.ArgumentParser(description="K 线策略回测（数据来自 klines 表）")
     ap.add_argument("--code", default="", help="标的，如 600519.SH / 00700.HK（单标的模式）")
@@ -674,7 +686,7 @@ def main() -> int:
         print(_fmt_pool_report(rep))
         if args.json:
             with open(args.json, "w", encoding="utf-8") as f:
-                json.dump(rep, f, ensure_ascii=False, indent=1)
+                JU.dump(rep, f, ensure_ascii=False, indent=1)
             print(f"\n完整报告已写入 {args.json}")
         return 0
 
@@ -714,8 +726,8 @@ def main() -> int:
     print(_fmt_report(result, label))
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:
-            json.dump({**result, "label": label, "code": args.code}, f,
-                      ensure_ascii=False, indent=1)
+                JU.dump({**result, "label": label, "code": args.code}, f,
+                        ensure_ascii=False, indent=1)
         print(f"\n完整报告已写入 {args.json}")
     return 0
 

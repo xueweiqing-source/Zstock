@@ -57,7 +57,7 @@ def api_backtest_pool():
 @login_required
 def api_backtest_stock(market: str, code: str):
     """单标的策略回测（ma / rsi / pred）：绩效 + 交易明细 + 资金曲线"""
-    if market not in ("SH", "SZ", "HK") or not code.isalnum() or len(code) > 8:
+    if market not in ("SH", "SZ", "BJ", "HK") or not code.isalnum() or len(code) > 8:
         return jsonify({"error": "bad_request"}), 400
     strategy = (request.args.get("strategy") or "ma").lower()
     if strategy not in ("ma", "rsi", "pred"):
