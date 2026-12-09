@@ -31,13 +31,19 @@ EM_HEADERS = {"User-Agent": C.USER_AGENT, "Referer": "https://quote.eastmoney.co
 # `push2` 被 IP 级限流时整站 `RemoteDisconnected`；`push2delay` / `push2delay2`
 # 是延时行情域名，此时仍可用。**延时口径约落后实时 15 分钟**：收盘后排序与实时一致，
 # 盘中取的成交额/涨幅榜会滞后，所以降级时必须把「延时」写进 source_detail，不能冒充实时。
-# 注意：这两个域名只代理 clist，ulist.np（指数）与 stock/get（个股详情）在延时域名上返回空，
-# 所以本降级链只用于榜单，指数仍靠腾讯兜底。
 CLIST_HOSTS = (
     "push2.eastmoney.com",
     "push2delay.eastmoney.com",
     "push2delay2.eastmoney.com",
 )
+
+# stock/get（个股详情）的 host 降级链（2026-12-09 实测修正）。
+# 旧注释说"延时域名只代理 clist，stock/get 返回空"——**实测不成立**：
+# push2delay / push2delay2 上 stock/get 正常返回 f43/f174/f175（沪深港美北全覆盖）。
+# 所以详情类请求也走降级链，主域被限流时不至于整块失效。
+# **52 周高低（f174/f175）是日级统计量，延时 15 分钟不影响其值**，可安全降级；
+# 但 f43（现价）在延时域名上是滞后的，调用方要价格必须用腾讯实时快照，不能取这里的。
+DETAIL_HOSTS = CLIST_HOSTS
 
 # 上次成功的 clist host（进程内 sticky，见 _fetch_clist）
 _CLIST_OK_HOST: Optional[str] = None
@@ -335,20 +341,27 @@ def fetch_breadth(secmap: Dict[str, str]) -> Dict[str, Any]:
 # 3. 个股详情（港股 PB 补齐 / 市值）
 # ============================================================
 
+def _detail_get(secid: str, fields: str) -> Dict[str, Any]:
+    """个股详情 stock/get，按 DETAIL_HOSTS 降级。返回 data 节点（失败 {}）。
+
+    只用于**日级/静态字段**（52 周高低、PB、市值）。现价请走腾讯实时快照——
+    延时域名上的 f43 落后约 15 分钟，混进实时表格就是假数。
+    """
+    for host in DETAIL_HOSTS:
+        url = (f"https://{host}/api/qt/stock/get"
+               f"?secid={secid}&fltt=2&fields={fields}")
+        data = http.get(url, headers=EM_HEADERS)
+        if isinstance(data, dict) and (data.get("data") or {}):
+            return data["data"]
+    return {}
+
+
 def fetch_stock_detail(market: str, code: str) -> Dict[str, Any]:
     """东财个股详情。f167=PB f162=PE(动) f173=ROE f116=总市值 f117=流通市值
 
     用途：腾讯港股行情缺 PB 时的补齐源（实测 f167 与腾讯 f[58] 一致）。
     """
-    url = (
-        "https://push2.eastmoney.com/api/qt/stock/get"
-        f"?secid={em_secid(market, code)}&fltt=2"
-        "&fields=f43,f57,f58,f162,f167,f173,f116,f117"
-    )
-    data = http.get(url, headers=EM_HEADERS)
-    if not isinstance(data, dict):
-        return {}
-    d = data.get("data") or {}
+    d = _detail_get(em_secid(market, code), "f43,f57,f58,f162,f167,f173,f116,f117")
     if not d:
         return {}
     return {
@@ -363,6 +376,54 @@ def fetch_stock_detail(market: str, code: str) -> Dict[str, Any]:
         "source": C.SRC_EASTMONEY,
         "source_detail": "个股详情",
     }
+
+
+# ============================================================
+# 3b. 52 周高低（自选池「位置」列的权威源）
+# ============================================================
+
+# 美股 secid 前缀按交易所分（2026-12-09 实测）：
+#   .OQ → 105（纳斯达克，AAPL/MSFT）  .N → 106（纽交所，BABA/TSM/GE）
+#   .A / .P → 107（美交所）
+# 腾讯快照的美股 code 自带交易所后缀（`AAPL.OQ`），东财 secid 要**剥掉后缀**再配前缀。
+_US_EXCHANGE_PREFIX = {"OQ": "105", "N": "106", "A": "107", "P": "107"}
+
+
+def _us_secid(code: str) -> List[str]:
+    """美股 secid 候选（按后缀定位交易所；无后缀时给三所候选让调用方试）。"""
+    c = (code or "").strip().upper()
+    if "." in c:
+        base, ex = c.rsplit(".", 1)
+        p = _US_EXCHANGE_PREFIX.get(ex)
+        return [f"{p}.{base}"] if p else [f"105.{base}", f"106.{base}", f"107.{base}"]
+    return [f"105.{c}", f"106.{c}", f"107.{c}"]
+
+
+def fetch_week52(market: str, code: str) -> Dict[str, Any]:
+    """52 周最高/最低（**前复权口径，与现价可比**）。
+
+    为什么必须单独取（2026-12-09 实测定位的口径 bug）：
+    - 腾讯快照只有港股/美股带 52 周高低（f[48]/f[49]），**A 股那两个位置是涨跌停价**，
+      取过来就是脏数据（P0-5 已修，A 股一律 None）。
+    - 库内 klines 是**后复权**（茅台高点 10430），拿它当「52 周高」和现价 1524 并排显示，
+      用户看到的是两个不可比的数；用 k=hfq末根/昨收 换算也不准（除权因子分段变化，
+      实测低点误差 12.5%）。
+    - 东财 f174/f175 是**前复权 250 交易日**口径：实测与腾讯 qfq K 线 250 根
+      max(high)/min(low) 逐值吻合（茅台 1539.976/1151.01、格力 41.4/34.27、
+      腾讯控股 633.7/333.0），且与现价同口径 → 可直接算 52 周位置。
+
+    返回 {high, low, source}；取不到返回 {}（**不估算、不拿 hfq 顶替**）。
+    """
+    m = (market or "").upper()
+    secids = _us_secid(code) if m == "US" else [em_secid(m, code)]
+    for secid in secids:
+        d = _detail_get(secid, "f57,f174,f175")
+        hi, lo = to_float(d.get("f174")), to_float(d.get("f175"))
+        # 合理性过滤：东财对无数据回 "-"（to_float→None）；0/负值/高<低 一律视为缺口
+        if hi is None or lo is None or hi <= 0 or lo <= 0 or hi < lo:
+            continue
+        return {"high": hi, "low": lo, "source": C.SRC_EASTMONEY}
+    return {}
 
 
 # ============================================================

@@ -191,6 +191,12 @@ APP_CONFIG_PATH = DATA_DIR / "app_config.json"
 
 
 def load_rules() -> dict:
+    """当前生效的分析规则。权威源 = `indicator_versions` 的 rule active 版本（PRD §8.1）。
+
+    读序：库 active 版本 → data/rules_config.json（1.x 遗留/无库兜底）→ DEFAULT_RULES。
+    库不可达（未配 DB_HOST / 连接失败）时静默回落文件——离线脚本与测试不该被库拦死；
+    但**只要库里有 active 版本，文件就不再参与**，避免两处配置漂移。
+    """
     merged = copy.deepcopy(DEFAULT_RULES)
     if RULES_PATH.exists():
         try:
@@ -199,18 +205,44 @@ def load_rules() -> dict:
                 merged.update(data)
         except (ValueError, OSError):
             pass
+    try:
+        import db as _db
+        active = _db.get_active_indicator("rule")
+        if active and isinstance(active.get("params"), dict):
+            merged.update({k: v for k, v in active["params"].items()
+                           if k in DEFAULT_RULES})
+    except Exception:  # noqa: BLE001  无库/连接失败 → 文件兜底，不抛
+        pass
     return merged
 
 
 def save_rules(rules: dict) -> None:
+    """保存规则 = 在 indicator_versions 生成新版本并激活（PRD §8.1.2 版本管理）。
+
+    同时把内容镜像到 data/rules_config.json：仅作无库时的兜底快照，不再是权威源。
+    校验失败抛 ValueError（调用方必须把具体原因透给用户，不许静默吞）。
+    """
+    import indicator_params as IP
+    params, errs = IP.validate_params("rule", rules)
+    if errs:
+        raise ValueError("；".join(errs))
+    import db as _db
+    _db.create_indicator_version("rule", params, note="配置页保存",
+                                 created_by="system", activate=True)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     RULES_PATH.write_text(
-        json.dumps(rules, ensure_ascii=False, indent=2, sort_keys=True),
+        json.dumps(params, ensure_ascii=False, indent=2, sort_keys=True),
         encoding="utf-8",
     )
 
 
 def reset_rules() -> dict:
+    """恢复默认 = 用 DEFAULT_RULES 生成新版本并激活（保留历史链，可再回滚）。"""
+    import indicator_params as IP
+    import db as _db
+    params = IP.defaults("rule")
+    _db.create_indicator_version("rule", params, note="恢复默认规则",
+                                 created_by="system", activate=True)
     if RULES_PATH.exists():
         RULES_PATH.unlink()
     return copy.deepcopy(DEFAULT_RULES)

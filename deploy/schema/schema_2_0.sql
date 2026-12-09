@@ -283,6 +283,7 @@ CREATE TABLE IF NOT EXISTS indicator_versions (
     params_json LONGTEXT     NOT NULL COMMENT '该版本的完整参数快照 JSON',
     is_active   TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '同 kind 下仅一条为 1（当前生效）',
     note        VARCHAR(255) DEFAULT NULL,
+    created_by  VARCHAR(64)  DEFAULT NULL COMMENT '修改人（登录用户名）；系统播种/迁移为 system',
     created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_iv (kind, version),
     KEY idx_iv_active (kind, is_active)
@@ -485,6 +486,15 @@ ALTER TABLE stock_master ADD COLUMN synced_at DATETIME DEFAULT NULL
 
 ALTER TABLE bt_per_stock ADD COLUMN n_signals INT DEFAULT NULL
     COMMENT '可成交信号数：生效 bar 后仍有后续交易日、真能成交的预测条数（n_preds 含落在最后一根 K 线上无法成交的信号）';
+
+-- 指标版本管理（PRD §8.1.2）：版本需记录修改人；既有库由探测逻辑补列
+ALTER TABLE indicator_versions ADD COLUMN created_by VARCHAR(64) DEFAULT NULL
+    COMMENT '修改人（登录用户名）；系统播种/迁移为 system';
+
+-- 回测绑定快照（PRD §8.1.3）：创建时冻结 technical+rule 两组参数与来源版本号，
+-- 之后任何参数修改/版本回滚都不影响历史回测复现
+ALTER TABLE bt_runs ADD COLUMN indicator_snapshot_json LONGTEXT DEFAULT NULL
+    COMMENT '创建时冻结的指标参数快照 JSON：{technical:{...}, rule:{...}, versions:{technical:{id,version}, rule:{id,version}}}';
 
 
 -- @section: indexes

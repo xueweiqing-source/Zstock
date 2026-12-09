@@ -21,6 +21,7 @@
 2.0 新增：
     fetch_foreign_news    国外新闻 RSS（消息栏国外栏）
     fetch_stock_detail    东财个股详情（港股 PB 补齐）
+    fetch_week52          52 周高低（前复权口径，自选池「位置」列用）
 """
 from __future__ import annotations
 
@@ -52,6 +53,7 @@ ths_map_market = ths.map_market
 # ---------- 财务 / 详情 ----------
 fetch_fundamentals = eastmoney.fetch_fundamentals
 fetch_stock_detail = eastmoney.fetch_stock_detail
+fetch_week52 = eastmoney.fetch_week52   # 52 周高低（前复权口径，与现价可比）
 em_secucode = eastmoney.em_secucode
 em_secid = eastmoney.em_secid
 
@@ -78,7 +80,8 @@ __all__ = [
     "infer_a_market", "to_tencent_symbol", "market_from_symbol",
     "kline_fq_supported", "ths_map_market",
     # 财务
-    "fetch_fundamentals", "fetch_stock_detail", "em_secucode", "em_secid",
+    "fetch_fundamentals", "fetch_stock_detail", "fetch_week52",
+    "em_secucode", "em_secid",
     # 新闻
     "fetch_news", "fetch_foreign_news", "fetch_rss_feed",
     # 指数

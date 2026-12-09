@@ -2,6 +2,7 @@
 import { createApp, ref, reactive, computed, onMounted, watch, h, onBeforeUnmount, nextTick } from 'vue';
 import * as Vue from 'vue';
 import Antd from 'ant-design-vue';
+import zhCN from 'ant-design-vue/es/locale/zh_CN';
 import 'ant-design-vue/dist/reset.css';
 import * as echarts from 'echarts/core';
 import { CandlestickChart, BarChart, LineChart } from 'echarts/charts';
@@ -45,6 +46,8 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
     },
     get(url) { return this.req(url); },
     post(url, body) { return this.req(url, { method: 'POST', body: JSON.stringify(body || {}) }); },
+    patch(url, body) { return this.req(url, { method: 'PATCH', body: JSON.stringify(body || {}) }); },
+    del(url) { return this.req(url, { method: 'DELETE' }); },
   };
 
   // ---------- 工具 ----------
@@ -96,10 +99,15 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
   // ---------- 布局 ----------
   const menuItems = [
     { key: '#/home', label: '首页' },
+    { key: '#/pool', label: '股票池' },
     { key: '#/runs', label: '报告中心' },
     { key: '#/backtest', label: '回测与准确率' },
     { key: '#/settings', label: '规则与研判' },
   ];
+  // 详情类路由 → 所属菜单（面包屑与侧栏高亮用）
+  const menuAlias = { pool: 'pool', bt: 'backtest', 'bt-detail': 'backtest',
+                      'bt-compare': 'backtest', accuracy: 'backtest',
+                      indicators: 'backtest', report: 'runs', stock: 'home' };
 
   const AppLayout = {
     template: `
@@ -157,7 +165,7 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
       const menu = menuItems;
       // 用响应式 prop routeName，而非 window.location.hash（非响应式，路由变了不重算）
       const selectedKeys = computed(() => {
-        const name = props.routeName || 'home';
+        const name = menuAlias[props.routeName] || props.routeName || 'home';
         return [menuItems.find(m => m.key === '#/' + name)?.key || '#/home'];
       });
       const pageTitle = computed(() => {
@@ -1058,13 +1066,17 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
   // ---------- 个股详情 ----------
   const StockDetail = {
     props: ['params'],
-    components: { KlinePanel },
+    components: { KlinePanel, AddWatchModal },
     template: `
       <div>
         <h2 class="page-title">{{ stock.name || '—' }}
           <span class="mono" style="color:rgba(0,0,0,.45);font-size:13px">{{ stock.code }}.{{ stock.market }}</span>
+          <a-button size="small" style="margin-left:12px;vertical-align:middle" @click="addOpen = true">加自选</a-button>
+          <a-tag v-if="addMsg" color="success" style="margin-left:6px;vertical-align:middle">{{ addMsg }}</a-tag>
         </h2>
         <p class="page-desc">三层评分与历史预测对账 · K 线支持日/周/月与 MACD/KDJ/RSI 切换</p>
+        <AddWatchModal v-model:open="addOpen" :code="params.code || ''" :market="params.market || ''"
+                       :name="stock.name || ''" @added="addMsg = '已加入自选'" />
 
         <!-- K 线图（与首页抽屉共用 KlinePanel，口径/交互零漂移）-->
         <a-card size="small" style="margin-bottom:16px">
@@ -1116,6 +1128,7 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
       </div>`,
     setup(props) {
       const stock = ref({}); const latest = ref({});
+      const addOpen = ref(false); const addMsg = ref('');
 
       const histCols = [
         { title: '期号', key: 'run' },
@@ -1137,7 +1150,7 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
       });
 
       return {
-        stock, latest, histCols, fmt, fmtPct, dirTag, confTag,
+        stock, latest, histCols, fmt, fmtPct, dirTag, confTag, addOpen, addMsg,
         go: (h) => window.location.hash = h,
       };
     },
@@ -1147,8 +1160,11 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
   const Backtest = {
     template: `
       <div>
-        <h2 class="page-title">回测与准确率</h2>
-        <p class="page-desc">对账口径：预测时点价格 vs 当前价格实际涨跌。看涨=实际上涨；看跌=实际下跌；震荡=|涨跌|&lt;阈值。</p>
+        <h2 class="page-title">准确率对账与即时回测（旧版）</h2>
+        <p class="page-desc">
+          <a class="link" @click="go('#/backtest')">→ 前往新版「回测任务」（异步执行、结果落库、可对比）</a>
+          ｜本页为同步即时回测，结果不持久化。对账口径：预测时点价格 vs 当前价格实际涨跌。看涨=实际上涨；看跌=实际下跌；震荡=|涨跌|&lt;阈值。
+        </p>
         <a-spin :spinning="loading">
           <div class="stat-row">
             <div class="stat-item"><div class="label">已对账样本</div><div class="value">{{ s.total.n }}</div></div>
@@ -1529,7 +1545,1643 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
         btMsg, pool, poolLoading, poolSince, poolStop, poolChartRef, runPool,
         dirFwdCols, dirFwdRows, poolCols, poolRows,
         sf, single, singleLoading, singleChartRef, runSingle, tradeCols,
+        go: (h) => { window.location.hash = h; },
       };
+    },
+  };
+
+  // ---------- 加自选弹窗（股票池 / 个股详情共用，PRD §6.2.2：添加时选分组）----------
+  const AddWatchModal = {
+    props: ['open', 'code', 'market', 'name'],
+    emits: ['update:open', 'added'],
+    template: `
+      <a-modal :open="open" title="添加自选" :confirm-loading="saving"
+               @ok="submit" @cancel="$emit('update:open', false)">
+        <p style="margin-bottom:12px">
+          <b>{{ name || code }}</b>
+          <span class="mono" style="color:rgba(0,0,0,.45);margin-left:6px">{{ code }}.{{ market }}</span>
+        </p>
+        <a-form layout="vertical">
+          <a-form-item label="加入分组（可多选，D8：一个标的可属多个分组）">
+            <a-checkbox-group v-model:value="gids" :options="groupOpts" />
+          </a-form-item>
+          <a-form-item label="备注（可选）">
+            <a-input v-model:value="note" placeholder="如：长期跟踪 / 财报前观察" :maxlength="255" />
+          </a-form-item>
+        </a-form>
+        <a-alert v-if="err" type="error" :message="err" show-icon style="margin-top:4px" />
+      </a-modal>`,
+    setup(props, { emit }) {
+      const gids = ref([]);
+      const note = ref('');
+      const groups = ref([]);
+      const saving = ref(false);
+      const err = ref('');
+      const groupOpts = computed(() => groups.value.map(g => ({ label: g.name, value: g.id })));
+      watch(() => props.open, async (v) => {
+        if (!v) return;
+        err.value = ''; note.value = '';
+        try {
+          const d = await api.get(apiUrl('groups'));
+          groups.value = d.items || [];
+          const def = groups.value.find(g => g.is_default);
+          gids.value = def ? [def.id] : [];
+        } catch (e) { err.value = e.message; }
+      });
+      async function submit() {
+        saving.value = true; err.value = '';
+        try {
+          const r = await api.post(apiUrl('watchlist'), {
+            code: props.code, market: props.market, name: props.name || '',
+            group_ids: gids.value, note: note.value || undefined,
+          });
+          emit('added', r);
+          emit('update:open', false);
+        } catch (e) { err.value = e.message; }
+        saving.value = false;
+      }
+      return { gids, note, groupOpts, saving, err, submit };
+    },
+  };
+
+  // ---------- 自选池（PRD §6.2：实时行情 + 多分组 + 5s 刷新）----------
+  const Watchlist = {
+    components: { KlinePanel },
+    props: ['groupId'],
+    template: `
+      <div>
+        <a-card size="small">
+          <template #title>
+            <span class="sec-title">自选池</span>
+            <span class="sec-sub" v-if="fetchedAt">数据更新于 {{ fetchedAt }}</span>
+            <a-tag v-if="isStale" color="warning" style="margin-left:8px">行情降级（上一份快照）</a-tag>
+            <a-tag v-else-if="trading === false" color="default" style="margin-left:8px">非交易时段 · 30s 降频</a-tag>
+          </template>
+          <template #extra>
+            <span style="font-size:12px;color:rgba(0,0,0,.45);margin-right:8px" v-if="autoRefresh && countdown > 0">{{ countdown }}s 后刷新</span>
+            <a-switch v-model:checked="autoRefresh" size="small" checked-children="自动刷新" un-checked-children="已暂停" />
+            <a-button size="small" style="margin-left:8px" :loading="loading" @click="load">刷新</a-button>
+          </template>
+
+          <a-alert v-if="msg.text" :type="msg.type" :message="msg.text" show-icon closable
+                   style="margin-bottom:10px" @close="msg.text=''" />
+
+          <div class="flt-bar">
+            <a-select v-model:value="fltGroup" size="small" style="width:150px" @change="load">
+              <a-select-option :value="0">全部分组</a-select-option>
+              <a-select-option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}（{{ g.count }}）</a-select-option>
+            </a-select>
+            <template v-if="selected.length">
+              <a-popconfirm :title="'删除 ' + selected.length + ' 条自选？（从所有分组移除）'" @confirm="batch('delete')">
+                <a-button size="small" danger>批量删除（{{ selected.length }}）</a-button>
+              </a-popconfirm>
+              <a-dropdown>
+                <a-button size="small">加入分组</a-button>
+                <template #overlay>
+                  <a-menu @click="({key}) => batch('add_to_group', Number(key))">
+                    <a-menu-item v-for="g in groups" :key="g.id">{{ g.name }}</a-menu-item>
+                  </a-menu>
+                </template>
+              </a-dropdown>
+              <a-dropdown>
+                <a-button size="small">移出分组</a-button>
+                <template #overlay>
+                  <a-menu @click="({key}) => batch('remove_from_group', Number(key))">
+                    <a-menu-item v-for="g in groups" :key="g.id">{{ g.name }}</a-menu-item>
+                  </a-menu>
+                </template>
+              </a-dropdown>
+            </template>
+            <span class="flt-sum">共 {{ items.length }} 只 · 涨速无可靠数据源（如实标缺口）· 52周高低为前复权口径（与现价可比，悬停单元格看来源）· 量比/5日20日涨幅为库内日线 T-1 口径</span>
+          </div>
+
+          <a-table :dataSource="items" :columns="cols" size="small" :loading="loading" rowKey="id"
+                   :pagination="false" :rowSelection="{ selectedRowKeys: selected, onChange: (k) => selected = k }"
+                   :scroll="{ x: 1750 }" @change="onSort">
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'name'">
+                <a class="link mono" @click.stop="openKline(record)">{{ record.code }}</a>
+                <span style="margin-left:6px">{{ record.name || '—' }}</span>
+                <a-tag :color="record.market === 'HK' ? 'purple' : record.market === 'US' ? 'geekblue' : 'blue'" style="margin-left:4px">{{ record.market }}</a-tag>
+              </template>
+              <template v-else-if="column.key === 'price'">
+                <span :class="pctCls(record.change_pct)" style="font-weight:600">{{ fmt(record.price, 2) }}</span>
+                <span v-if="!record.has_quote" style="color:rgba(0,0,0,.35);font-size:11px">（无行情）</span>
+              </template>
+              <template v-else-if="column.key === 'change_pct'">
+                <span :class="pctCls(record.change_pct)">{{ fmtPct(record.change_pct) }}</span>
+                <div class="bt-sub" :class="pctCls(record.change)">{{ fmt(record.change, 2) }}</div>
+              </template>
+              <template v-else-if="column.key === 'w52_high' || column.key === 'w52_low' || column.key === 'pos_52w'">
+                <a-tooltip :title="w52Tip(record)"><span>{{ fmt(record[column.key], 2) }}</span></a-tooltip>
+              </template>
+              <template v-else-if="column.key === 'groups'">
+                <a-tag v-for="gid in record.group_ids" :key="gid" style="margin-bottom:2px">{{ groupName(gid) }}</a-tag>
+              </template>
+              <template v-else-if="column.key === 'pred'">
+                <template v-if="record.pred_direction">
+                  <a-tag :color="dirTag(record.pred_direction)">{{ record.pred_direction }}</a-tag>
+                  <span class="bt-sub">{{ fmt(record.pred_score, 1) }} 分 · {{ record.pred_confidence || '—' }}</span>
+                </template>
+                <span v-else style="color:rgba(0,0,0,.25)">不在当期池</span>
+              </template>
+              <template v-else-if="column.key === 'note'">
+                <a-input v-if="noteEdit.id === record.id" v-model:value="noteEdit.text" size="small"
+                         style="width:130px" @pressEnter="saveNote(record)" @blur="saveNote(record)" />
+                <a v-else @click.stop="noteEdit.id = record.id; noteEdit.text = record.note || ''"
+                   :style="{ color: record.note ? 'inherit' : 'rgba(0,0,0,.25)' }">{{ record.note || '添加备注' }}</a>
+              </template>
+              <template v-else-if="column.key === 'act'">
+                <a @click.stop="openKline(record)">K线</a>
+                <a-divider type="vertical" />
+                <a @click.stop="go('#/stock/' + record.market + '/' + record.code)">详情</a>
+                <a-divider type="vertical" />
+                <a-popconfirm title="删除该自选？（从所有分组移除）" @confirm="delOne(record)">
+                  <a style="color:#cf1322" @click.stop>删除</a>
+                </a-popconfirm>
+              </template>
+            </template>
+          </a-table>
+          <div v-if="!loading && !items.length" class="empty-tip">
+            自选池为空 —— 到「股票池」TAB 搜索标的后点「加自选」，或在个股详情页添加。
+          </div>
+        </a-card>
+
+        <a-drawer v-model:open="drawer.open" :width="920" :title="drawer.title" destroyOnClose>
+          <KlinePanel v-if="drawer.open" :market="drawer.market" :code="drawer.code" :height="520" />
+        </a-drawer>
+      </div>`,
+    setup(props) {
+      const items = ref([]);
+      const groups = ref([]);
+      const loading = ref(false);
+      const fltGroup = ref(props.groupId ? Number(props.groupId) : 0);
+      const selected = ref([]);
+      const autoRefresh = ref(true);
+      const countdown = ref(0);
+      const fetchedAt = ref('');
+      const isStale = ref(false);
+      const trading = ref(null);
+      const nextSec = ref(5);
+      const msg = reactive({ text: '', type: 'info' });
+      const noteEdit = reactive({ id: null, text: '' });
+      const sortState = reactive({ key: '', order: '' });
+      let timer = null;
+
+      const pctCls = (v) => (v == null ? '' : v > 0 ? 'c-up' : v < 0 ? 'c-down' : 'c-flat');
+      const numCol = (title, key, w, digits = 2, sorter = true) => ({
+        title, dataIndex: key, key, width: w, sorter,
+        customRender: ({ text }) => fmt(text, digits),
+      });
+      const cols = [
+        { title: '代码/名称', key: 'name', width: 210, fixed: 'left' },
+        { title: '现价', key: 'price', width: 100 },
+        { title: '涨跌幅', key: 'change_pct', width: 100, sorter: true },
+        numCol('涨速%', 'speed', 80),
+        numCol('今开', 'open', 90),
+        numCol('最高', 'high', 90),
+        numCol('最低', 'low', 90),
+        numCol('昨收', 'prev_close', 90),
+        numCol('振幅%', 'amplitude', 85),
+        numCol('成交量(手)', 'volume', 110, 0),
+        numCol('成交额(万)', 'amount_wan', 110, 0),
+        numCol('换手%', 'turnover', 85),
+        numCol('量比(5/20)', 'vol_ratio', 100),
+        numCol('流通市值(亿)', 'mcap_float_yi', 115),
+        numCol('总市值(亿)', 'mcap_yi', 105),
+        numCol('PE(TTM)', 'pe_ttm', 90),
+        numCol('PB', 'pb', 75),
+        // 52 周三列同源同口径（前复权），缺口时后端给 null → 显示 —，不拿后复权值顶替
+        numCol('52周高', 'w52_high', 95),
+        numCol('52周低', 'w52_low', 95),
+        numCol('52周位置%', 'pos_52w', 105),
+        numCol('5日%', 'chg_5d', 85),
+        numCol('20日%', 'chg_20d', 85),
+        { title: '预测联动', key: 'pred', width: 150 },
+        { title: '分组', key: 'groups', width: 150 },
+        { title: '备注', key: 'note', width: 150 },
+        { title: '操作', key: 'act', width: 150, fixed: 'right' },
+      ];
+
+      const groupName = (gid) => (groups.value.find(g => g.id === gid) || {}).name || ('#' + gid);
+
+      // 52 周三列 tooltip：标注前复权口径 + 真实来源（A 股东财 f174/f175，港/美股腾讯快照）；
+      // 缺口时如实说"无数据"，绝不暗示有后复权兜底值
+      const w52Tip = (r) => {
+        if (r.w52_high == null && r.w52_low == null)
+          return '52周高低暂无数据（无可靠前复权来源，如实标缺口，不用后复权值顶替）';
+        const src = r.w52_source || '未知来源';
+        return `前复权口径（与现价可比）· 来源：${src}`;
+      };
+
+      async function load() {
+        loading.value = true;
+        try {
+          const qs = fltGroup.value ? '?group_id=' + fltGroup.value : '';
+          const d = await api.get(apiUrl('watchlist' + qs));
+          items.value = d.items || [];
+          groups.value = d.groups || [];
+          fetchedAt.value = d.fetched_at || '';
+          isStale.value = !!d.is_stale;
+          trading.value = d.trading;
+          nextSec.value = d.next_refresh_sec || 5;
+          applySort();
+        } catch (e) { msg.text = e.message || '自选池加载失败'; msg.type = 'error'; }
+        loading.value = false;
+        countdown.value = nextSec.value;
+      }
+
+      // 轻量轮询：只拉价格类字段合并进表格（不重拉 43 字段全量，PRD §6.2.4）
+      async function poll() {
+        try {
+          const d = await api.get(apiUrl('watchlist/quotes'));
+          const map = {};
+          (d.items || []).forEach(x => { map[x.id] = x; });
+          items.value = items.value.map(it => map[it.id] ? { ...it, ...map[it.id] } : it);
+          fetchedAt.value = d.fetched_at || fetchedAt.value;
+          isStale.value = !!d.is_stale;
+          trading.value = d.trading;
+          nextSec.value = d.next_refresh_sec || 5;
+          applySort();
+        } catch (e) { /* 轮询失败静默，下一轮再试；全量 load 会显式报错 */ }
+        countdown.value = nextSec.value;
+      }
+
+      function applySort() {
+        if (!sortState.key) return;
+        const k = sortState.key, desc = sortState.order === 'descend';
+        items.value = [...items.value].sort((a, b) => {
+          const x = a[k], y = b[k];
+          if (x == null && y == null) return 0;
+          if (x == null) return 1;
+          if (y == null) return -1;
+          return desc ? y - x : x - y;
+        });
+      }
+      function onSort(_pg, _f, sorter) {
+        sortState.key = sorter && sorter.order ? sorter.columnKey : '';
+        sortState.order = sorter ? sorter.order : '';
+        applySort();
+      }
+
+      // 5s 轮询 + 倒计时；非交易时段后端给 next_refresh_sec=30 自动降频
+      function startTimer() {
+        stopTimer();
+        timer = setInterval(() => {
+          if (!autoRefresh.value) return;
+          countdown.value -= 1;
+          if (countdown.value <= 0) poll();
+        }, 1000);
+      }
+      function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+
+      async function batch(action, groupId) {
+        try {
+          const r = await api.post(apiUrl('watchlist/batch'),
+            { action, ids: selected.value, group_id: groupId });
+          msg.text = r.message || '操作完成'; msg.type = 'success';
+          selected.value = [];
+          await load();
+        } catch (e) { msg.text = e.message; msg.type = 'error'; }
+      }
+      async function delOne(rec) {
+        try {
+          await api.del(apiUrl('watchlist/' + rec.id));
+          msg.text = '已删除 ' + (rec.name || rec.code); msg.type = 'success';
+          await load();
+        } catch (e) { msg.text = e.message; msg.type = 'error'; }
+      }
+      async function saveNote(rec) {
+        const text = noteEdit.text;
+        noteEdit.id = null;
+        if (text === (rec.note || '')) return;
+        try {
+          await api.patch(apiUrl('watchlist/' + rec.id), { note: text });
+          rec.note = text;
+        } catch (e) { msg.text = e.message; msg.type = 'error'; }
+      }
+
+      const drawer = reactive({ open: false, market: '', code: '', title: '' });
+      function openKline(rec) {
+        drawer.market = rec.market; drawer.code = rec.code;
+        drawer.title = (rec.name || '') + ' ' + rec.code + '.' + rec.market;
+        drawer.open = true;
+      }
+
+      onMounted(() => { load(); startTimer(); });
+      onBeforeUnmount(stopTimer);
+      watch(() => props.groupId, (v) => { fltGroup.value = v ? Number(v) : 0; load(); });
+
+      return {
+        items, groups, loading, fltGroup, selected, autoRefresh, countdown,
+        fetchedAt, isStale, trading, msg, noteEdit, cols, pctCls, fmt, fmtPct,
+        dirTag, groupName, w52Tip, load, batch, delOne, saveNote, onSort,
+        drawer, openKline,
+        go: (h) => { window.location.hash = h; },
+      };
+    },
+  };
+
+  // ---------- 自定义分组（PRD §6.4：新建/重命名/排序/删除 + 组内个股）----------
+  const Groups = {
+    components: { Watchlist },
+    template: `
+      <div>
+        <a-card size="small">
+          <template #title>
+            <span class="sec-title">自定义分组</span>
+            <span class="sec-sub">一个标的可属多个分组（D8）；删除分组只解除关联，不删自选记录</span>
+          </template>
+          <template #extra>
+            <a-input v-model:value="newName" size="small" placeholder="新分组名" style="width:150px" @pressEnter="create" />
+            <a-button size="small" type="primary" style="margin-left:6px" :loading="creating" @click="create">新建分组</a-button>
+          </template>
+
+          <a-alert v-if="msg.text" :type="msg.type" :message="msg.text" show-icon closable
+                   style="margin-bottom:10px" @close="msg.text=''" />
+
+          <!-- antd-vue 4.x 的 Table 只认扁平 expandedRowKeys/onExpand，
+               不认 React 风格的 :expandable="{...}" 对象（会被当 attr 丢弃，展开行渲染为空） -->
+          <a-table :dataSource="groups" :columns="cols" rowKey="id" size="small" :pagination="false"
+                   :expandedRowKeys="expanded" @expand="(ex, rec) => toggle(rec, ex)">
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'name'">
+                <a-input v-if="editId === record.id" v-model:value="editName" size="small" style="width:160px"
+                         @pressEnter="rename(record)" />
+                <template v-else>
+                  <a class="link" @click="toggle(record, !expanded.includes(record.id))">{{ record.name }}</a>
+                  <a-tag v-if="record.is_default" color="blue" style="margin-left:6px">默认</a-tag>
+                </template>
+              </template>
+              <template v-else-if="column.key === 'act'">
+                <a v-if="editId === record.id" @click="rename(record)">保存</a>
+                <a v-else @click="editId = record.id; editName = record.name">重命名</a>
+                <a-divider type="vertical" />
+                <a @click="move(record, -1)">上移</a>
+                <a-divider type="vertical" />
+                <a @click="move(record, 1)">下移</a>
+                <template v-if="!record.is_default">
+                  <a-divider type="vertical" />
+                  <a-popconfirm :title="'删除分组「' + record.name + '」？组内 ' + record.count + ' 条自选保留，无组标的回落默认分组'"
+                                @confirm="remove(record)">
+                    <a style="color:#cf1322">删除</a>
+                  </a-popconfirm>
+                </template>
+              </template>
+            </template>
+            <template #expandedRowRender="{ record }">
+              <Watchlist v-if="expanded.includes(record.id)" :groupId="record.id" />
+              <div v-if="expanded.includes(record.id) && !record.count" class="empty-tip">
+                空分组 —— 到「股票池」添加个股时勾选本分组，或在自选池批量「加入分组」。
+              </div>
+            </template>
+          </a-table>
+        </a-card>
+      </div>`,
+    setup() {
+      const groups = ref([]);
+      const newName = ref('');
+      const creating = ref(false);
+      const editId = ref(null);
+      const editName = ref('');
+      const expanded = ref([]);
+      const msg = reactive({ text: '', type: 'info' });
+      const cols = [
+        { title: '分组名', key: 'name' },
+        { title: '个股数', dataIndex: 'count', key: 'count', width: 90 },
+        { title: '排序', dataIndex: 'sort_order', key: 'sort', width: 70 },
+        { title: '操作', key: 'act', width: 260 },
+      ];
+      async function load() {
+        try {
+          const d = await api.get(apiUrl('groups'));
+          groups.value = d.items || [];
+        } catch (e) { msg.text = e.message; msg.type = 'error'; }
+      }
+      function toggle(rec, ex) {
+        expanded.value = ex ? [...expanded.value, rec.id] : expanded.value.filter(x => x !== rec.id);
+      }
+      async function create() {
+        if (!newName.value.trim()) return;
+        creating.value = true;
+        try {
+          const r = await api.post(apiUrl('groups'), { name: newName.value.trim() });
+          msg.text = r.message; msg.type = 'success';
+          newName.value = '';
+          await load();
+        } catch (e) { msg.text = e.message; msg.type = 'error'; }
+        creating.value = false;
+      }
+      async function rename(rec) {
+        try {
+          await api.patch(apiUrl('groups/' + rec.id), { name: editName.value.trim() });
+          editId.value = null;
+          await load();
+        } catch (e) { msg.text = e.message; msg.type = 'error'; }
+      }
+      async function move(rec, dir) {
+        // 与相邻非默认组交换 sort_order（默认组恒置顶，不参与）
+        const movable = groups.value.filter(g => !g.is_default);
+        const idx = movable.findIndex(g => g.id === rec.id);
+        const other = movable[idx + dir];
+        if (!other) return;
+        try {
+          await api.patch(apiUrl('groups/' + rec.id), { sort_order: other.sort_order });
+          await api.patch(apiUrl('groups/' + other.id), { sort_order: rec.sort_order });
+          await load();
+        } catch (e) { msg.text = e.message; msg.type = 'error'; }
+      }
+      async function remove(rec) {
+        try {
+          const r = await api.del(apiUrl('groups/' + rec.id));
+          msg.text = r.message; msg.type = 'success';
+          expanded.value = expanded.value.filter(x => x !== rec.id);
+          await load();
+        } catch (e) { msg.text = e.message; msg.type = 'error'; }
+      }
+      onMounted(load);
+      return { groups, newName, creating, editId, editName, expanded, msg, cols,
+               load, toggle, create, rename, move, remove };
+    },
+  };
+
+  // ---------- 股票池（PRD §6.1 三 TAB：自选池 / 股票池 / 自定义分组，TAB 写入 URL）----------
+  const Pool = {
+    components: { KlinePanel, Watchlist, Groups, AddWatchModal },
+    props: ['params'],
+    template: `
+      <div>
+        <h2 class="page-title">股票池</h2>
+        <p class="page-desc">自选池（实时行情 + 多分组）/ 股票池（全量主数据搜索）/ 自定义分组。TAB 状态写入 URL，刷新与分享保持。</p>
+
+        <a-tabs v-model:activeKey="topTab" @change="onTopTab" style="margin-bottom:4px">
+          <a-tab-pane key="watch" tab="自选池" />
+          <a-tab-pane key="pool" tab="股票池" />
+          <a-tab-pane key="groups" tab="自定义分组" />
+        </a-tabs>
+
+        <Watchlist v-if="topTab === 'watch'" />
+        <Groups v-else-if="topTab === 'groups'" />
+
+        <a-card v-show="topTab === 'pool'" size="small">
+          <template #title>
+            <span class="sec-title">标的列表</span>
+            <span class="sec-sub" v-if="syncAt">主数据同步于 {{ syncAt }}</span>
+            <a-tag v-if="syncing" color="processing" style="margin-left:8px">同步中…</a-tag>
+          </template>
+          <template #extra>
+            <a-button size="small" :loading="syncing" @click="doSync">同步主数据</a-button>
+          </template>
+
+          <a-alert v-if="msg.text" :type="msg.type" :message="msg.text" show-icon closable
+                   style="margin-bottom:10px" @close="msg.text=''" />
+
+          <div class="flt-bar">
+            <a-radio-group v-model:value="tab" size="small" button-style="solid" @change="onTab">
+              <a-radio-button value="hot">热门</a-radio-button>
+              <a-radio-button value="all">全部</a-radio-button>
+            </a-radio-group>
+            <a-select v-model:value="market" size="small" style="width:110px" @change="applyFlt">
+              <a-select-option value="">全部市场</a-select-option>
+              <a-select-option value="a">A股（含北交所）</a-select-option>
+              <a-select-option value="hk">港股</a-select-option>
+              <a-select-option value="us">美股</a-select-option>
+            </a-select>
+            <a-input-search v-model:value="q" placeholder="代码 / 名称 / 拼音首字母 / 行业，如 600519、茅台、GZMT"
+                            size="small" style="width:320px" allow-clear
+                            @search="onSearch" @change="onQChange" />
+            <a-checkbox v-model:checked="showAllStatus" size="small" @change="applyFlt">含停牌/退市</a-checkbox>
+            <span class="flt-sum">
+              共 {{ total }} 条<template v-if="truncated">（命中过多，仅显示前 {{ total }}+ 条，请细化关键词）</template>
+            </span>
+          </div>
+
+          <a-table :dataSource="items" :columns="cols" size="small" :loading="loading"
+                   :rowKey="rowKey" :pagination="pager" :customRow="rowClick" @change="onTableChange">
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'name'">
+                <a class="link mono" @click.stop="openKline(record)">{{ record.code }}</a>
+                <span style="margin-left:6px">{{ record.name || '—' }}</span>
+                <a-tag v-if="record.is_st" color="warning" style="margin-left:4px">ST</a-tag>
+              </template>
+              <template v-else-if="column.key === 'market'">
+                <a-tag :color="record.market === 'HK' ? 'purple' : record.market === 'US' ? 'geekblue' : 'blue'">{{ record.market }}</a-tag>
+              </template>
+              <template v-else-if="column.key === 'hot'">
+                <template v-if="record.is_hot">
+                  <a-tag color="red">热{{ record.hot_rank != null && record.hot_rank < 9999 ? ' #' + record.hot_rank : '' }}</a-tag>
+                  <span class="hot-src" :title="record.hot_source || ''">{{ record.hot_source || '' }}</span>
+                </template>
+                <span v-else style="color:rgba(0,0,0,.25)">—</span>
+              </template>
+              <template v-else-if="column.key === 'status'">
+                <a-tag v-if="record.status === 'suspended'" color="orange">停牌</a-tag>
+                <a-tag v-else-if="record.status === 'delisted'" color="default">退市</a-tag>
+                <span v-else style="color:#389e0d;font-size:12px">在市</span>
+              </template>
+              <template v-else-if="column.key === 'act'">
+                <a @click.stop="openKline(record)">K线</a>
+                <a-divider type="vertical" />
+                <a @click.stop="go('#/stock/' + record.market + '/' + record.code)">详情</a>
+                <a-divider type="vertical" />
+                <a @click.stop="openAdd(record)">加自选</a>
+              </template>
+            </template>
+          </a-table>
+          <div v-if="hint" class="empty-tip">{{ hint }}</div>
+        </a-card>
+
+        <a-card title="主数据覆盖" size="small" style="margin-top:12px">
+          <a-table :dataSource="stats" :columns="statCols" rowKey="market" size="small" :pagination="false" />
+          <div v-if="lastResult" style="margin-top:8px;font-size:12px;color:rgba(0,0,0,.45)">
+            最近一次手动同步：{{ lastResult.finished_at || '' }}
+            <a-tag :color="lastResult.ok ? 'success' : 'error'" style="margin-left:6px">{{ lastResult.ok ? '成功' : '失败' }}</a-tag>
+          </div>
+        </a-card>
+
+        <a-drawer v-model:open="drawer.open" :width="920" :title="drawer.title" destroyOnClose>
+          <KlinePanel v-if="drawer.open" :market="drawer.market" :code="drawer.code" :height="520" />
+          <div style="margin-top:12px">
+            <a @click="go('#/stock/' + drawer.market + '/' + drawer.code)">查看个股详情 →</a>
+          </div>
+        </a-drawer>
+
+        <AddWatchModal v-model:open="add.open" :code="add.code" :market="add.market" :name="add.name"
+                       @added="onAdded" />
+      </div>`,
+    setup(props) {
+      // 顶层 TAB（PRD §6.1）：#/pool/watch | #/pool/groups | #/pool（默认股票池，兼容旧链接）
+      const topTab = ref(['watch', 'groups'].includes(props.params && props.params.id)
+        ? props.params.id : 'pool');
+      function onTopTab(key) {
+        window.location.hash = key === 'pool' ? '#/pool' : '#/pool/' + key;
+      }
+      const add = reactive({ open: false, code: '', market: '', name: '' });
+      function openAdd(rec) {
+        add.code = rec.code; add.market = rec.market; add.name = rec.name || '';
+        add.open = true;
+      }
+      function onAdded(r) {
+        msg.text = (r && r.message) || '已添加自选'; msg.type = 'success';
+      }
+      const tab = ref('hot');
+      const market = ref('');
+      const q = ref('');
+      const showAllStatus = ref(false);
+      const items = ref([]);
+      const total = ref(0);
+      const truncated = ref(false);
+      const hint = ref('');
+      const loading = ref(false);
+      const page = ref(1);
+      const pageSize = ref(20);
+      const sort = ref('code');
+      const order = ref('asc');
+      const syncAt = ref('');
+      const syncing = ref(false);
+      const stats = ref([]);
+      const lastResult = ref(null);
+      const msg = reactive({ text: '', type: 'info' });
+      let qTimer = null;
+      let syncTimer = null;
+
+      const cols = [
+        { title: '代码/名称', key: 'name', width: 220 },
+        { title: '市场', key: 'market', width: 80 },
+        { title: '行业', dataIndex: 'industry', key: 'industry', ellipsis: true,
+          customRender: ({ text }) => text || '—' },
+        { title: '热度', key: 'hot', width: 170 },
+        { title: '状态', key: 'status', width: 80 },
+        { title: '操作', key: 'act', width: 110 },
+      ];
+      const statCols = [
+        { title: '市场', dataIndex: 'market', key: 'market' },
+        { title: '总数', dataIndex: 'total', key: 'total' },
+        { title: '在市', dataIndex: 'active', key: 'active' },
+        { title: '停牌', dataIndex: 'suspended', key: 'suspended' },
+        { title: '退市', dataIndex: 'delisted', key: 'delisted' },
+        { title: '热点', dataIndex: 'hot', key: 'hot' },
+        { title: 'ST', dataIndex: 'st', key: 'st' },
+        { title: '拼音覆盖', dataIndex: 'with_pinyin', key: 'py' },
+        { title: '最近同步', dataIndex: 'last_sync', key: 'sync',
+          customRender: ({ text }) => text || '—' },
+      ];
+      const rowKey = (r) => r.market + '/' + r.code;
+      const pager = computed(() => ({
+        current: page.value, pageSize: pageSize.value, total: total.value,
+        showSizeChanger: true, pageSizeOptions: ['20', '50', '100'],
+        showTotal: (t) => '共 ' + t + ' 条',
+        // 搜索模式后端不分页（命中截断探测），隐藏分页避免"翻页无效"的错觉
+        disabled: !!q.value.trim(),
+      }));
+
+      async function load() {
+        loading.value = true;
+        hint.value = '';
+        try {
+          const qs = new URLSearchParams({
+            market: market.value, page: String(page.value), page_size: String(pageSize.value),
+            sort: sort.value, order: order.value,
+            status: showAllStatus.value ? 'all' : 'active',
+          });
+          const kw = q.value.trim();
+          if (kw) qs.set('q', kw);
+          else if (tab.value === 'hot') qs.set('hot', '1');
+          const d = await api.get(apiUrl('pool/stocks?' + qs));
+          items.value = d.items || [];
+          total.value = d.total || 0;
+          truncated.value = !!d.truncated;
+          hint.value = d.hint || '';
+          syncAt.value = d.sync_at || '';
+          syncing.value = !!d.syncing;
+        } catch (e) {
+          msg.text = e.message || '股票池查询失败'; msg.type = 'error';
+          items.value = []; total.value = 0;
+        }
+        loading.value = false;
+      }
+
+      async function loadStats() {
+        try {
+          const d = await api.get(apiUrl('pool/stats'));
+          stats.value = d.markets || [];
+          syncAt.value = d.sync_at || syncAt.value;
+          syncing.value = !!d.syncing;
+          lastResult.value = d.last_result || null;
+        } catch (e) { console.error(e); }
+      }
+
+      function applyFlt() { page.value = 1; load(); }
+      function onTab() { q.value = ''; applyFlt(); }
+      function onSearch() { page.value = 1; load(); }
+      function onQChange() {
+        // 边打字边搜（300ms 防抖）；清空时立即回到列表
+        if (qTimer) clearTimeout(qTimer);
+        qTimer = setTimeout(() => { page.value = 1; load(); }, q.value.trim() ? 300 : 0);
+      }
+      function onTableChange(pg, _f, sorter) {
+        if (pg && pg.current) page.value = pg.current;
+        if (pg && pg.pageSize) pageSize.value = pg.pageSize;
+        if (sorter && sorter.columnKey) {
+          sort.value = sorter.columnKey === 'name' ? 'code' : sorter.columnKey;
+          order.value = sorter.order === 'descend' ? 'desc' : 'asc';
+        }
+        load();
+      }
+
+      async function doSync() {
+        msg.text = '';
+        try {
+          const r = await api.post(apiUrl('pool/sync'), { markets: 'A,HK' });
+          msg.text = r.message || '同步已启动'; msg.type = 'info';
+          syncing.value = true;
+          // 同步约 50s：每 10s 查一次状态，完成后刷新列表
+          if (syncTimer) clearInterval(syncTimer);
+          syncTimer = setInterval(async () => {
+            await loadStats();
+            if (!syncing.value) {
+              clearInterval(syncTimer); syncTimer = null;
+              load();
+            }
+          }, 10000);
+        } catch (e) { msg.text = e.message || '同步触发失败'; msg.type = 'error'; }
+      }
+
+      const drawer = reactive({ open: false, market: '', code: '', title: '' });
+      function openKline(rec) {
+        drawer.market = rec.market; drawer.code = rec.code;
+        drawer.title = (rec.name || '') + ' ' + rec.code + '.' + rec.market;
+        drawer.open = true;
+      }
+      const rowClick = (record) => ({ onClick: () => openKline(record) });
+
+      onMounted(() => { load(); loadStats(); });
+      onBeforeUnmount(() => {
+        if (qTimer) clearTimeout(qTimer);
+        if (syncTimer) clearInterval(syncTimer);
+      });
+
+      return {
+        topTab, onTopTab, add, openAdd, onAdded,
+        tab, market, q, showAllStatus, items, total, truncated, hint, loading,
+        syncAt, syncing, stats, lastResult, msg, cols, statCols, rowKey, pager,
+        applyFlt, onTab, onSearch, onQChange, onTableChange, doSync,
+        drawer, openKline, rowClick,
+        go: (h) => { window.location.hash = h; },
+      };
+    },
+  };
+
+  // ---------- 回测任务（M3 异步：建任务 → worker → 结果持久化 → 对比）----------
+  const BT_STATUS = {
+    pending:   { label: '排队中', color: 'default' },
+    running:   { label: '执行中', color: 'processing' },
+    succeeded: { label: '成功',   color: 'success' },
+    failed:    { label: '失败',   color: 'error' },
+  };
+  const BT_STRATEGY = { ma: '双均线', rsi: 'RSI 均值回归', pred: '预测跟随' };
+  const btPctCls = (v) => (v == null ? '' : v > 0 ? 'c-up' : v < 0 ? 'c-down' : '');
+  const btPctStr = (v) => (v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(2) + '%');
+
+  const BacktestTasks = {
+    template: `
+      <div>
+        <h2 class="page-title">回测任务</h2>
+        <p class="page-desc">异步执行：提交后由 worker 消费，参数快照 / 净值曲线 / 交易明细全部落库，可回溯、可横向对比（2–5 组）。</p>
+
+        <a-card size="small">
+          <template #title>
+            <span class="sec-title">任务列表</span>
+            <span class="sec-sub">勾选 2–5 个「成功」任务可对比</span>
+          </template>
+          <template #extra>
+            <a-button size="small" type="primary" @click="openCreate">新建回测</a-button>
+            <a-button size="small" style="margin-left:8px" :disabled="selected.length < 2 || selected.length > 5"
+                      @click="doCompare">对比所选（{{ selected.length }}）</a-button>
+            <a-button size="small" style="margin-left:8px" @click="go('#/backtest/indicators')">指标管理</a-button>
+            <a-button size="small" style="margin-left:8px" :loading="loading" @click="load">刷新</a-button>
+          </template>
+
+          <a-alert v-if="msg.text" :type="msg.type" :message="msg.text" show-icon closable
+                   style="margin-bottom:10px" @close="msg.text=''" />
+
+          <div class="flt-bar">
+            <a-select v-model:value="fltStatus" size="small" style="width:120px" @change="applyFlt">
+              <a-select-option value="">全部状态</a-select-option>
+              <a-select-option value="pending">排队中</a-select-option>
+              <a-select-option value="running">执行中</a-select-option>
+              <a-select-option value="succeeded">成功</a-select-option>
+              <a-select-option value="failed">失败</a-select-option>
+            </a-select>
+            <a-select v-model:value="fltType" size="small" style="width:120px" @change="applyFlt">
+              <a-select-option value="">全部类型</a-select-option>
+              <a-select-option value="single">单标的</a-select-option>
+              <a-select-option value="pool">全池</a-select-option>
+            </a-select>
+            <span class="flt-sum">共 {{ total }} 个任务 · 有任务执行中时每 5s 自动刷新</span>
+          </div>
+
+          <a-table :dataSource="items" :columns="cols" size="small" :loading="loading" rowKey="id"
+                   :pagination="pager" :rowSelection="rowSelection" @change="onTableChange">
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'name'">
+                <a class="link" @click="go('#/bt/' + record.id)">{{ record.name }}</a>
+                <div class="bt-sub">#{{ record.id }} · {{ record.created_at }}</div>
+              </template>
+              <template v-else-if="column.key === 'type'">
+                <a-tag :color="record.type === 'pool' ? 'purple' : 'blue'">{{ record.type === 'pool' ? '全池' : '单标的' }}</a-tag>
+                <span style="font-size:12px;color:rgba(0,0,0,.55)">{{ strategyLabel(record) }}</span>
+              </template>
+              <template v-else-if="column.key === 'status'">
+                <a-tag :color="(BT_STATUS[record.status] || {}).color">{{ (BT_STATUS[record.status] || {}).label || record.status }}</a-tag>
+                <a-progress v-if="record.status === 'running'" :percent="Math.round(record.progress || 0)" size="small" style="width:90px" />
+                <a-tooltip v-if="record.status === 'failed' && record.error" :title="record.error">
+                  <span class="bt-err">{{ shortErr(record.error) }}</span>
+                </a-tooltip>
+              </template>
+              <template v-else-if="column.key === 'ret'">
+                <span :class="btPctCls(record.total_return_pct)">{{ btPctStr(record.total_return_pct) }}</span>
+              </template>
+              <template v-else-if="column.key === 'dd'">
+                <span class="c-down">{{ record.max_drawdown_pct != null ? record.max_drawdown_pct + '%' : '—' }}</span>
+              </template>
+              <template v-else-if="column.key === 'sharpe'">{{ record.sharpe != null ? record.sharpe : '—' }}</template>
+              <template v-else-if="column.key === 'dur'">{{ record.duration_sec != null ? record.duration_sec + 's' : '—' }}</template>
+              <template v-else-if="column.key === 'act'">
+                <a @click="go('#/bt/' + record.id)">详情</a>
+                <a-divider type="vertical" />
+                <a-popconfirm v-if="record.status !== 'running'" title="删除该回测及其全部结果？" ok-text="删除" cancel-text="取消" @confirm="doDelete(record)">
+                  <a class="c-down">删除</a>
+                </a-popconfirm>
+                <a-tooltip v-else title="任务执行中，无法删除"><span class="bt-disabled">删除</span></a-tooltip>
+              </template>
+            </template>
+          </a-table>
+        </a-card>
+
+        <!-- 新建任务 -->
+        <a-modal v-model:open="createOpen" title="新建回测任务" :width="640" ok-text="提交任务" cancel-text="取消"
+                 :confirm-loading="creating" @ok="submitCreate">
+          <a-alert v-if="createErr" type="error" :message="createErr" show-icon style="margin-bottom:12px" />
+          <a-form layout="vertical">
+            <a-form-item label="任务名称（可空，自动生成）">
+              <a-input v-model:value="form.name" placeholder="如：茅台 MA5/20 止损8%" :maxlength="120" />
+            </a-form-item>
+            <a-form-item label="类型">
+              <a-radio-group v-model:value="form.type" button-style="solid">
+                <a-radio-button value="single">单标的策略</a-radio-button>
+                <a-radio-button value="pool">全池预测跟随</a-radio-button>
+              </a-radio-group>
+            </a-form-item>
+            <template v-if="form.type === 'single'">
+              <a-form-item label="标的（代码.市场，如 600519.SH / 00700.HK / 920002.BJ）">
+                <a-input v-model:value="form.symbol" placeholder="600519.SH" style="width:220px" />
+              </a-form-item>
+              <a-form-item label="策略">
+                <a-select v-model:value="form.strategy" style="width:220px">
+                  <a-select-option value="ma">双均线交叉</a-select-option>
+                  <a-select-option value="rsi">RSI 均值回归</a-select-option>
+                  <a-select-option value="pred">三层预测跟随</a-select-option>
+                </a-select>
+              </a-form-item>
+              <a-form-item v-if="form.strategy === 'ma'" label="快线 / 慢线（2 ≤ fast < slow ≤ 250）">
+                <a-input-number v-model:value="form.fast" :min="2" :max="250" style="width:90px" />
+                <span style="margin:0 6px">/</span>
+                <a-input-number v-model:value="form.slow" :min="3" :max="250" style="width:90px" />
+              </a-form-item>
+              <a-form-item v-if="form.strategy === 'rsi'" label="RSI 周期 / 超卖 / 超买">
+                <a-input-number v-model:value="form.rsiPeriod" :min="2" :max="100" style="width:80px" />
+                <a-input-number v-model:value="form.rsiLow" :min="1" :max="49" style="width:80px;margin-left:6px" />
+                <a-input-number v-model:value="form.rsiHigh" :min="51" :max="99" style="width:80px;margin-left:6px" />
+              </a-form-item>
+            </template>
+            <a-form-item v-else label="全池口径">
+              <span style="font-size:12px;color:rgba(0,0,0,.55)">
+                predictions 覆盖的全部标的，等权组合（只给有可成交信号的标的分配资金），基准 = 同池买入持有。
+              </span>
+              <a-checkbox v-model:checked="form.weighted" style="margin-left:12px">附置信度加权对照</a-checkbox>
+            </a-form-item>
+            <a-form-item label="区间（YYYY-MM-DD，可空；全池默认 2023-01-01 起）">
+              <a-input v-model:value="form.start" placeholder="起始日" style="width:140px" />
+              <span style="margin:0 6px">→</span>
+              <a-input v-model:value="form.end" placeholder="结束日" style="width:140px" />
+            </a-form-item>
+            <a-form-item label="资金与费率">
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <span>初始资金 <a-input-number v-model:value="form.cash" :min="1000" :max="10000000000" :step="100000" style="width:130px" /></span>
+                <span>佣金 <a-input-number v-model:value="form.commission" :min="0" :max="0.01" :step="0.0001" style="width:90px" /></span>
+                <span>印花税 <a-input-number v-model:value="form.stampTax" :min="0" :max="0.01" :step="0.0001" style="width:90px" /></span>
+                <span>滑点bps <a-input-number v-model:value="form.slippage" :min="0" :max="100" style="width:80px" /></span>
+                <span>止损% <a-input-number v-model:value="form.stopLoss" :min="0" :max="50" style="width:80px" /></span>
+              </div>
+            </a-form-item>
+            <a-form-item label="指标参数版本（分析规则）">
+              <a-select v-model:value="form.ivId" style="width:320px" :loading="ivLoading" allowClear
+                        placeholder="默认：当前生效版本">
+                <a-select-option v-for="v in ivVersions" :key="v.id" :value="v.id">
+                  {{ v.version }}{{ v.is_active ? '（当前生效）' : '' }} · {{ v.created_at }}
+                </a-select-option>
+              </a-select>
+              <div style="font-size:12px;color:rgba(0,0,0,.45);margin-top:4px">
+                创建时冻结该版本与当前技术指标参数为快照，之后改参/回滚不影响本任务复现。
+                <a @click="go('#/backtest/indicators')">去指标管理</a>
+              </div>
+            </a-form-item>
+          </a-form>
+        </a-modal>
+      </div>`,
+    setup() {
+      const items = ref([]);
+      const total = ref(0);
+      const loading = ref(false);
+      const page = ref(1);
+      const pageSize = ref(20);
+      const fltStatus = ref('');
+      const fltType = ref('');
+      const selected = ref([]);
+      const msg = reactive({ text: '', type: 'info' });
+      let pollTimer = null;
+
+      const cols = [
+        { title: '任务', key: 'name', width: 260 },
+        { title: '类型/策略', key: 'type', width: 160 },
+        { title: '状态', key: 'status', width: 190 },
+        { title: '累计收益', key: 'ret', width: 100 },
+        { title: '最大回撤', key: 'dd', width: 95 },
+        { title: '夏普', key: 'sharpe', width: 80 },
+        { title: '耗时', key: 'dur', width: 80 },
+        { title: '操作', key: 'act', width: 110 },
+      ];
+      const pager = computed(() => ({
+        current: page.value, pageSize: pageSize.value, total: total.value,
+        showSizeChanger: true, pageSizeOptions: ['20', '50'],
+        showTotal: (t) => '共 ' + t + ' 个',
+      }));
+      const rowSelection = computed(() => ({
+        selectedRowKeys: selected.value,
+        onChange: (keys) => { selected.value = keys; },
+        getCheckboxProps: (r) => ({ disabled: r.status !== 'succeeded' }),
+      }));
+      const strategyLabel = (r) => r.type === 'pool' ? '预测跟随(等权)' : (BT_STRATEGY[r.strategy] || r.strategy || '—');
+      const shortErr = (e) => { const s = String(e || ''); return s.length > 26 ? s.slice(0, 26) + '…' : s; };
+
+      async function load(silent) {
+        if (!silent) loading.value = true;
+        try {
+          const qs = new URLSearchParams({ page: String(page.value), page_size: String(pageSize.value) });
+          if (fltStatus.value) qs.set('status', fltStatus.value);
+          if (fltType.value) qs.set('type', fltType.value);
+          const d = await api.get(apiUrl('backtest/runs?' + qs));
+          items.value = d.items || [];
+          total.value = d.total || 0;
+          armPoll();
+        } catch (e) {
+          if (!silent) { msg.text = e.message || '任务列表加载失败'; msg.type = 'error'; }
+        }
+        if (!silent) loading.value = false;
+      }
+      // 有 pending/running 任务时 5s 轮询（PRD §8.2.3：前端轮询进度）
+      function armPoll() {
+        const active = items.value.some(r => r.status === 'pending' || r.status === 'running');
+        if (active && !pollTimer) pollTimer = setInterval(() => load(true), 5000);
+        if (!active && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      }
+      function applyFlt() { page.value = 1; load(); }
+      function onTableChange(pg) {
+        if (pg && pg.current) page.value = pg.current;
+        if (pg && pg.pageSize) pageSize.value = pg.pageSize;
+        load();
+      }
+
+      async function doDelete(record) {
+        if (record.status === 'running') { msg.text = '任务执行中，无法删除'; msg.type = 'error'; return; }
+        try {
+          await api.del(apiUrl('backtest/runs/' + record.id));
+          selected.value = selected.value.filter(k => k !== record.id);
+          msg.text = '已删除 #' + record.id; msg.type = 'info';
+          load();
+        } catch (e) { msg.text = e.message || '删除失败'; msg.type = 'error'; }
+      }
+
+      function doCompare() {
+        if (selected.value.length < 2 || selected.value.length > 5) return;
+        window.location.hash = '#/bt/compare/' + selected.value.join(',');
+      }
+
+      // ---- 新建 ----
+      const createOpen = ref(false);
+      const creating = ref(false);
+      const createErr = ref('');
+      const form = reactive({
+        name: '', type: 'single', symbol: '', strategy: 'ma',
+        fast: 5, slow: 20, rsiPeriod: 14, rsiLow: 30, rsiHigh: 70,
+        start: '', end: '', cash: 1000000, commission: 0.0003, stampTax: 0.0005,
+        slippage: 0, stopLoss: 0, weighted: true, ivId: undefined,
+      });
+      const ivVersions = ref([]);
+      const ivLoading = ref(false);
+      async function loadIvVersions() {
+        ivLoading.value = true;
+        try {
+          const d = await api.get(apiUrl('indicators/versions?kind=rule&limit=50'));
+          ivVersions.value = d.items || [];
+        } catch (e) { ivVersions.value = []; }
+        ivLoading.value = false;
+      }
+      function openCreate() { createErr.value = ''; createOpen.value = true; loadIvVersions(); }
+
+      async function submitCreate() {
+        createErr.value = '';
+        const body = {
+          type: form.type, name: form.name.trim(),
+          start_date: form.start.trim(), end_date: form.end.trim(),
+          init_cash: form.cash, commission: form.commission, stamp_tax: form.stampTax,
+          slippage_bps: form.slippage, stop_loss_pct: form.stopLoss,
+        };
+        if (form.ivId != null) body.indicator_version_id = form.ivId;
+        if (form.type === 'single') {
+          const raw = (form.symbol || '').trim().toUpperCase();
+          const dot = raw.indexOf('.');
+          if (dot < 1) { createErr.value = '标的格式：600519.SH / 00700.HK / 920002.BJ'; return; }
+          body.code = raw.slice(0, dot);
+          body.market = raw.slice(dot + 1);
+          if (!['SH', 'SZ', 'BJ', 'HK'].includes(body.market)) { createErr.value = '市场需为 SH/SZ/BJ/HK'; return; }
+          body.strategy = form.strategy;
+          body.params = form.strategy === 'ma'
+            ? { fast: form.fast, slow: form.slow }
+            : form.strategy === 'rsi'
+              ? { rsi_period: form.rsiPeriod, rsi_low: form.rsiLow, rsi_high: form.rsiHigh }
+              : {};
+        } else {
+          body.params = { weighted: form.weighted };
+        }
+        creating.value = true;
+        try {
+          const r = await api.post(apiUrl('backtest/runs'), body);
+          createOpen.value = false;
+          msg.text = '任务 #' + r.id + ' 已入队，worker 会在一轮轮询内接手'; msg.type = 'info';
+          page.value = 1;
+          load();
+        } catch (e) { createErr.value = e.message || '提交失败'; }
+        creating.value = false;
+      }
+
+      const go = (h) => { window.location.hash = h; };
+      onMounted(() => load());
+      onBeforeUnmount(() => { if (pollTimer) clearInterval(pollTimer); });
+
+      return {
+        items, total, loading, page, pageSize, fltStatus, fltType, selected, msg,
+        cols, pager, rowSelection, BT_STATUS, strategyLabel, shortErr, btPctCls, btPctStr,
+        load, applyFlt, onTableChange, doDelete, doCompare,
+        createOpen, creating, createErr, form, openCreate, submitCreate, go,
+        ivVersions, ivLoading,
+      };
+    },
+  };
+
+  // ---------- 回测任务详情（指标 / 曲线 / 交易明细 / 分标的）----------
+  const BacktestDetail = {
+    props: ['params'],
+    template: `
+      <div>
+        <h2 class="page-title">
+          <a class="link" style="font-size:13px;margin-right:10px" @click="go('#/backtest')">← 任务列表</a>
+          {{ run.name || '回测详情' }}
+          <a-tag v-if="run.status" :color="(BT_STATUS[run.status] || {}).color" style="margin-left:8px">{{ (BT_STATUS[run.status] || {}).label || run.status }}</a-tag>
+        </h2>
+        <p class="page-desc">
+          #{{ params.id }} · {{ run.type === 'pool' ? '全池预测跟随' : '单标的 ' + strategyLabel }} ·
+          区间 {{ run.start_date || '（默认）' }} → {{ run.end_date || '最新' }} ·
+          提交于 {{ run.created_at || '—' }}<template v-if="run.duration_sec != null"> · 耗时 {{ run.duration_sec }}s</template>
+        </p>
+
+        <a-alert v-if="run.status === 'failed'" type="error" show-icon style="margin-bottom:12px"
+                 :message="'执行失败：' + (run.error || '未知原因')" />
+        <a-alert v-if="run.status === 'pending' || run.status === 'running'" type="info" show-icon style="margin-bottom:12px">
+          <template #message>
+            {{ run.status === 'pending' ? '排队中，等待 worker 接手…' : '执行中 ' + Math.round(run.progress || 0) + '%' }}
+            <a-progress v-if="run.status === 'running'" :percent="Math.round(run.progress || 0)" size="small" style="width:200px;margin-left:12px" />
+            <span style="margin-left:12px;font-size:12px;color:rgba(0,0,0,.45)">每 3s 自动刷新</span>
+          </template>
+        </a-alert>
+
+        <a-spin :spinning="loading">
+          <div class="stat-row" v-if="run.total_return_pct != null">
+            <div class="stat-item"><div class="label">累计收益</div>
+              <div class="value" :class="btPctCls(run.total_return_pct)">{{ btPctStr(run.total_return_pct) }}</div></div>
+            <div class="stat-item"><div class="label">年化</div>
+              <div class="value" :class="btPctCls(run.ann_return_pct)">{{ btPctStr(run.ann_return_pct) }}</div></div>
+            <div class="stat-item"><div class="label">买入持有基准</div>
+              <div class="value" :class="btPctCls(run.buy_hold_pct)">{{ btPctStr(run.buy_hold_pct) }}</div></div>
+            <div class="stat-item"><div class="label">超额</div>
+              <div class="value" :class="btPctCls(run.excess_pct)">{{ btPctStr(run.excess_pct) }}</div></div>
+            <div class="stat-item"><div class="label">最大回撤</div>
+              <div class="value neg">{{ run.max_drawdown_pct != null ? run.max_drawdown_pct + '%' : '—' }}</div></div>
+            <div class="stat-item"><div class="label">夏普 / Calmar</div>
+              <div class="value" style="font-size:18px">{{ run.sharpe != null ? run.sharpe : '—' }} / {{ run.calmar != null ? run.calmar : '—' }}</div></div>
+            <div class="stat-item"><div class="label">交易 / 胜率</div>
+              <div class="value" style="font-size:18px">{{ run.n_trades != null ? run.n_trades : '—' }} / {{ run.win_rate_pct != null ? run.win_rate_pct + '%' : '—' }}</div>
+              <div class="sub">盈亏比 {{ run.profit_factor != null ? run.profit_factor : '无定义' }}</div></div>
+          </div>
+
+          <a-card title="净值曲线（策略 vs 买入持有，归一化 %）" size="small" v-if="equity.length">
+            <div ref="chartRef" style="width:100%;height:300px"></div>
+          </a-card>
+
+          <a-card title="参数快照" size="small" style="margin-top:12px">
+            <a-descriptions bordered size="small" :column="3">
+              <a-descriptions-item label="策略参数">{{ paramsText }}</a-descriptions-item>
+              <a-descriptions-item label="标的池">{{ universeText }}</a-descriptions-item>
+              <a-descriptions-item label="初始资金">{{ run.init_cash != null ? Number(run.init_cash).toLocaleString() : '—' }}</a-descriptions-item>
+              <a-descriptions-item label="佣金">{{ run.commission }}</a-descriptions-item>
+              <a-descriptions-item label="印花税">{{ run.stamp_tax }}</a-descriptions-item>
+              <a-descriptions-item label="滑点(bps)">{{ run.slippage_bps }}</a-descriptions-item>
+              <a-descriptions-item label="止损%">{{ run.stop_loss_pct }}</a-descriptions-item>
+              <a-descriptions-item label="指标版本">{{ ivText }}</a-descriptions-item>
+              <a-descriptions-item label="完成时间">{{ run.finished_at || '—' }}</a-descriptions-item>
+            </a-descriptions>
+          </a-card>
+
+          <a-card v-if="run.type === 'pool'" :title="'分标的（' + perStock.length + ' 只，按策略收益降序）'" size="small" style="margin-top:12px">
+            <a-table :dataSource="perStock" :columns="psCols" size="small" :pagination="{ pageSize: 20, showSizeChanger: true }"
+                     :rowKey="psKey" :scroll="{ x: 900 }">
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.key === 'code'">
+                  <a class="link mono" @click="go('#/stock/' + record.market + '/' + record.code)">{{ record.code }}</a>
+                  <span style="margin-left:4px;font-size:12px;color:rgba(0,0,0,.45)">{{ record.market }}</span>
+                </template>
+                <template v-else-if="column.key === 'sig'">{{ record.n_signals != null ? record.n_signals : '—' }} / {{ record.n_preds }}</template>
+                <template v-else-if="column.key === 'pr'"><span :class="btPctCls(record.pred_return_pct)">{{ btPctStr(record.pred_return_pct) }}</span></template>
+                <template v-else-if="column.key === 'bh'"><span :class="btPctCls(record.buy_hold_pct)">{{ btPctStr(record.buy_hold_pct) }}</span></template>
+                <template v-else-if="column.key === 'ex'"><span :class="btPctCls(record.excess_pct)">{{ btPctStr(record.excess_pct) }}</span></template>
+                <template v-else-if="column.key === 'wr'">{{ record.win_rate != null ? record.win_rate + '%' : '—' }}</template>
+              </template>
+            </a-table>
+          </a-card>
+
+          <a-card v-else :title="'交易明细（' + tradesTotal + ' 笔）'" size="small" style="margin-top:12px">
+            <a-table :dataSource="trades" :columns="tradeCols" size="small" rowKey="seq"
+                     :pagination="tradePager" @change="onTradePage">
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.key === 'ep'">{{ fmt(record.entry_price) }}</template>
+                <template v-else-if="column.key === 'xp'">{{ record.exit_price != null ? fmt(record.exit_price) : '—' }}</template>
+                <template v-else-if="column.key === 'xd'">{{ record.exit_date || '（持仓中）' }}</template>
+                <template v-else-if="column.key === 'rt'"><span :class="btPctCls(record.ret_pct)">{{ btPctStr(record.ret_pct) }}</span></template>
+              </template>
+            </a-table>
+          </a-card>
+        </a-spin>
+      </div>`,
+    setup(props) {
+      const run = ref({});
+      const equity = ref([]);
+      const trades = ref([]);
+      const tradesTotal = ref(0);
+      const tradePage = ref(1);
+      const perStock = ref([]);
+      const loading = ref(true);
+      const chartRef = ref(null);
+      let chart = null;
+      let pollTimer = null;
+
+      const strategyLabel = computed(() => BT_STRATEGY[run.value.strategy] || run.value.strategy || '—');
+      const paramsText = computed(() => {
+        const p = run.value.params || {};
+        const s = Object.entries(p).map(([k, v]) => k + '=' + v).join('，');
+        return s || '（默认）';
+      });
+      const universeText = computed(() => {
+        const u = run.value.universe || {};
+        if (u.code) return u.code + '.' + u.market;
+        return u.mode === 'all' ? '全池（predictions 覆盖标的）' : JSON.stringify(u);
+      });
+      // 指标版本：优先展示快照里冻结的两组版本号（创建时刻口径），无快照的历史任务如实标注
+      const ivText = computed(() => {
+        const snap = run.value.indicator_snapshot;
+        const vs = snap && snap.versions;
+        if (vs && (vs.rule || vs.technical)) {
+          const parts = [];
+          if (vs.rule) parts.push('规则 ' + vs.rule.version);
+          if (vs.technical) parts.push('技术 ' + vs.technical.version);
+          return parts.join(' · ') + '（快照已冻结）';
+        }
+        if (run.value.indicator_version) return run.value.indicator_version;
+        return run.value.indicator_version_id ? ('#' + run.value.indicator_version_id) : '未绑定（历史任务）';
+      });
+
+      const psCols = [
+        { title: '代码', key: 'code', width: 130, fixed: 'left' },
+        { title: '有效信号/预测', key: 'sig', width: 120 },
+        { title: '策略收益', key: 'pr', width: 100 },
+        { title: '买入持有', key: 'bh', width: 100 },
+        { title: '超额', key: 'ex', width: 100 },
+        { title: '交易', dataIndex: 'n_trades', key: 'nt', width: 70 },
+        { title: '胜率', key: 'wr', width: 80 },
+        { title: 'K线数', dataIndex: 'bars', key: 'bars', width: 80 },
+      ];
+      const psKey = (r) => r.market + '/' + r.code;
+      const tradeCols = [
+        { title: '#', dataIndex: 'seq', key: 'seq', width: 50 },
+        { title: '开仓日', dataIndex: 'entry_date', key: 'ed' },
+        { title: '平仓日', key: 'xd' },
+        { title: '开仓价', key: 'ep' },
+        { title: '平仓价', key: 'xp' },
+        { title: '收益', key: 'rt' },
+        { title: '原因', dataIndex: 'reason', key: 'rs' },
+      ];
+      const tradePager = computed(() => ({
+        current: tradePage.value, pageSize: 50, total: tradesTotal.value,
+        showTotal: (t) => '共 ' + t + ' 笔',
+      }));
+
+      function renderChart() {
+        if (!chartRef.value || !equity.value.length) return;
+        if (chart) chart.dispose();
+        chart = echarts.init(chartRef.value);
+        const eq = equity.value;
+        const c0 = eq[0].equity;
+        const b0 = eq.find(x => x.bench_equity != null);
+        const bench0 = b0 ? b0.bench_equity : null;
+        const series = [{
+          name: '策略', type: 'line', showSymbol: false,
+          data: eq.map(x => c0 ? +((x.equity / c0 - 1) * 100).toFixed(2) : null),
+          lineStyle: { width: 2, color: '#cf1322' },
+        }];
+        if (bench0) series.push({
+          name: '买入持有', type: 'line', showSymbol: false,
+          data: eq.map(x => x.bench_equity != null ? +((x.bench_equity / bench0 - 1) * 100).toFixed(2) : null),
+          lineStyle: { width: 1.5, color: '#8c8c8c', type: 'dashed' },
+        });
+        chart.setOption({
+          animation: false,
+          tooltip: { trigger: 'axis', valueFormatter: (v) => (v >= 0 ? '+' : '') + v + '%' },
+          legend: { top: 0 },
+          grid: { left: 60, right: 20, top: 32, bottom: 44 },
+          xAxis: { type: 'category', data: eq.map(x => x.date), axisLabel: { fontSize: 11 }, splitLine: { show: false } },
+          yAxis: { type: 'value', axisLabel: { formatter: '{value}%', fontSize: 11 }, splitLine: { lineStyle: { color: '#f5f5f5' } } },
+          dataZoom: [{ type: 'inside' }, { type: 'slider', bottom: 4, height: 16 }],
+          series,
+        });
+      }
+
+      async function loadTrades() {
+        try {
+          const d = await api.get(apiUrl('backtest/runs/' + props.params.id + '/trades?page=' + tradePage.value + '&page_size=50'));
+          trades.value = d.items || [];
+          tradesTotal.value = d.total || 0;
+        } catch (e) { console.error(e); }
+      }
+      function onTradePage(pg) { if (pg && pg.current) tradePage.value = pg.current; loadTrades(); }
+
+      async function load(silent) {
+        if (!silent) loading.value = true;
+        try {
+          run.value = await api.get(apiUrl('backtest/runs/' + props.params.id));
+          const st = run.value.status;
+          if (st === 'succeeded') {
+            const [eq, ps] = await Promise.all([
+              api.get(apiUrl('backtest/runs/' + props.params.id + '/equity')),
+              run.value.type === 'pool'
+                ? api.get(apiUrl('backtest/runs/' + props.params.id + '/per-stock'))
+                : Promise.resolve({ items: [] }),
+            ]);
+            equity.value = eq.items || [];
+            perStock.value = ps.items || [];
+            if (run.value.type !== 'pool') await loadTrades();
+            await nextTick();
+            renderChart();
+          }
+          // 未完成 → 3s 轮询；完成/失败 → 停
+          if ((st === 'pending' || st === 'running') && !pollTimer) {
+            pollTimer = setInterval(() => load(true), 3000);
+          } else if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        } catch (e) {
+          if (!silent) { run.value = { name: '加载失败', status: 'failed', error: e.message }; }
+        }
+        if (!silent) loading.value = false;
+      }
+
+      const go = (h) => { window.location.hash = h; };
+      const onResize = () => chart && chart.resize();
+      watch(() => props.params.id, () => {
+        equity.value = []; trades.value = []; perStock.value = []; tradePage.value = 1;
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        load();
+      });
+      onMounted(() => { load(); window.addEventListener('resize', onResize); });
+      onBeforeUnmount(() => {
+        if (pollTimer) clearInterval(pollTimer);
+        window.removeEventListener('resize', onResize);
+        if (chart) { chart.dispose(); chart = null; }
+      });
+
+      return {
+        run, equity, trades, tradesTotal, perStock, loading, chartRef,
+        BT_STATUS, strategyLabel, paramsText, universeText, ivText,
+        psCols, psKey, tradeCols, tradePager, onTradePage,
+        fmt, btPctCls, btPctStr, go,
+      };
+    },
+  };
+
+  // ---------- 回测对比（2–5 组：指标表 + 差异归因 + 曲线叠加）----------
+  const BacktestCompare = {
+    props: ['params'],
+    template: `
+      <div>
+        <h2 class="page-title">
+          <a class="link" style="font-size:13px;margin-right:10px" @click="go('#/backtest')">← 任务列表</a>
+          回测对比（{{ (data.runs || []).length }} 组）
+        </h2>
+        <p class="page-desc">指标横向对比 + 参数差异归因 + 净值曲线叠加（各自归一化为累计收益 %）。历史绩效不代表未来表现。</p>
+
+        <a-alert v-if="err" type="error" :message="err" show-icon style="margin-bottom:12px" />
+        <a-spin :spinning="loading">
+          <a-card title="指标对比" size="small" v-if="(data.runs || []).length">
+            <a-table :dataSource="metricRows" :columns="metricCols" rowKey="key" size="small"
+                     :pagination="false" :scroll="{ x: 600 }">
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.key === 'metric'">
+                  {{ record.label }}
+                  <span v-if="record.diff" style="color:#fa8c16;font-size:11px;margin-left:4px">差异</span>
+                </template>
+                <template v-else>
+                  <span :class="record.pct ? btPctCls(record.values[column.key]) : ''">{{ cellText(record, column.key) }}</span>
+                </template>
+              </template>
+            </a-table>
+          </a-card>
+
+          <a-card title="参数 / 区间差异（只列实际不同的字段）" size="small" style="margin-top:12px" v-if="diffRows.length">
+            <a-table :dataSource="diffRows" :columns="diffCols" rowKey="key" size="small" :pagination="false" />
+          </a-card>
+          <a-alert v-else-if="(data.runs || []).length" type="success" show-icon style="margin-top:12px"
+                   message="所选回测的参数、区间与费率完全一致（差异只在数据或执行时点）" />
+
+          <a-card title="净值曲线叠加" size="small" style="margin-top:12px" v-if="(data.runs || []).length">
+            <div ref="chartRef" style="width:100%;height:340px"></div>
+          </a-card>
+        </a-spin>
+      </div>`,
+    setup(props) {
+      const data = ref({});
+      const loading = ref(true);
+      const err = ref('');
+      const chartRef = ref(null);
+      let chart = null;
+
+      const METRICS = [
+        ['total_return_pct', '累计收益', true], ['ann_return_pct', '年化收益', true],
+        ['max_drawdown_pct', '最大回撤', true], ['sharpe', '夏普', false],
+        ['calmar', 'Calmar', false], ['buy_hold_pct', '买入持有', true],
+        ['excess_pct', '超额', true], ['n_trades', '交易笔数', false],
+        ['win_rate_pct', '胜率', true], ['profit_factor', '盈亏比', false],
+        ['duration_sec', '执行耗时(s)', false],
+      ];
+      const ids = computed(() => String(props.params.id || '').split(',').filter(Boolean));
+      const metricCols = computed(() => [
+        { title: '指标', key: 'metric', width: 140, fixed: 'left' },
+        ...(data.value.runs || []).map(r => ({
+          title: '#' + r.id + ' ' + (r.name || ''), key: String(r.id), ellipsis: true,
+        })),
+      ]);
+      const metricRows = computed(() => {
+        const runs = data.value.runs || [];
+        return METRICS.map(([k, label, pct]) => {
+          const values = {};
+          runs.forEach(r => { values[String(r.id)] = r[k]; });
+          const uniq = new Set(runs.map(r => JSON.stringify(r[k] == null ? null : r[k])));
+          return { key: k, label, pct, values, diff: uniq.size > 1 };
+        });
+      });
+      const cellText = (record, id) => {
+        const v = record.values[id];
+        if (v == null) return '—';
+        return record.pct ? btPctStr(v) : String(v);
+      };
+
+      const DIFF_LABEL = {
+        strategy: '策略', start_date: '起始日', end_date: '结束日', init_cash: '初始资金',
+        commission: '佣金', stamp_tax: '印花税', slippage_bps: '滑点(bps)', stop_loss_pct: '止损%',
+        fast: '快线', slow: '慢线', rsi_period: 'RSI周期', rsi_low: 'RSI超卖', rsi_high: 'RSI超买',
+        weighted: '置信度加权', indicator_version: '指标版本',
+      };
+      const diffRows = computed(() => Object.entries(data.value.diffs || {}).map(([k, vals]) => {
+        const row = { key: k, label: DIFF_LABEL[k] || k };
+        (data.value.runs || []).forEach((r, i) => {
+          const v = vals[i];
+          row[String(r.id)] = v == null ? '—' : (typeof v === 'object' ? JSON.stringify(v) : String(v));
+        });
+        return row;
+      }));
+      const diffCols = computed(() => [
+        { title: '字段', dataIndex: 'label', key: 'label', width: 140 },
+        ...(data.value.runs || []).map(r => ({ title: '#' + r.id, key: String(r.id), dataIndex: String(r.id) })),
+      ]);
+
+      const COLORS = ['#cf1322', '#1677ff', '#fa8c16', '#722ed1', '#13c2c2'];
+      function renderChart() {
+        if (!chartRef.value) return;
+        const runs = data.value.runs || [];
+        const eqMap = data.value.equity || {};
+        if (!runs.length) return;
+        if (chart) chart.dispose();
+        chart = echarts.init(chartRef.value);
+        // 日期轴取并集（各回测区间可能不同）
+        const dateSet = new Set();
+        runs.forEach(r => (eqMap[String(r.id)] || []).forEach(x => dateSet.add(x.date)));
+        const dates = [...dateSet].sort();
+        const series = runs.map((r, i) => {
+          const eq = eqMap[String(r.id)] || [];
+          const m = new Map(eq.map(x => [x.date, x.equity]));
+          const c0 = eq.length ? eq[0].equity : null;
+          return {
+            name: '#' + r.id + ' ' + (r.name || ''), type: 'line', showSymbol: false, connectNulls: true,
+            data: dates.map(d => {
+              const v = m.get(d);
+              return (v != null && c0) ? +((v / c0 - 1) * 100).toFixed(2) : null;
+            }),
+            lineStyle: { width: 1.8, color: COLORS[i % COLORS.length] },
+            itemStyle: { color: COLORS[i % COLORS.length] },
+          };
+        });
+        chart.setOption({
+          animation: false,
+          tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : (v >= 0 ? '+' : '') + v + '%') },
+          legend: { top: 0, type: 'scroll' },
+          grid: { left: 60, right: 20, top: 36, bottom: 44 },
+          xAxis: { type: 'category', data: dates, axisLabel: { fontSize: 11 }, splitLine: { show: false } },
+          yAxis: { type: 'value', axisLabel: { formatter: '{value}%', fontSize: 11 }, splitLine: { lineStyle: { color: '#f5f5f5' } } },
+          dataZoom: [{ type: 'inside' }, { type: 'slider', bottom: 4, height: 16 }],
+          series,
+        });
+      }
+
+      async function load() {
+        loading.value = true; err.value = '';
+        try {
+          const runIds = ids.value.map(Number);
+          if (runIds.length < 2 || runIds.length > 5 || runIds.some(isNaN)) {
+            err.value = '对比需要 2–5 个有效回测 id'; data.value = {}; loading.value = false; return;
+          }
+          data.value = await api.post(apiUrl('backtest/compare'), { run_ids: runIds });
+          await nextTick();
+          renderChart();
+        } catch (e) { err.value = e.message || '对比失败'; data.value = {}; }
+        loading.value = false;
+      }
+
+      const go = (h) => { window.location.hash = h; };
+      const onResize = () => chart && chart.resize();
+      watch(() => props.params.id, load);
+      onMounted(() => { load(); window.addEventListener('resize', onResize); });
+      onBeforeUnmount(() => {
+        window.removeEventListener('resize', onResize);
+        if (chart) { chart.dispose(); chart = null; }
+      });
+
+      return { data, loading, err, chartRef, metricCols, metricRows, cellText,
+               diffRows, diffCols, btPctCls, go };
+    },
+  };
+
+  // ---------- 指标管理（M3 硬依赖：参数 + 版本快照 + 回滚，PRD §8.1）----------
+  const Indicators = {
+    template: `
+      <div>
+        <h2 class="page-title">指标管理</h2>
+        <p class="page-desc">技术指标与分析规则两组参数。每次保存生成新版本快照，支持回滚；回测任务创建时绑定快照，历史结果可复现。</p>
+        <a-spin :spinning="loading">
+          <a-alert v-if="msg.text" :type="msg.type" :message="msg.text" show-icon closable style="margin-bottom:12px" @close="msg.text=''" />
+          <a-tabs v-model:activeKey="kind" @change="onKindChange">
+            <a-tab-pane key="technical" tab="技术指标">
+              <a-alert type="info" show-icon style="margin-bottom:12px"
+                       message="影响分析层技术面打分与 K 线指标副图。回测 ma/rsi 策略的快慢线/周期由任务参数单独指定，不受这里影响。" />
+            </a-tab-pane>
+            <a-tab-pane key="rule" tab="分析规则（43 项阈值）">
+              <a-alert type="info" show-icon style="margin-bottom:12px"
+                       message="影响三层预测打分与方向判定。保存后下次 pipeline 运行生效，历史报告不变。" />
+            </a-tab-pane>
+          </a-tabs>
+
+          <a-card size="small" v-if="cur">
+            <template #title>
+              <span class="sec-title">当前生效：{{ cur.active ? cur.active.version : '（默认值，未建版本）' }}</span>
+              <span class="sec-sub" v-if="cur.active">{{ cur.active.created_at }} · {{ cur.active.created_by || 'system' }}<template v-if="cur.active.note"> · {{ cur.active.note }}</template></span>
+            </template>
+            <template #extra>
+              <a-button size="small" @click="resetDefaults">恢复默认值</a-button>
+              <a-button size="small" type="primary" style="margin-left:8px" :loading="saving" @click="save">保存为新版本</a-button>
+            </template>
+
+            <a-alert v-if="saveErrs.length" type="error" show-icon style="margin-bottom:12px">
+              <template #message>
+                <div v-for="(e, i) in saveErrs" :key="i">{{ e }}</div>
+              </template>
+            </a-alert>
+
+            <div v-for="g in groups" :key="g.name" style="margin-bottom:14px">
+              <div class="sec-title" style="margin-bottom:8px">{{ g.name }}</div>
+              <a-form layout="inline" style="flex-wrap:wrap;gap:8px 0">
+                <a-form-item v-for="m in g.items" :key="m.key" :label="m.label">
+                  <template v-if="m.type === 'int_list'">
+                    <a-input :value="listText(m.key)" style="width:200px"
+                             @change="e => setList(m.key, e.target.value)" />
+                  </template>
+                  <template v-else-if="m.type === 'bands'">
+                    <a-input :value="bandsText(m.key)" style="width:260px" class="mono"
+                             @change="e => setBands(m.key, e.target.value)" />
+                  </template>
+                  <template v-else>
+                    <a-input-number v-model:value="form[m.key]" :min="m.min" :max="m.max" :step="m.step || 1" style="width:110px" />
+                  </template>
+                  <a-tooltip :title="m.impact"><span style="margin-left:4px;color:rgba(0,0,0,.35);cursor:help">ⓘ</span></a-tooltip>
+                </a-form-item>
+              </a-form>
+            </div>
+
+            <a-form layout="inline" style="margin-top:4px">
+              <a-form-item label="版本备注">
+                <a-input v-model:value="note" placeholder="如：RSI 周期 14→7 试验" style="width:320px" :maxlength="255" />
+              </a-form-item>
+            </a-form>
+            <p style="margin:8px 0 0;font-size:12px;color:rgba(0,0,0,.45)">
+              校验：权重和=1、阈值单调性（如看涨&gt;看跌）、类型与区间；分档参数为 JSON 数组 <code class="mono">[[阈值,加分],...]</code>（阈值严格降序）。
+            </p>
+          </a-card>
+
+          <a-card size="small" style="margin-top:12px">
+            <template #title><span class="sec-title">版本历史</span><span class="sec-sub">回滚 = 重新激活旧版本，历史链完整保留</span></template>
+            <a-table :dataSource="versions" :columns="vCols" size="small" rowKey="id" :pagination="{ pageSize: 10 }">
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.key === 'ver'">
+                  <span class="mono">{{ record.version }}</span>
+                  <a-tag v-if="record.is_active" color="success" style="margin-left:6px">生效中</a-tag>
+                </template>
+                <template v-else-if="column.key === 'act'">
+                  <a-popconfirm v-if="!record.is_active" :title="'回滚到 ' + record.version + '？下次运行生效，历史回测不受影响。'" ok-text="回滚" cancel-text="取消" @confirm="rollback(record)">
+                    <a>回滚到此版本</a>
+                  </a-popconfirm>
+                  <span v-else style="color:rgba(0,0,0,.35)">当前版本</span>
+                  <a-divider type="vertical" />
+                  <a @click="viewVersion(record)">查看快照</a>
+                </template>
+              </template>
+            </a-table>
+          </a-card>
+        </a-spin>
+
+        <a-modal v-model:open="snapOpen" :title="'参数快照 ' + (snapRow.version || '')" :footer="null" :width="560">
+          <pre class="mono" style="max-height:420px;overflow:auto;background:#fafafa;padding:12px;font-size:12px">{{ snapText }}</pre>
+        </a-modal>
+      </div>`,
+    setup() {
+      const kind = ref('technical');
+      const data = ref({});
+      const cur = computed(() => (data.value.kinds || {})[kind.value] || null);
+      const form = ref({});
+      const note = ref('');
+      const loading = ref(true);
+      const saving = ref(false);
+      const msg = ref({ text: '', type: 'success' });
+      const saveErrs = ref([]);
+      const versions = ref([]);
+      const snapOpen = ref(false);
+      const snapRow = ref({});
+      const snapText = ref('');
+
+      const groups = computed(() => {
+        const meta = (cur.value && cur.value.meta) || [];
+        const out = [];
+        for (const m of meta) {
+          let g = out.find(x => x.name === m.group);
+          if (!g) { g = { name: m.group, items: [] }; out.push(g); }
+          g.items.push(m);
+        }
+        return out;
+      });
+      const vCols = [
+        { title: '版本', key: 'ver', width: 140 },
+        { title: '备注', dataIndex: 'note', ellipsis: true },
+        { title: '修改人', dataIndex: 'created_by', width: 100 },
+        { title: '时间', dataIndex: 'created_at', width: 170 },
+        { title: '操作', key: 'act', width: 190 },
+      ];
+
+      function fillForm() {
+        const p = (cur.value && cur.value.params) || {};
+        form.value = JSON.parse(JSON.stringify(p));
+        saveErrs.value = [];
+      }
+      async function load() {
+        loading.value = true;
+        try {
+          data.value = await api.get(apiUrl('indicators'));
+          fillForm();
+          await loadVersions();
+        } catch (e) { msg.value = { text: e.message || '指标配置加载失败', type: 'error' }; }
+        loading.value = false;
+      }
+      async function loadVersions() {
+        try {
+          const d = await api.get(apiUrl('indicators/versions?kind=' + kind.value));
+          versions.value = d.items || [];
+        } catch (e) { versions.value = []; }
+      }
+      function onKindChange() { fillForm(); note.value = ''; loadVersions(); }
+
+      // 列表/分档参数用文本编辑（逗号分隔 / JSON），失焦即解析，非法值保留原文并在保存时报错
+      const listText = (key) => (form.value[key] || []).join(', ');
+      function setList(key, text) {
+        const arr = String(text).split(/[,，\s]+/).filter(Boolean).map(Number);
+        form.value[key] = arr.some(isNaN) ? String(text) : arr;
+      }
+      const bandsText = (key) => JSON.stringify(form.value[key] || []);
+      function setBands(key, text) {
+        try { form.value[key] = JSON.parse(text); }
+        catch (e) { form.value[key] = String(text); }
+      }
+
+      async function save() {
+        saving.value = true; saveErrs.value = [];
+        try {
+          const r = await api.post(apiUrl('indicators'), { kind: kind.value, params: form.value, note: note.value });
+          msg.value = { text: r.message || '已保存新版本', type: 'success' };
+          note.value = '';
+          await load();
+        } catch (e) {
+          saveErrs.value = [e.message || '保存失败'];
+          msg.value = { text: '校验未通过，未生成版本', type: 'error' };
+        }
+        saving.value = false;
+      }
+      function resetDefaults() {
+        form.value = JSON.parse(JSON.stringify((cur.value && cur.value.defaults) || {}));
+        saveErrs.value = [];
+        msg.value = { text: '已填入默认值（尚未保存，点「保存为新版本」生效）', type: 'info' };
+      }
+      async function rollback(record) {
+        try {
+          const r = await api.post(apiUrl('indicators/versions/' + record.id + '/activate'), {});
+          msg.value = { text: r.message || '已回滚', type: 'success' };
+          await load();
+        } catch (e) { msg.value = { text: e.message || '回滚失败', type: 'error' }; }
+      }
+      async function viewVersion(record) {
+        try {
+          const r = await api.get(apiUrl('indicators/versions/' + record.id));
+          snapRow.value = r;
+          snapText.value = JSON.stringify(r.params, null, 2);
+          snapOpen.value = true;
+        } catch (e) { msg.value = { text: e.message || '快照加载失败', type: 'error' }; }
+      }
+
+      onMounted(load);
+      return { kind, data, cur, form, note, loading, saving, msg, saveErrs, versions,
+               groups, vCols, snapOpen, snapRow, snapText,
+               onKindChange, listText, setList, bandsText, setBands,
+               save, resetDefaults, rollback, viewVersion };
     },
   };
 
@@ -1538,9 +3190,15 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
     template: `
       <div>
         <h2 class="page-title">规则与研判</h2>
-        <p class="page-desc">参数修改后下次运行生效，历史报告不变。</p>
+        <p class="page-desc">参数修改后下次运行生效，历史报告不变。完整版本管理（历史/回滚/技术指标）请前往「指标管理」。</p>
         <a-spin :spinning="loading">
           <a-alert v-if="msg.text" :type="msg.type" :message="msg.text" show-icon closable style="margin-bottom:16px" @close="msg.text=''" />
+          <a-alert type="info" show-icon style="margin-bottom:16px">
+            <template #message>
+              规则阈值已接入版本管理：每次保存生成新版本快照，可在
+              <a @click="goIndicators">回测管理 → 指标管理</a> 查看历史与回滚。
+            </template>
+          </a-alert>
 
           <a-card title="三层权重与方向阈值" size="small">
             <a-form layout="inline" style="flex-wrap:wrap;gap:8px 0">
@@ -1626,8 +3284,8 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
           <a-card title="说明" size="small" style="margin-top:12px">
             <p style="margin:0;color:rgba(0,0,0,.65);font-size:13px;line-height:1.8">
               修改只影响之后的运行，已生成的历史报告与回测记录不变。规则调整后建议观察 3-5 期命中率变化再决定是否回调。
-              分档类参数（营收/净利/ROE）为 JSON 数组格式 <code class="mono">[[阈值,加分],...]</code>，如需调整请用 API 或直接编辑服务器
-              <code class="mono">data/rules_config.json</code>。
+              分档类参数（营收/净利/ROE）为 JSON 数组格式 <code class="mono">[[阈值,加分],...]</code>，完整编辑与版本回滚请前往
+              <a @click="goIndicators">指标管理</a>。保存时会校验权重和=1 与阈值单调性，不合法会被拒绝。
             </p>
           </a-card>
         </a-spin>
@@ -1643,11 +3301,12 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
         } catch (e) { console.error(e); }
         loading.value = false;
       });
+      const goIndicators = () => { window.location.hash = '#/backtest/indicators'; };
       const save = async () => {
         saving.value = true;
         try {
           await api.post(apiUrl('settings'), { rules: rules.value, llm: llm.value });
-          msg.value = { text: '配置已保存，下次运行生效', type: 'success' };
+          msg.value = { text: '配置已保存（生成新规则版本），下次运行生效', type: 'success' };
         } catch (e) { msg.value = { text: e.message, type: 'error' }; }
         saving.value = false;
       };
@@ -1669,16 +3328,20 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
         } catch (e) { msg.value = { text: e.message, type: 'error' }; }
         testing.value = false;
       };
-      return { rules, llm, loading, saving, testing, msg, save, reset, testLlm };
+      return { rules, llm, loading, saving, testing, msg, save, reset, testLlm, goIndicators };
     },
   };
 
   // ---------- 根应用 + hash 路由 ----------
   const App = {
-    components: { LoginPage, AppLayout, Home, KlinePanel, RunsList, ReportDetail, StockDetail, Backtest, Settings },
+    components: { LoginPage, AppLayout, Home, KlinePanel, RunsList, ReportDetail, StockDetail,
+                  Pool, Watchlist, Groups, AddWatchModal,
+                  Backtest, BacktestTasks, BacktestDetail, BacktestCompare, Indicators, Settings },
     template: `
-      <component v-if="isLogin" :is="'LoginPage'"></component>
-      <AppLayout v-else :page="currentPage" :pageParams="pageParams" :routeName="routeName" />
+      <a-config-provider :locale="zhCN">
+        <component v-if="isLogin" :is="'LoginPage'"></component>
+        <AppLayout v-else :page="currentPage" :pageParams="pageParams" :routeName="routeName" />
+      </a-config-provider>
     `,
     setup() {
       // PRD §4.2：无路径/空 hash 一律落首页 #/home；#/dashboard 作为 1.x 兼容别名
@@ -1687,6 +3350,14 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
         const seg = h.split('/').filter(Boolean);
         let name = seg[0] || 'home';
         if (name === 'dashboard') name = 'home';
+        // #/bt/compare/1,2,3 → 对比视图；#/bt/<id> → 任务详情；#/bt → 任务列表
+        if (name === 'bt') {
+          if (seg[1] === 'compare') return { name: 'bt-compare', params: { id: seg[2] || '' } };
+          if (seg[1]) return { name: 'bt-detail', params: { id: seg[1] } };
+          name = 'backtest';
+        }
+        // PRD §4.2：指标管理挂 #/backtest/indicators（回测管理子页）
+        if (name === 'backtest' && seg[1] === 'indicators') return { name: 'indicators', params: {} };
         return { name, params: { id: seg[1], market: seg[1], code: seg[2] } };
       };
       const r = ref(parseRoute());
@@ -1697,8 +3368,10 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
       const isLogin = computed(() => r.value.name === 'login');
       // 传组件对象（而非字符串），AppLayout 内 <component :is> 才能解析
       const pageMap = {
-        home: Home, runs: RunsList, report: ReportDetail,
-        stock: StockDetail, backtest: Backtest, settings: Settings,
+        home: Home, pool: Pool, runs: RunsList, report: ReportDetail,
+        stock: StockDetail, backtest: BacktestTasks, 'bt-detail': BacktestDetail,
+        'bt-compare': BacktestCompare, accuracy: Backtest, indicators: Indicators,
+        settings: Settings,
       };
       const currentPage = computed(() => pageMap[r.value.name] || Home);
       const pageParams = computed(() => r.value.params);
@@ -1712,7 +3385,9 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
           } catch (e) { /* 已跳转登录 */ }
         }
       });
-      return { isLogin, currentPage, pageParams, routeName };
+      // antd 默认 en_US：Modal/Popconfirm 会显示 OK/Cancel、空表显示 No data。
+      // 全站中文界面必须显式注入 zh_CN（否则确认按钮是英文，用户不知道点哪个）。
+      return { isLogin, currentPage, pageParams, routeName, zhCN };
     },
   };
 
@@ -1726,6 +3401,14 @@ app.component('KlinePanel', KlinePanel);
 app.component('RunsList', RunsList);
 app.component('ReportDetail', ReportDetail);
 app.component('StockDetail', StockDetail);
+app.component('Pool', Pool);
+app.component('Watchlist', Watchlist);
+app.component('Groups', Groups);
+app.component('AddWatchModal', AddWatchModal);
 app.component('Backtest', Backtest);
+app.component('BacktestTasks', BacktestTasks);
+app.component('BacktestDetail', BacktestDetail);
+app.component('BacktestCompare', BacktestCompare);
+app.component('Indicators', Indicators);
 app.component('Settings', Settings);
 app.mount('#app');

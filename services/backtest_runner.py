@@ -6,6 +6,11 @@
   所以同一套逻辑能被 worker、CLI、验收脚本直接调用，不必启动队列。
 - **单标的与全池共用一套指标口径**：两者都走 `backtest.backtest()` 的 stats，
   避免"单标的看一套数、全池看另一套数"这种对不上的老问题。
+- **参数可复现（PRD §8.1.3）**：任务创建时冻结的 `indicator_snapshot_json`
+  在执行期经 `analysis.rules_override` 注入 rule 阈值。内置策略（ma/rsi）的
+  信号只依赖任务级 params 与指标口径（Cutler RSI 等，口径本身不可配），
+  pred/pool 的持仓只依赖历史 predictions——因此快照保证的是"分析层规则可复现"，
+  策略参数本就随任务落库，两者合起来任何历史回测都能重跑出一样的数。
 
 两种任务的参数约定（都存在 `bt_runs.universe_json` 里）：
 
@@ -154,12 +159,14 @@ def _run_single(run: Dict[str, Any], universe: Dict[str, Any],
     } for t in result["trades"]]
 
     progress(90)
+    snap = _indicator_snapshot(run)
     return {
         "metrics": _metrics_from_stats(result["stats"]),
         "equity": eq,
         "trades": trades,
         "per_stock": [],
-        "meta": {"label": label, **result["meta"], "bars": len(klines)},
+        "meta": {"label": label, **result["meta"], "bars": len(klines),
+                 "indicator_versions": snap.get("versions")},
     }
 
 
@@ -224,8 +231,21 @@ def _run_pool(run: Dict[str, Any], universe: Dict[str, Any],
             "direction_stats": rep.get("direction_stats") or {},
             "start": meta["start"], "end": meta["end"],
             "weighted": (rep.get("weighted") or {}).get("stats") if rep.get("weighted") else None,
+            "indicator_versions": _indicator_snapshot(run).get("versions"),
         },
     }
+
+
+def _indicator_snapshot(run: Dict[str, Any]) -> Dict[str, Any]:
+    """取任务创建时冻结的指标快照（PRD §8.1.3）。无快照（历史任务）返回 {}。"""
+    raw = run.get("indicator_snapshot_json")
+    if isinstance(raw, dict):
+        return raw
+    try:
+        snap = json.loads(raw or "{}")
+        return snap if isinstance(snap, dict) else {}
+    except (TypeError, ValueError):
+        return {}
 
 
 def execute(run: Dict[str, Any],
@@ -234,7 +254,13 @@ def execute(run: Dict[str, Any],
 
     失败一律抛异常，由调用方（worker）捕获后写 `bt_runs.error`——
     这里**不吞异常**，否则界面上只会看到"失败"两个字，没法定位。
+
+    可复现（PRD §8.1.3）：任务带 `indicator_snapshot_json` 时，rule 阈值经
+    `analysis.rules_override` 注入、technical 参数显式传给指标计算——
+    整段执行用创建时冻结的参数，后续改参/回滚不影响重跑结果。
     """
+    import analysis as A
+
     cb = progress or (lambda pct: None)
     try:
         params = json.loads(run.get("params_json") or "{}")
@@ -245,9 +271,13 @@ def execute(run: Dict[str, Any],
     except (TypeError, ValueError):
         universe = {}
 
+    snap = _indicator_snapshot(run)
+    rule_params = snap.get("rule") if isinstance(snap.get("rule"), dict) else None
+
     run_type = (run.get("type") or "single").lower()
-    if run_type in ("single", "stock"):
-        return _run_single(run, universe, params, cb)
-    if run_type in ("pool", "portfolio"):
-        return _run_pool(run, universe, params, cb)
-    raise ValueError(f"未知回测类型：{run_type}（可选 single / pool）")
+    with A.rules_override(rule_params):
+        if run_type in ("single", "stock"):
+            return _run_single(run, universe, params, cb)
+        if run_type in ("pool", "portfolio"):
+            return _run_pool(run, universe, params, cb)
+        raise ValueError(f"未知回测类型：{run_type}（可选 single / pool）")

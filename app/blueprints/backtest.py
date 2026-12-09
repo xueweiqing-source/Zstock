@@ -135,13 +135,26 @@ def _parse_create_payload(body: Dict[str, Any]) -> Tuple[Dict[str, Any], str]:
         if stop_loss_pct:
             name += f" 止损{stop_loss_pct:g}%"
 
+    # 指标版本绑定（PRD §8.1.3）：显式传 id 用指定版本，缺省绑当前 active rule 版本。
+    # 版本不存在必须报错——静默落 None 会让"可复现"变成空话。
+    iv_id = body.get("indicator_version_id")
+    if iv_id is not None and iv_id != "":
+        try:
+            iv_id = int(iv_id)
+        except (TypeError, ValueError):
+            return {}, "indicator_version_id 必须是整数"
+        if not D.get_indicator_version(iv_id):
+            return {}, f"指标版本 {iv_id} 不存在"
+    else:
+        iv_id = None
+
     return {
         "name": name,
         "type": run_type,
         "strategy": strategy,
         "params": params,
         "universe": universe,
-        "indicator_version_id": body.get("indicator_version_id") or None,
+        "indicator_version_id": iv_id,
         "start_date": start_date,
         "end_date": end_date,
         "init_cash": init_cash,
@@ -152,6 +165,36 @@ def _parse_create_payload(body: Dict[str, Any]) -> Tuple[Dict[str, Any], str]:
     }, ""
 
 
+def _freeze_indicator_snapshot(cfg: Dict[str, Any]) -> Tuple[Dict[str, Any], str]:
+    """创建时刻冻结 technical + rule 两组参数快照，返回 `(snapshot, error)`。
+
+    - rule 版本：显式绑定的 indicator_version_id 优先（须为 rule 组），否则当前 active；
+    - technical 版本：当前 active（technical 组独立演进，快照里记录其版本号）；
+    - 无库/无版本时回落默认值并在快照里标 `versions.*=null`，如实说明未绑定。
+    快照一旦落库即不可变：worker 重跑、参数回滚都不影响本任务复现。
+    """
+    import indicator_params as IP
+    snap: Dict[str, Any] = {"technical": IP.defaults("technical"),
+                            "rule": IP.defaults("rule"),
+                            "versions": {"technical": None, "rule": None}}
+    try:
+        iv_id = cfg.get("indicator_version_id")
+        rule_row = D.get_indicator_version(iv_id) if iv_id else D.get_active_indicator("rule")
+        if iv_id and rule_row and rule_row.get("kind") != "rule":
+            return {}, f"版本 {iv_id} 是 {rule_row.get('kind')} 组，回测绑定需选 rule（分析规则）版本"
+        if rule_row:
+            snap["rule"] = IP.merge_active("rule", rule_row.get("params"))
+            snap["versions"]["rule"] = {"id": rule_row["id"], "version": rule_row["version"]}
+            cfg["indicator_version_id"] = rule_row["id"]
+        tech_row = D.get_active_indicator("technical")
+        if tech_row:
+            snap["technical"] = IP.merge_active("technical", tech_row.get("params"))
+            snap["versions"]["technical"] = {"id": tech_row["id"], "version": tech_row["version"]}
+    except Exception as e:  # noqa: BLE001  库不可达 → 默认值快照，不阻塞创建
+        log.warning("指标快照冻结失败（回落默认参数）: %s", e)
+    return snap, ""
+
+
 @bp.route("/api/backtest/runs", methods=["POST"])
 @login_required
 @csrf_required
@@ -160,6 +203,11 @@ def api_bt_create():
     cfg, err = _parse_create_payload(body)
     if err:
         return _bad(err)
+
+    snap, err = _freeze_indicator_snapshot(cfg)
+    if err:
+        return _bad(err)
+    cfg["indicator_snapshot"] = snap
 
     # 队列保护：worker 单并发消费，堆太多任务只会让用户等更久（也让 OOM 风险翻倍）
     with D.get_conn() as conn:
@@ -178,6 +226,8 @@ def api_bt_create():
 
     return jsonify({"ok": True, "id": run_id, "name": cfg["name"],
                     "status": "pending",
+                    "indicator_version_id": cfg.get("indicator_version_id"),
+                    "indicator_versions": snap.get("versions"),
                     "message": "任务已入队，worker 会在一轮轮询内接手"}), 201
 
 

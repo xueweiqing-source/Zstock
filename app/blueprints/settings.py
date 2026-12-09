@@ -1,8 +1,10 @@
 """配置管理 API：规则阈值 + LLM 配置
 
-2.0 改造点（PRD §8.1 / §9）：
-- 43 项规则阈值将移入「回测管理 → 指标管理」，与 indicator_versions 版本快照打通
-- 本文件届时改为读写 indicator_versions 表
+2.0 已落地（PRD §8.1 / §9）：
+- 43 项规则阈值的权威源是 indicator_versions（rule 组），完整编辑/版本/回滚
+  入口在「回测管理 → 指标管理」（/api/indicators）。
+- 本文件的 rules 读写经 config.load_rules/save_rules 间接走库：
+  保存 = 生成新版本并激活（带校验），不再是无校验的文件覆盖。
 """
 from __future__ import annotations
 
@@ -34,7 +36,10 @@ def api_settings_save():
     action = data.get("action", "save")
 
     if action == "reset_rules":
-        rules = C.reset_rules()
+        try:
+            rules = C.reset_rules()
+        except Exception as e:  # noqa: BLE001
+            return jsonify({"error": "reset_failed", "message": str(e)}), 500
         return jsonify({"ok": True, "reset": True, "rules": rules})
 
     if action == "test_llm":
@@ -48,21 +53,29 @@ def api_settings_save():
         ok, msg = _test_llm_connection(cfg)
         return jsonify({"ok": ok, "message": msg})
 
-    rules = C.load_rules()
-    for k, v in (data.get("rules") or {}).items():
-        if k in C.DEFAULT_RULES:
-            rules[k] = v
-    C.save_rules(rules)
+    rules_in = data.get("rules") or {}
+    if rules_in:
+        rules = C.load_rules()
+        for k, v in rules_in.items():
+            if k in C.DEFAULT_RULES:
+                rules[k] = v
+        try:
+            C.save_rules(rules)     # 校验失败抛 ValueError → 422，具体原因透给前端
+        except ValueError as e:
+            return jsonify({"error": "validation_failed", "message": str(e)}), 422
+        except Exception as e:  # noqa: BLE001
+            return jsonify({"error": "save_failed", "message": str(e)}), 500
 
-    llm_in = data.get("llm") or {}
-    cur = C.load_llm_config()
-    new_key = llm_in.get("api_key") or cur.get("api_key") or ""
-    C.save_llm_config({
-        "enabled": bool(llm_in.get("enabled")),
-        "api_base": (llm_in.get("api_base") or "").strip(),
-        "api_key": new_key,
-        "model": (llm_in.get("model") or "").strip() or "deepseek-chat",
-    })
+    llm_in = data.get("llm")
+    if isinstance(llm_in, dict):
+        cur = C.load_llm_config()
+        new_key = llm_in.get("api_key") or cur.get("api_key") or ""
+        C.save_llm_config({
+            "enabled": bool(llm_in.get("enabled")),
+            "api_base": (llm_in.get("api_base") or "").strip(),
+            "api_key": new_key,
+            "model": (llm_in.get("model") or "").strip() or "deepseek-chat",
+        })
     return jsonify({"ok": True, "rules": C.load_rules()})
 
 

@@ -17,9 +17,10 @@
 | **LLM 研判** | 可插拔（OpenAI 兼容：DeepSeek / Mimo 等），未配置自动降级为规则叙事 |
 | **首页（2.0）** | 指数栏（19 个全球指数，含市场状态/今开/昨收/行情时点，交易中 10s 自动刷新）/ 消息栏（国内 · 国外 TOP10，5 分钟拉取 + 标题归一化去重）/ 预测栏（服务端分页 + 筛选排序 + K 线抽屉） |
 | **股票池底座（2.0）** | `stock_master` 全量主数据：A 股 5935 / 港股 2932 每日 08:00 同步；支持代码 / 名称 / 拼音首字母 / 行业四路本地搜索（实测 46–85ms），新闻/停牌/退市状态如实区分 |
+| **自选池（2.0）** | 自选 + 自定义分组（D8 多对多，一个标的可属多组）；腾讯批量快照盘中 5s / 非盘中 30s 刷新，失败降级上一份快照；24 列行情（52 周高低为**前复权口径**，A 股取东财 f174/f175，缺口如实标 —）；行内备注 / 批量分组操作 / 预测联动 / K线抽屉 |
 | **异步回测（2.0）** | 建任务 → `worker` 消费 → 结果持久化（`bt_metrics`/`bt_equity`/`bt_trades`/`bt_per_stock`）→ 轮询 / 横向对比。参数快照与曲线留库可复现，进度真实回写（全池按标的推进），worker 崩溃启动自愈 |
 | **任务可观测（2.0）** | `GET /api/tasks` 汇总任务执行记录 + 回测队列；`POST /api/tasks/<name>/run` 白名单手动触发（固定 argv，5 分钟限流） |
-| **Web 平台** | 首页 / 报告中心 / 个股工作台（K 线四面板：蜡烛+量+MACD·KDJ·RSI 可切换，日/周/月）/ 回测与准确率（含策略绩效）/ 规则与研判 |
+| **Web 平台** | 首页 / **股票池（热门·全部 TAB + 四路搜索 + 手动同步 + K线抽屉）** / 报告中心 / 个股工作台（K 线四面板：蜡烛+量+MACD·KDJ·RSI 可切换，日/周/月）/ **回测任务（新建·进度轮询·详情·2–5 组对比视图）** / 规则与研判；旧版同步回测保留在 `#/accuracy` |
 
 ## 快速开始
 
@@ -96,7 +97,8 @@ Zstock/
 ├── docker-compose.yml      # web + worker + mysql 编排（低内存调优）
 ├── config.py               # 配置：路径/鉴权/抓取参数/43 项规则默认值/凭据校验
 ├── scrapers.py             # 热股池、行情、K线、财务、消息面、指数广度
-├── indicators.py           # MA / MACD / RSI / KDJ（标量 + 序列版）
+├── indicators.py           # MA / MACD / RSI / KDJ（标量 + 序列版；参数化，默认口径不变）
+├── indicator_params.py     # 指标参数注册表：technical 11 项 / rule 43 项的定义+校验（单一源）
 ├── backtest.py             # 策略回测器（纯 Python）：资金曲线/回撤/胜率/夏普 + CLI
 ├── analysis.py             # 三层打分 + 交叉验证 + 大盘预测 + 消息情绪
 ├── llm.py                  # LLM 研判（OpenAI 兼容，可降级）
@@ -105,7 +107,7 @@ Zstock/
 ├── webapp.py               # Flask 平台入口（仅 app = create_app()）
 ├── worker.py               # 异步回测 worker（消费 bt_runs 队列；--once / --max-jobs / --interval）
 ├── run_pipeline.py         # cron 主入口
-├── app/                    # 应用工厂 + blueprints（auth/home/news/predictions/reports/stock/pool/backtest/settings/system）
+├── app/                    # 应用工厂 + blueprints（auth/home/news/predictions/reports/stock/pool/watchlist/backtest/indicators/settings/system）
 ├── services/               # 服务层
 │   ├── providers/          #   数据源（东财/腾讯/同花顺/RSS）+ 熔断/TTL/降级基础设施
 │   ├── backtest_runner.py  #   回测执行器（只算不写；single/pool 共用一套指标口径）
@@ -114,6 +116,8 @@ Zstock/
 │   ├── pinyin.py           #   汉字→拼音首字母（GB2312 分段，零依赖，股票池搜索用）
 │   ├── indices.py          #   指数栏：指数快照 × 时段状态 → 前端卡片字段
 │   ├── news.py             #   消息栏：国内外拉取 / 归一化 / 去重 / TOP10 / 落库
+│   ├── watchlist_quotes.py #   自选池行情装配：腾讯批量快照 + 5s/30s 时段降频 + stale 降级；
+│   │                       #   口径三分：价格=快照 / 量比与涨幅=库内 hfq 比值 / 52周=前复权（东财）
 │   └── klines.py           #   K 线周期聚合（日 → 周 / 月）
 ├── build/                  # 前端构建（Vue 3 + ant-design-vue + ECharts，esbuild 打包）
 │   ├── src/main.js         #   页面逻辑（预编译模板，CSP 友好）
@@ -215,7 +219,10 @@ docker compose exec web python deploy/weekly_check.py --stop-loss 8
 
 ### 异步回测（2.0，M3）
 
-同步接口算完就随进程内存消失，跑过的参数无法复现、无法横向对比。2.0 改为**任务队列**：
+同步接口算完就随进程内存消失，跑过的参数无法复现、无法横向对比。2.0 改为**任务队列**。
+Web 端入口：侧栏「回测与准确率」→ 任务列表（`#/backtest`）→ 新建 / 详情（`#/bt/<id>`）/ 勾选 2–5 个成功任务对比（`#/bt/compare/<ids>`）；
+旧版同步回测与命中率对账保留在 `#/accuracy`。前端构建：`cd build && npm run build`，
+渲染冒烟：`node build/test/render-smoke.js`（首页）+ `node build/test/render-smoke-m2m3.js`（股票池/回测任务/详情/对比）+ `node build/test/render-smoke-indicators.js`（指标管理/版本绑定）+ `node build/test/render-smoke-watchlist.js`（自选池/分组/加自选/52周口径与来源 tooltip）。
 
 ```bash
 # worker 由 compose 常驻（zstock-worker）；手动调试也可前台跑
@@ -252,9 +259,44 @@ curl -b ck.txt localhost:8501/api/backtest/runs/12/equity # 曲线（含基准�
 
 **本地开发（SQLite）**：未设 `DB_HOST` 时用 `data/forecast.db`，结构一致。
 
+### 自选池与自定义分组（2.0，M2）
+
+入口：**侧栏「股票池」→ 三 TAB**（股票池 `#/pool` / 自选池 `#/pool/watch` / 自定义分组 `#/pool/groups`）。
+股票池行内与个股详情页均有「加自选」弹窗（D8：一个标的可属多个分组，重复添加幂等合并分组）。
+
+- **刷新节奏（PRD §6.2.3）**：腾讯批量快照 50 只/批，盘中 5s 轮询（轻量接口只回 16 个价格类字段），
+  非交易时段自动降频 30s；外网失败返回上一份快照并标黄「行情降级」，不置空不假数
+- **分组兜底规则**：删组只解除关联、不删自选记录；移出后无组的标的自动回落默认分组；默认组不可删
+- **字段口径（三分，前端已标注）**：
+  - 实时价格类 = 腾讯快照（不复权现价）
+  - 量比(5/20)、5/20 日涨幅 = 库内后复权日线的**比值**（复权无关），T-1 口径
+  - **52 周高/低/位置 = 前复权**（与现价可比）：港/美股取腾讯快照，A 股取东财单只详情
+    f174/f175（10min 缓存）；悬停单元格可见来源。**取不到显示 —，绝不拿库内后复权值顶替**
+    （库内 K 线全为后复权，与现价不可比，换算因子分段变化、实测误差可达 12.5%）
+  - 涨速无可靠免费数据源，恒为 —（如实标缺口）
+
+### 指标管理（2.0，M3 硬依赖）
+
+两组参数的完整编辑 / 版本 / 回滚入口：**侧栏「回测与准确率」→「指标管理」**（`#/backtest/indicators`）。
+
+- **technical**（11 项）：均线周期列表、MACD(12/26/9)、RSI(14)、KDJ(9/3/3)、量比(5/20)、52周窗口
+- **rule**（43 项）：三层权重与方向 / 基本面 / 估值 / 技术面 / 大盘 / 回测阈值
+
+每次保存生成**不可变版本快照**（`indicator_versions`，记录修改人/时间/备注），同组仅一条生效；
+回滚=把旧版本重新置为生效，历史链完整。校验统一走 `indicator_params.validate_params`：
+权重和=1、阈值单调性（dir_bull>dir_bear 等 13 组）、类型区间、分档降序——Web 保存、设置页、
+回测绑定共用同一套规则，不允许旁路。
+
+**与回测的关系（可复现的关键）**：新建回测可选「指标参数版本」（默认当前生效版本）；
+创建时刻把 technical+rule 完整参数冻结进 `bt_runs.indicator_snapshot_json`，执行期用快照参数——
+**后续改参、回滚都不影响历史任务重跑结果**（验收脚本逐点比对 metrics+equity+trades）。
+规则权威源在库（`config.load_rules()` 优先读 active 版本），`data/rules_config.json` 仅作无库兜底镜像。
+
 ### 可调规则（43 项）
 
-三层权重、方向阈值、基本面分档、估值阈值、技术面权重、大盘广度线、回测震荡阈值等，均可在 **Web「规则与研判」页**调整，保存即生效。参数含义与调参思路见 [docs/RULES.md](docs/RULES.md)。
+三层权重、方向阈值、基本面分档、估值阈值、技术面权重、大盘广度线、回测震荡阈值等，
+权威源是指标管理的 rule 版本（见上节）；「规则与研判」页仍可快速调整，保存即生成新版本并生效。
+参数含义与调参思路见 [docs/RULES.md](docs/RULES.md)。
 
 ### 分析口径（防幻觉硬约束）
 
@@ -348,12 +390,18 @@ docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_cale
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_account.py
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_stock_master.py
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_backtest_async.py
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_indicators.py
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_home_m1.py
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_db_rewrite.py
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_p0_1_guard.py
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_session.py
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_p0_fixes.py
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_watchlist.py
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_app_split.py
+
+# 自选池真实 HTTP 联调（打真实运行服务 + 生产库 + 真实腾讯/东财行情；
+# 自建联调数据，try/finally 清理并复核三表回到基线，不清空任何既有表）
+docker compose exec -T web python deploy/test/smoke_watchlist_http.py
 ```
 
 > 守卫规则：`DB_NAME` 名称里不含 `test` 时直接拒绝（`deploy/test/_guard.py`）。

@@ -2,6 +2,212 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 思路记录变更。
 
+## [2.0.0-M2 自选池] - 2026-12-09
+
+### 新增（PRD §6.2 自选池 + §6.4 自定义分组，D8 多分组多对多）
+
+走读结论：`watchlist` 相关三表建了但零 DAO、零 API、零前端；股票池页只有主数据列表，
+「加自选」无处可加。本轮全部落地，并在真实联调中修复一个**数据口径 bug**（52 周高低复权污染）。
+
+- **schema 与 DAO（`deploy/schema/schema_2_0.sql` + `db.py`）**
+  - D8 多对多三表：`watchlist`（本体，不含 group_id）+ `watch_groups`（默认组幂等播种，
+    不可删/不可重名）+ `watchlist_groups`（PK(watch_id, group_id)，双 FK 级联）
+  - 兜底规则：删组只解关联不删自选；批量移出后无组标的自动回落默认组；删自选级联清关联
+  - 添加幂等：重复添加同一 (market, code) 不报错，分组做并集合并、备注保留
+- **行情装配服务（`services/watchlist_quotes.py`，新增）**
+  - 腾讯批量快照（50 只/批）+ `TtlCache` singleflight；交易时段判定走 `session.any_trading()`，
+    盘中 TTL 3s / 前端 5s 轮询，非盘中 TTL 30s / 30s 降频（§6.2.3）；
+    外网失败返回上一份快照 + `is_stale=true`，不置空不假数
+  - 轻量轮询 `slim_quotes` 只回 16 个价格类字段（§6.2.4），不重拉全量
+  - **字段口径三分**（本轮联调发现并修复的核心问题）：
+    - 实时价格类 → 腾讯快照（不复权现价）
+    - 量比(5/20)、5/20 日涨幅 → 库内 hfq 日线（**比值类，复权无关**，T-1 口径如实标注）
+    - **52 周高/低/位置 → 前复权**：港/美股用腾讯快照 f[48]/f[49]；A 股快照该字段是涨跌停价
+      （P0-5 已修），改走东财单只详情 `f174/f175`（`eastmoney.fetch_week52`，新增），
+      10min 单只缓存 + 并发度 4；取不到给 null 显示 —，**绝不拿库内 hfq 值顶替**
+  - 修复依据（实测）：库内 68291 行 K 线全为 hfq，茅台接口曾同排展示现价 1519.62 与
+    「52 周高」10430.007（hfq），不可比；hfq→现价换算因子在 250 根内分段变化
+    （6.394~7.171，236 个不同值），换算低点误差 12.5%，否决；东财 f174/f175 与腾讯
+    qfq K 线 250 日 max(high)/min(low) 逐值吻合（茅台 1539.976/1151.01、格力 41.4/34.27、
+    腾讯控股 633.7/333.0、汇丰 168.133/102.727），采用
+- **东财 provider 修正（`services/providers/eastmoney.py`）**
+  - 实测推翻旧注释「延时域名只代理 clist、stock/get 返回空」：`push2delay/push2delay2` 上
+    `stock/get` 正常，详情接口补 host 降级链（52 周是日级统计量，延时 15min 不影响其值；
+    f43 现价仍必须走腾讯实时）
+  - 美股 secid 按交易所后缀映射：`.OQ→105`（纳斯达克）`.N→106`（纽交所）`.A/.P→107`；
+    无后缀给三所候选依次试（BABA 在纽交所，105 取不到）
+  - 批量接口（clist/ulist.np）上 f174/f175 是别的字段（实测返回 -31949760.0 等脏值），
+    52 周只能逐只 `stock/get`，故做单只缓存而非批量
+- **API（`app/blueprints/watchlist.py`，新增，12 条路由）**
+  - 自选：GET 列表（含行情装配 + 分组 + 预测联动）/ GET quotes 轻量轮询 / POST 添加（幂等合并）/
+    PATCH 备注排序分组 / DELETE 单条 / POST batch（delete / add_to_group / remove_from_group，
+    移出后无组回落默认组并回报 fallback 数）
+  - 分组：GET 列表 / POST 新建 / PATCH 重命名排序 / DELETE（默认组 400）/ GET …/stocks 组内个股
+  - 全部写操作过登录 + CSRF；参数校验失败 400 带具体原因
+- **前端（`build/src/main.js`）**
+  - 股票池页三 TAB：股票池 / 自选池（`#/pool/watch`）/ 自定义分组（`#/pool/groups`），URL 联动
+  - 自选池表格 24 列全字段 + 排序 + 行内备注即点即改 + 批量操作 + K线抽屉 + 预测联动标签；
+    自动刷新开关 + 倒计时 + 非交易时段降频标签 + stale 降级标黄；
+    52 周三列悬停 tooltip 标注前复权口径与真实来源（`w52_source`），缺口如实提示无数据
+  - 分组管理：新建/重命名/上移下移/删除（popconfirm 说清「自选保留 + 回落默认」）、
+    展开行内嵌自选池组件按组过滤；股票池行内与个股详情页「加自选」弹窗（D8 多选分组）
+  - 口径说明栏：涨速无可靠数据源（如实标缺口）· 52 周前复权 · 量比/5日20日涨幅库内 T-1
+
+### 修复（本轮联调/冒烟抓出的真实问题）
+
+- **52 周复权口径污染**：见上「字段口径三分」——展示层曾把 hfq 极值与不复权现价同排，
+  位置% 是 T-1 自算值与现价无关；现三列同源前复权，位置% 用现价实时计算
+- **antd-vue 4.x Table 不支持 `:expandable` 对象**：分组展开行须用扁平
+  `:expandedRowKeys` + `@expand`，对象写法静默失效
+- **`zh_CN` locale 缺失**：补 `<a-config-provider :locale="zhCN">`，分页/弹层文案不再英文
+
+### 验收（全绿）
+
+- **`deploy/test/verify_watchlist.py`（新增，223 项）**：test 库 + test client，
+  DAO 幂等/多分组/删组回落/批量各分支/API 全路由/行情降级/52 周取源分流与缓存
+- **`deploy/test/smoke_watchlist_http.py`（新增，85 项）**：**真实运行服务 + 生产库 +
+  真实腾讯/东财行情**的 HTTP 联调（A~F 六段 + Z 清理），52 周值与东财独立取值逐值交叉核对，
+  try/finally 保证清理并复核三表回到基线（残留均为 []）
+- 回归：verify_indicators 87 / verify_backtest_async 105 / verify_app_split 47 /
+  verify_providers 全通过；前端 render-smoke-watchlist（含 52 周口径与来源 tooltip 场景）/
+  render-smoke 13 / render-smoke-m2m3 / render-smoke-indicators 全绿
+- rebuild 镜像后复跑真实联调 85/85，healthz 正常
+
+### 已知边界（如实标注，不假实现）
+
+- 涨速无可靠免费数据源，列保留但恒为 null（—）
+- A 股 52 周依赖东财单只详情接口，push2 有 IP 级限流（RemoteDisconnected），
+  已做延时域名降级 + 10min 缓存 + 并发度 4；仍取不到时该标的三列为 null，不用 hfq 顶替
+- 量比/5日20日涨幅为库内日线 T-1 口径（库内无当日日线），前端已标注
+- 库内美股主数据仅 1 条（AAPL），美股自选依赖手动输入代码，主数据同步待补
+
+## [2.0.0-M3 指标版本管理] - 2026-12-09
+
+### 新增（PRD §8.1：参数编辑 + 校验 + 版本快照 + 回滚 + 回测绑定，M3「可复现」的硬依赖）
+
+走读结论：`indicator_versions` 表建了但零 DAO、保存无校验、`indicators.py` 全硬编码、
+规则权威源在文件、`bt_runs.indicator_version_id` 永远 None——「可复现」是空话。本轮全部落地。
+
+- **`indicator_params.py`（新增，参数定义与校验的单一源，纯函数零 DB 依赖）**
+  - 两组参数：`technical`（11 项技术指标）/ `rule`（43 项分析规则阈值）
+  - 每个参数带 `label/group/min/max/step/impact`，前端据此生成表单与影响提示，
+    不在前端重复维护参数表（两份定义必然漂移）
+  - `validate_params`：未知 key 报错、缺失补默认（部分保存语义）、类型区间（bool/字符串/nan/inf 拒绝）、
+    `ma_periods` 严格升序去重（1-8 个）、macd_fast<slow、vol_short<long、bands 阈值严格降序、
+    三层权重和=1（±1e-6）、13 组阈值单调性（dir_bull>dir_bear、val_pe_expensive>fair>cheap 等）
+  - 模块级自检：META 键集合与 DEFAULT_RULES / DEFAULT_TECH 强制一致
+- **版本 DAO（`db.py`）+ 指标 API（`app/blueprints/indicators.py`，5 条路由）**
+  - 保存=插入不可变快照行（`v{n}`，UNIQUE(kind,version) 兜底防并发重号），同事务原子切换 active；
+    回滚=切 `is_active`，不复制内容，历史链完整；记录修改人（登录用户名）/时间/备注
+  - `GET /api/indicators`（两组 meta+defaults+params+active）、`GET …/versions`（轻量列表，
+    不带完整 params 防响应膨胀）、`GET …/versions/<id>`（完整快照）、`POST /api/indicators`
+    （校验失败 422 + errors 数组）、`POST …/activate`（回滚）、`POST /api/indicators/validate`（只校验不落库）
+  - 首启幂等播种：rule 组以 `config.load_rules()` 文件值为种子（1.x 自定义阈值不丢），
+    非法遗留值回落默认并留痕，绝不把坏参数播进库
+- **权威源迁移（`config.py`）**：`load_rules()` 读序改为「库 active 版本 → data/rules_config.json → DEFAULT_RULES」，
+  文件降级为无库兜底镜像；`save_rules` 校验失败抛 ValueError（设置页 422 透传具体原因）、
+  保存=新版本+镜像文件；`reset_rules`=用默认值建新版本（保留历史链，可再回滚）
+- **`indicators.py` 参数化**：`resolve_params`（显式传入 > 库 active > 默认，无库静默回落）；
+  `compute_all/compute_series` 接受 tech_params，均线键 `ma{p}` 动态生成；
+  **口径一致性硬约束**：`rsi_series(v,p)[-1] == rsi(v,p)`（Cutler 简单平均）、kdj 委托 kdj_series；
+  默认参数下行为与改造前逐值一致
+- **`analysis.py` 规则注入**：`rules_override()` contextmanager + ContextVar（gunicorn 多线程下
+  任务间互不串扰，不用全局变量）；`score_technical` 按 `ma_periods` 动态取权重键；
+  `analyze_stock/forecast_market` 一次取参贯穿计算与打分
+- **回测绑定与快照冻结（§8.1.3，`backtest.py` blueprint + `services/backtest_runner.py`）**
+  - 创建时校验 `indicator_version_id`（不存在/非整数/跨组报错，不再静默落 None），
+    缺省绑当前 active rule 版本；`bt_runs.indicator_snapshot_json` 冻结创建时刻
+    technical+rule 完整参数与两组版本号，落库即不可变
+  - 执行期经 `rules_override` 注入快照 rule 阈值；meta 记录 `indicator_versions`；
+    详情/列表 LEFT JOIN 带真实版本号；`bt_compare` 差异归因纳入 `indicator_version`
+  - 口径如实说明：快照保证**分析层规则**可复现；ma/rsi 策略信号只依赖任务级 params 与
+    固定指标口径（Cutler 等，口径本身不可配），策略参数本就随任务落库
+- **前端（`build/src/main.js`）**
+  - 指标管理页 `#/backtest/indicators`：两组 TAB、按 group 聚类表单（int_list 逗号文本 /
+    bands JSON / 数值）、ⓘ 影响提示、版本备注、保存/恢复默认、版本历史表
+    （生效中标签 / 回滚 popconfirm / 查看快照 Modal）
+  - 新建回测弹窗增「指标参数版本」下拉（默认当前）+ 快照说明；任务详情展示真实版本号
+    与「快照已冻结」（替换原「未绑定（指标管理未上线）」占位）；对比差异表增「指标版本」行
+  - 设置页增迁移提示：完整编辑/版本/回滚入口在指标管理，不再让用户手改服务器 JSON
+- **schema**：`indicator_versions` 增 `created_by`；`bt_runs` 增 `indicator_snapshot_json`
+  （alter_columns 段幂等补列，既有库升级不丢数据）；Dockerfile 登记 `indicator_params.py`
+
+### 验收
+
+- **`deploy/test/verify_indicators.py`（新增，87 项全绿）**：版本 DAO（播种幂等/active 唯一/
+  activate=False 不抢位/回滚不复制内容）→ 权威源迁移（库 active 存在时文件不参与）→
+  校验 422 各分支 → API 全路由 → 快照冻结（显式绑定/缺省绑定/跨组拒绝）→
+  **可复现：改参+回滚后重跑同任务，metrics+equity+trades 逐点一致**（M3 验收标准）→
+  rules_override 注入生效且退出还原 → 对比归因 → 设置页链路（rules-only 保存不清空 LLM 配置）
+- `verify_app_split.py` 路由基线 35 → **40**（指标管理 5 条），实测 40/40 无缺失无多余
+- `verify_backtest_async.py` 回归 **105 项全绿**（绑定链路不破坏既有回测）
+- 前端三层验证：esbuild 预编译模板 15 处 0 失败；`render-smoke-indicators.js`（新增 7 场景）+
+  `render-smoke-m2m3.js` + `render-smoke.js` 13/13 全绿
+- **真实联调（本地 compose rebuild，非 mock）**：生产库首启播种 technical v1 / rule v1 →
+  登录 → 非法权重 422（原因透传）→ 保存 rule v2（dir_bull 66）→ v2 下建任务绑定 id=3 →
+  回滚到 v1 → **重跑该任务结果逐点一致、快照仍冻结 66** → 联调任务与临时凭据文件已清理
+
+### 已知边界（如实标注）
+
+- technical 快照目前冻结的是「分析层技术指标参数」；ma/rsi 策略的快慢线/周期由任务级
+  params 单独指定（PRD §8.2.2 表单口径），不受 technical 版本影响——影响提示已写明
+- 历史任务（快照列上线前创建）无快照，详情如实显示「未绑定（历史任务）」，不伪造版本号
+
+## [2.0.0-M2/M3 前端] - 2026-12-09
+
+### 新增（股票池页 + 回测任务页/对比视图：把 M2/M3 已验收的后端能力接到界面）
+
+走读结论：M2 股票池 API 与 M3 异步回测后端全绿，但 bundle 里 `pool/stocks`、`backtest/runs`
+出现次数为 0——用户只能靠 curl 使用。本轮补齐前端，**后端零改动**。
+
+- **股票池页 `#/pool`**（PRD §6.3，侧栏新增「股票池」）
+  - 热门 / 全部 TAB + 市场筛选（A股含北交所 / 港股 / 美股）+ 含停牌退市开关
+  - 搜索框 300ms 防抖边打字边搜（代码/名称/拼音首字母/行业四路，走本地库）；
+    搜索模式后端不分页 → 前端禁用分页并如实展示 `truncated`（"命中过多，仅显示前 N+ 条"）
+  - 行内：ST 标签、热度名次 + 来源（hot_source）、停牌/退市状态；点行开 K 线抽屉（复用 KlinePanel）
+  - 「同步主数据」按钮 → `POST /api/pool/sync`（429 限流文案直接透出），
+    触发后每 10s 轮询 `/api/pool/stats` 直到同步结束再刷新列表
+  - 主数据覆盖表：各市场 total/active/suspended/delisted/hot/st/拼音覆盖/最近同步
+  - **自选 TAB 不做假入口**：watchlist 后端未实现（M2 缺口），页面不出现该 TAB
+- **回测任务页 `#/backtest`**（PRD §8.2，替换原同步回测页为主入口）
+  - 任务列表：状态标签 + running 进度条 + failed 原因（tooltip 全文）、累计收益/回撤/夏普/耗时，
+    状态/类型筛选 + 分页；有 pending/running 任务时 5s 自动轮询，全部终态即停
+  - 新建弹窗：单标的（SH/SZ/BJ/HK + ma/rsi/pred 参数）/ 全池（weighted 对照），
+    区间、初始资金、佣金、印花税、滑点、止损全字段；后端 400 的具体原因原样展示
+  - 删除：popconfirm 确认；running 任务禁用删除（与后端 409 口径一致）
+  - 勾选 2–5 个「成功」任务 → 对比视图（非成功行 checkbox 禁用）
+- **任务详情 `#/bt/<id>`**：指标卡（累计/年化/基准/超额/回撤/夏普/Calmar/交易/胜率/盈亏比）、
+  净值曲线（策略 vs 买入持有，归一化 %）、参数快照（含 universe、费率、指标版本——
+  未绑定时如实显示「未绑定（指标管理未上线）」）、单标的交易明细（服务端分页 50/页）、
+  全池分标的表（有效信号/预测、策略/基准/超额、胜率）；pending/running 3s 轮询，终态即停
+- **对比视图 `#/bt/compare/<ids>`**（PRD §8.2.4）：指标横向表（差异行标「差异」）、
+  参数/区间差异归因表（只列实际不同字段，来自后端 diffs）、净值曲线叠加
+  （日期轴取并集、各自归一化、connectNulls 处理区间不齐）
+- **旧版兼容**：原同步回测 + 命中率对账页整体保留，迁至 `#/accuracy`，
+  页头加「前往新版回测任务」链接；`#/bt` 无 id 时回落任务列表
+- 路由：`parseRoute` 支持 `bt/compare/<ids>` 三段解析；`menuAlias` 让详情/对比页
+  侧栏高亮与面包屑归属「回测与准确率」；api 客户端补 `del()`
+
+### 验收
+
+- **`build/test/render-smoke-m2m3.js`（新增，6 场景 41 项全绿）**：jsdom 挂载真实 bundle，
+  覆盖 #/pool（含拼音搜索交互）、#/backtest（含新建弹窗交互）、#/bt/12 单标的详情、
+  #/bt/13 全池详情、#/bt/compare 对比、#/accuracy 旧版页；
+  canvas 用 no-op 2d context 桩（jsdom 无 canvas 实现，返回 null 会让 echarts.init 抛错——
+  这是测试环境限制而非应用缺陷，首页冒烟不受影响因其不触发图表）
+- 首页冒烟 `render-smoke.js` 13/13 回归通过；esbuild 预编译模板 14 处 0 失败
+- **真实后端联调（本地 compose，非 mock）**：登录 → pool/stocks hot=279、拼音 GZMT 命中贵州茅台、
+  pool/stats 五市场覆盖 → 创建 MA5/20 与 MA10/30 两个真实任务 → worker 消费 succeeded
+  （0.15s，equity 251 点 / trades 7 笔）→ compare 返回 diffs={fast:[5,10],slow:[20,30]} →
+  DELETE 清理，列表归零
+- 新 bundle 已 `docker compose cp` 进本地 zstock-web（生产部署需 rebuild 镜像，静态资源是 COPY 进镜像的）
+
+### 已知边界（如实标注，不做假实现）
+
+- 美股主数据仅 1 条（cron 默认只同步 A,HK），美股筛选可用但列表近乎空——属 M2 后端待办
+- 指标版本绑定显示「未绑定」：indicator_versions 管理未上线（M3 缺口），前端不伪造版本号
+- 对比组保存（bt_compare_groups）无后端 API，本轮对比为即时视图，不落库
+
 ## [2.0.0-M4 账号] - 2026-12-09
 
 ### 变更（登录口令从环境变量改为数据库持久化）

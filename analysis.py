@@ -8,6 +8,8 @@
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -15,9 +17,30 @@ import config as _cfg
 
 log = logging.getLogger("analysis")
 
+# 回测快照上下文（PRD §8.1.3）：worker 执行绑定快照的任务时，把冻结的 rule 参数
+# 注入本上下文，_R() 优先返回它——保证"用创建时的参数跑"，不受后续改参/回滚影响。
+# ContextVar 而非全局变量：gunicorn 多线程下各任务互不串扰。
+_RULES_OVERRIDE: ContextVar[Optional[Dict]] = ContextVar("rules_override", default=None)
+
+
+@contextmanager
+def rules_override(rules: Optional[Dict]):
+    """临时以指定规则集运行分析（退出时还原）。rules=None 时不做任何事。"""
+    if not isinstance(rules, dict) or not rules:
+        yield
+        return
+    token = _RULES_OVERRIDE.set(rules)
+    try:
+        yield
+    finally:
+        _RULES_OVERRIDE.reset(token)
+
 
 def _R() -> Dict:
-    """取当前生效的分析规则（每次调用重新读盘，Web 改配置即刻生效）"""
+    """取当前生效的分析规则：快照上下文 > 库 active 版本/文件（Web 改配置即刻生效）"""
+    ov = _RULES_OVERRIDE.get()
+    if ov is not None:
+        return ov
     return _cfg.load_rules()
 
 
@@ -208,21 +231,26 @@ def score_valuation(quote: Dict, tech: Dict, fund: Dict) -> Dict:
 # 第三层：技术面 —— 什么时候（相对时机）
 # ============================================================
 
-def score_technical(tech: Dict) -> Dict:
+def score_technical(tech: Dict, tech_params: Optional[Dict] = None) -> Dict:
+    """技术面打分。tech_params 为指标管理 technical 组参数（均线周期可配）；
+    缺省时读库 active 版本。均线权重键 tech_ma{p}_w 与周期一一对应。"""
     if not tech or tech.get("price") is None:
         return {
             "score": None, "verdict": "数据不足", "direction": "neutral",
             "reasons": ["K线数据未获取到，技术面层跳过"], "gaps": ["K线"],
         }
+    import indicators as ind
     price = tech["price"]
     reasons: List[str] = []
     gaps: List[str] = []
     score = 50.0
     R = _R()
+    P = ind.resolve_params(tech_params)
 
-    def _ma_check(name, key, weight_bull, weight_flat=""):
+    def _ma_check(period, weight_bull):
         nonlocal score
-        mv = tech.get(key)
+        name = f"MA{period}"
+        mv = tech.get(f"ma{period}")
         if mv is None:
             gaps.append(name)
             return
@@ -233,10 +261,15 @@ def score_technical(tech: Dict) -> Dict:
             score -= weight_bull
             reasons.append(f"现价{price:.2f} < {name}={mv:.2f}（趋势偏空，-{weight_bull}）")
 
-    _ma_check("MA20", "ma20", R["tech_ma20_w"])
-    _ma_check("MA60", "ma60", R["tech_ma60_w"])
-    if tech.get("ma120") is not None:
-        _ma_check("MA120", "ma120", R["tech_ma120_w"])
+    # 参与打分的均线：配置周期 ∩ 有权重定义的周期（默认 20/60/120）。
+    # 周期被移出 ma_periods 时不打分也不计缺口——它是被配置掉的，不是数据缺失。
+    for period in P["ma_periods"]:
+        wkey = f"tech_ma{period}_w"
+        if wkey not in R:
+            continue
+        if period == 120 and tech.get("ma120") is None:
+            continue    # 与原行为一致：MA120 样本不足时静默跳过，不计缺口
+        _ma_check(period, R[wkey])
 
     hist = tech.get("macd_hist")
     if hist is None:
@@ -395,10 +428,12 @@ def analyze_stock(item: Dict, quote: Dict, klines: List[dict], fund: Dict) -> Di
     """单只股票三层分析主入口"""
     import indicators as ind
 
-    tech_raw = ind.compute_all(klines) if klines else {}
+    # 同一份 technical 参数贯穿计算与打分，避免两次读库之间版本被切换导致口径错位
+    tp = ind.resolve_params()
+    tech_raw = ind.compute_all(klines, tp) if klines else {}
     fund_r = score_fundamental(fund)
     val_r = score_valuation(quote, tech_raw, fund)
-    tech_r = score_technical(tech_raw)
+    tech_r = score_technical(tech_raw, tp)
     cv = cross_validate(fund_r, val_r, tech_r)
 
     # 一句话理由（供表格展示）
@@ -516,6 +551,7 @@ def forecast_market(index_data: Dict, index_klines: Dict[str, List[dict]],
     import indicators as ind
 
     R = _R()
+    tp = ind.resolve_params()      # 一次取参，全部指数同口径
     factors: List[str] = []
     risks: List[str] = []
     score = 50.0
@@ -525,7 +561,7 @@ def forecast_market(index_data: Dict, index_klines: Dict[str, List[dict]],
     for name, kl in index_klines.items():
         if not kl:
             continue
-        t = ind.compute_all(kl)
+        t = ind.compute_all(kl, tp)
         chg5 = t.get("chg_5d")
         chg20 = t.get("chg_20d")
         above20 = t.get("ma20") is not None and t["price"] > t["ma20"]

@@ -113,6 +113,19 @@ def init_db() -> "db_schema.SchemaStats":
     with get_conn() as conn:
         stats = db_schema.ensure_schema(conn)
     _bootstrap_admin()
+    # 默认自选分组播种（幂等，PRD §6.2.2：默认组不可删、无组标的回落此组）
+    try:
+        ensure_default_watch_group()
+    except Exception as e:  # noqa: BLE001
+        log.warning("默认自选分组播种失败: %s", e)
+    # 指标版本首启播种（幂等）：无版本的 kind 用当前生效参数建 v1。
+    # 失败只告警——读路径有默认值兜底，不能因为播种问题把服务拦死。
+    try:
+        seeded = ensure_indicator_seed()
+        if seeded:
+            log.info("指标版本播种: %s", seeded)
+    except Exception as e:  # noqa: BLE001
+        log.warning("指标版本播种失败（读路径回落默认值）: %s", e)
     return stats
 
 
@@ -831,6 +844,347 @@ def mark_delisted_by_sync(market: str, run_started_at: str) -> int:
 
 
 # ============================================================
+# 自选池与分组（watchlist / watch_groups / watchlist_groups，PRD §6.2 / §6.4，D8 多分组）
+# ============================================================
+# 单用户系统（D2）：不带 user_id，全局一份。
+# 多对多（D8）：watchlist 本体不含 group_id，关联在 watchlist_groups；
+# 删自选 → watch_id 级联清关联；删分组 → group_id 级联只清关联，
+# 随后把「无分组」的自选回落默认组（保证标的不丢，PRD §6.2.2 兜底规则）。
+
+DEFAULT_GROUP_NAME = "默认分组"
+
+
+def ensure_default_watch_group() -> Dict[str, Any]:
+    """幂等播种默认分组（不可删）。已有默认组直接返回。"""
+    with get_conn() as conn:
+        rs = _rows(_exec(conn, "SELECT * FROM watch_groups WHERE is_default=1 LIMIT 1"))
+        if rs:
+            return rs[0]
+        # 同名组已存在但没标默认（异常态）：把它标为默认，不新建
+        rs = _rows(_exec(conn, "SELECT * FROM watch_groups WHERE name=%s",
+                         (DEFAULT_GROUP_NAME,)))
+        if rs:
+            _exec(conn, "UPDATE watch_groups SET is_default=1 WHERE id=%s", (rs[0]["id"],))
+            return get_watch_group(rs[0]["id"])
+        cur = _exec(conn, """INSERT INTO watch_groups (name, sort_order, is_default)
+            VALUES (%s, 0, 1)""", (DEFAULT_GROUP_NAME,))
+        rs = _rows(_exec(conn, "SELECT * FROM watch_groups WHERE id=%s", (cur.lastrowid,)))
+    return rs[0]
+
+
+def list_watch_groups() -> List[Dict[str, Any]]:
+    """全部分组（默认组置顶，其余按 sort_order, id）+ 每组个股数。"""
+    with get_conn() as conn:
+        return _rows(_exec(conn, """
+            SELECT g.*, COUNT(wg.watch_id) AS count
+              FROM watch_groups g
+              LEFT JOIN watchlist_groups wg ON wg.group_id=g.id
+             GROUP BY g.id
+             ORDER BY g.is_default DESC, g.sort_order, g.id""", ()))
+
+
+def get_watch_group(group_id: int) -> Optional[Dict[str, Any]]:
+    with get_conn() as conn:
+        rs = _rows(_exec(conn, "SELECT * FROM watch_groups WHERE id=%s", (int(group_id),)))
+    return rs[0] if rs else None
+
+
+def create_watch_group(name: str) -> Dict[str, Any]:
+    """新建分组。重名抛 ValueError（UNIQUE 兜底）。"""
+    name = (name or "").strip()[:64]
+    if not name:
+        raise ValueError("分组名不能为空")
+    with get_conn() as conn:
+        rs = _rows(_exec(conn, "SELECT id FROM watch_groups WHERE name=%s", (name,)))
+        if rs:
+            raise ValueError(f"分组「{name}」已存在")
+        mx = _rows(_exec(conn, "SELECT COALESCE(MAX(sort_order),0) AS m FROM watch_groups"))[0]["m"]
+        cur = _exec(conn, "INSERT INTO watch_groups (name, sort_order) VALUES (%s,%s)",
+                    (name, int(mx) + 1))
+        rs = _rows(_exec(conn, "SELECT * FROM watch_groups WHERE id=%s", (cur.lastrowid,)))
+    return rs[0]
+
+
+def update_watch_group(group_id: int, name: Optional[str] = None,
+                       sort_order: Optional[int] = None) -> Dict[str, Any]:
+    """重命名 / 排序。默认组允许改名与排序，但 is_default 不变。"""
+    row = get_watch_group(group_id)
+    if not row:
+        raise ValueError(f"分组 {group_id} 不存在")
+    sets, params = [], []
+    if name is not None:
+        name = name.strip()[:64]
+        if not name:
+            raise ValueError("分组名不能为空")
+        with get_conn() as conn:
+            dup = _rows(_exec(conn,
+                "SELECT id FROM watch_groups WHERE name=%s AND id<>%s", (name, int(group_id))))
+        if dup:
+            raise ValueError(f"分组「{name}」已存在")
+        sets.append("name=%s")
+        params.append(name)
+    if sort_order is not None:
+        sets.append("sort_order=%s")
+        params.append(int(sort_order))
+    if sets:
+        with get_conn() as conn:
+            _exec(conn, f"UPDATE watch_groups SET {', '.join(sets)} WHERE id=%s",
+                  tuple(params) + (int(group_id),))
+    return get_watch_group(group_id)
+
+
+def _fallback_orphan_watches(conn) -> int:
+    """把没有任何分组关联的自选回落默认组（兜底规则）。返回回落条数。"""
+    default = _rows(_exec(conn, "SELECT id FROM watch_groups WHERE is_default=1 LIMIT 1"))
+    if not default:
+        return 0
+    gid = default[0]["id"]
+    cur = _exec(conn, """
+        INSERT IGNORE INTO watchlist_groups (watch_id, group_id)
+        SELECT w.id, %s FROM watchlist w
+        LEFT JOIN watchlist_groups wg ON wg.watch_id=w.id
+        WHERE wg.watch_id IS NULL""", (gid,))
+    return cur.rowcount or 0
+
+
+def delete_watch_group(group_id: int) -> Dict[str, Any]:
+    """删除分组：只解除关联（FK 级联），不删自选本体；无组标的回落默认组。
+
+    默认组不可删（抛 ValueError）。返回 {deleted, fallback} 供 API 透传。
+    """
+    row = get_watch_group(group_id)
+    if not row:
+        raise ValueError(f"分组 {group_id} 不存在")
+    if row.get("is_default"):
+        raise ValueError("默认分组不可删除")
+    with get_conn() as conn:
+        _exec(conn, "DELETE FROM watch_groups WHERE id=%s", (int(group_id),))
+        n = _fallback_orphan_watches(conn)
+    return {"deleted": row["name"], "fallback": n}
+
+
+def _watch_group_ids(conn, watch_ids: List[int]) -> Dict[int, List[int]]:
+    """批量取所属分组（一次查询，避免 N+1，PRD §10.1）。"""
+    if not watch_ids:
+        return {}
+    ph = ",".join(["%s"] * len(watch_ids))
+    rs = _rows(_exec(conn, f"""
+        SELECT watch_id, group_id FROM watchlist_groups
+         WHERE watch_id IN ({ph}) ORDER BY group_id""", tuple(watch_ids)))
+    out: Dict[int, List[int]] = {wid: [] for wid in watch_ids}
+    for r in rs:
+        out[r["watch_id"]].append(r["group_id"])
+    return out
+
+
+def list_watchlist(group_id: Optional[int] = None) -> List[Dict[str, Any]]:
+    """自选列表（含 group_ids）。group_id=None 全部；按 sort_order, id 排序。"""
+    with get_conn() as conn:
+        if group_id is not None:
+            rs = _rows(_exec(conn, """
+                SELECT w.* FROM watchlist w
+                JOIN watchlist_groups wg ON wg.watch_id=w.id
+                WHERE wg.group_id=%s
+                ORDER BY w.sort_order, w.id""", (int(group_id),)))
+        else:
+            rs = _rows(_exec(conn, "SELECT * FROM watchlist ORDER BY sort_order, id"))
+        gids = _watch_group_ids(conn, [r["id"] for r in rs])
+    for r in rs:
+        r["group_ids"] = gids.get(r["id"], [])
+    return rs
+
+
+def get_watch_item(watch_id: int) -> Optional[Dict[str, Any]]:
+    with get_conn() as conn:
+        rs = _rows(_exec(conn, "SELECT * FROM watchlist WHERE id=%s", (int(watch_id),)))
+        if not rs:
+            return None
+        gids = _watch_group_ids(conn, [rs[0]["id"]])
+    rs[0]["group_ids"] = gids.get(rs[0]["id"], [])
+    return rs[0]
+
+
+def get_watch_by_code(code: str, market: str) -> Optional[Dict[str, Any]]:
+    with get_conn() as conn:
+        rs = _rows(_exec(conn, "SELECT * FROM watchlist WHERE code=%s AND market=%s",
+                         (code, market)))
+        if not rs:
+            return None
+        gids = _watch_group_ids(conn, [rs[0]["id"]])
+    rs[0]["group_ids"] = gids.get(rs[0]["id"], [])
+    return rs[0]
+
+
+def _resolve_group_ids(conn, group_ids: Optional[List[int]]) -> List[int]:
+    """校验分组 id 均存在；空/None → 默认组。返回去重后的合法 id 列表。"""
+    if not group_ids:
+        default = _rows(_exec(conn, "SELECT id FROM watch_groups WHERE is_default=1 LIMIT 1"))
+        if not default:
+            raise ValueError("默认分组缺失，请先初始化")
+        return [default[0]["id"]]
+    ids = sorted({int(g) for g in group_ids})
+    ph = ",".join(["%s"] * len(ids))
+    rs = _rows(_exec(conn, f"SELECT id FROM watch_groups WHERE id IN ({ph})", tuple(ids)))
+    found = {r["id"] for r in rs}
+    missing = [g for g in ids if g not in found]
+    if missing:
+        raise ValueError(f"分组不存在：{missing}")
+    return ids
+
+
+def add_watchlist(code: str, market: str, name: str = "",
+                  group_ids: Optional[List[int]] = None,
+                  note: Optional[str] = None) -> Dict[str, Any]:
+    """幂等添加自选：已存在则合并 group_ids（D8），不重复建记录。
+
+    note 只在首次添加或显式传入时写（不传不覆盖已有备注）。
+    """
+    code = (code or "").strip().upper()
+    market = (market or "").strip().upper()
+    if not code or not market:
+        raise ValueError("code / market 不能为空")
+    with get_conn() as conn:
+        gids = _resolve_group_ids(conn, group_ids)
+        rs = _rows(_exec(conn, "SELECT * FROM watchlist WHERE code=%s AND market=%s",
+                         (code, market)))
+        if rs:
+            wid = rs[0]["id"]
+            if note is not None:
+                _exec(conn, "UPDATE watchlist SET note=%s WHERE id=%s",
+                      (note[:255] or None, wid))
+        else:
+            mx = _rows(_exec(conn,
+                "SELECT COALESCE(MAX(sort_order),0) AS m FROM watchlist"))[0]["m"]
+            cur = _exec(conn, """INSERT INTO watchlist (code, market, name, note, sort_order)
+                VALUES (%s,%s,%s,%s,%s)""",
+                        (code, market, (name or "")[:64] or None,
+                         (note or "")[:255] or None, int(mx) + 1))
+            wid = int(cur.lastrowid)
+        ph = ",".join(["(%s,%s)"] * len(gids))
+        params: List[Any] = []
+        for g in gids:
+            params += [wid, g]
+        _exec(conn, f"INSERT IGNORE INTO watchlist_groups (watch_id, group_id) VALUES {ph}",
+              tuple(params))
+    return get_watch_item(wid)
+
+
+def delete_watchlist(watch_id: int) -> bool:
+    """删除自选（watch_id FK 级联清空分组关联）。不存在返回 False。"""
+    with get_conn() as conn:
+        cur = _exec(conn, "DELETE FROM watchlist WHERE id=%s", (int(watch_id),))
+        return bool(cur.rowcount)
+
+
+def update_watchlist(watch_id: int, group_ids: Optional[List[int]] = None,
+                     note: Optional[str] = None,
+                     sort_order: Optional[int] = None) -> Dict[str, Any]:
+    """PATCH：group_ids 为**全量替换**语义；替换后若为空 → 回落默认组（兜底）。"""
+    row = get_watch_item(watch_id)
+    if not row:
+        raise ValueError(f"自选 {watch_id} 不存在")
+    with get_conn() as conn:
+        if note is not None:
+            _exec(conn, "UPDATE watchlist SET note=%s WHERE id=%s",
+                  (note[:255] or None, int(watch_id)))
+        if sort_order is not None:
+            _exec(conn, "UPDATE watchlist SET sort_order=%s WHERE id=%s",
+                  (int(sort_order), int(watch_id)))
+        if group_ids is not None:
+            gids = _resolve_group_ids(conn, group_ids)   # 空列表 → 默认组
+            _exec(conn, "DELETE FROM watchlist_groups WHERE watch_id=%s", (int(watch_id),))
+            ph = ",".join(["(%s,%s)"] * len(gids))
+            params: List[Any] = []
+            for g in gids:
+                params += [int(watch_id), g]
+            _exec(conn,
+                  f"INSERT IGNORE INTO watchlist_groups (watch_id, group_id) VALUES {ph}",
+                  tuple(params))
+    return get_watch_item(watch_id)
+
+
+def batch_watchlist(action: str, ids: List[int],
+                    group_id: Optional[int] = None) -> Dict[str, Any]:
+    """批量操作：delete / add_to_group / remove_from_group。
+
+    - delete：删自选本体（级联清关联）
+    - add_to_group：幂等加入（已在组内忽略）
+    - remove_from_group：只删该组关联；导致无组的标的回落默认组
+    返回 {affected, fallback}。ids 里不存在的记录跳过（幂等语义）。
+    """
+    ids = sorted({int(i) for i in (ids or [])})
+    if not ids:
+        raise ValueError("ids 不能为空")
+    if action not in ("delete", "add_to_group", "remove_from_group"):
+        raise ValueError(f"未知批量操作：{action}")
+    if action in ("add_to_group", "remove_from_group") and group_id is None:
+        raise ValueError("该操作需要 group_id")
+    affected = 0
+    with get_conn() as conn:
+        ph = ",".join(["%s"] * len(ids))
+        if action in ("add_to_group", "remove_from_group"):
+            g = _rows(_exec(conn, "SELECT * FROM watch_groups WHERE id=%s", (int(group_id),)))
+            if not g:
+                raise ValueError(f"分组 {group_id} 不存在")
+            # 允许移出默认组（只要标的还有其他组）；无组兜底在下面统一处理
+        if action == "delete":
+            cur = _exec(conn, f"DELETE FROM watchlist WHERE id IN ({ph})", tuple(ids))
+            affected = cur.rowcount or 0
+        elif action == "add_to_group":
+            rs = _rows(_exec(conn, f"SELECT id FROM watchlist WHERE id IN ({ph})", tuple(ids)))
+            params = []
+            for r in rs:
+                params += [r["id"], int(group_id)]
+            if params:
+                ph2 = ",".join(["(%s,%s)"] * len(rs))
+                cur = _exec(conn,
+                    f"INSERT IGNORE INTO watchlist_groups (watch_id, group_id) VALUES {ph2}",
+                    tuple(params))
+                affected = cur.rowcount or 0
+        else:  # remove_from_group
+            cur = _exec(conn,
+                f"DELETE FROM watchlist_groups WHERE group_id=%s AND watch_id IN ({ph})",
+                (int(group_id),) + tuple(ids))
+            affected = cur.rowcount or 0
+        fallback = _fallback_orphan_watches(conn) if action == "remove_from_group" else 0
+    return {"affected": affected, "fallback": fallback}
+
+
+def watchlist_pairs() -> List[Tuple[str, str]]:
+    """全部自选的 (market, code) 对（行情服务批量拉取用）。"""
+    with get_conn() as conn:
+        rs = _rows(_exec(conn, "SELECT market, code FROM watchlist ORDER BY id"))
+    return [(r["market"], r["code"]) for r in rs]
+
+
+def latest_predictions_map(pairs: List[Tuple[str, str]]) -> Dict[Tuple[str, str], Dict]:
+    """取每只标的**最新一期**预测（方向/置信度/综合分），供自选池预测联动列。
+
+    以 runs.generated_at 最新的期为准；不在当期预测池的标的无记录（前端显示 —）。
+    """
+    if not pairs:
+        return {}
+    with get_conn() as conn:
+        latest = _rows(_exec(conn,
+            "SELECT run_id FROM runs ORDER BY generated_at DESC LIMIT 1"))
+        if not latest:
+            return {}
+        rid = latest[0]["run_id"]
+        rs = _rows(_exec(conn, """
+            SELECT code, market, direction, confidence, composite_score
+              FROM predictions WHERE run_id=%s""", (rid,)))
+    want = {(m.upper(), c.upper()) for m, c in pairs}
+    out: Dict[Tuple[str, str], Dict] = {}
+    for r in rs:
+        key = ((r["market"] or "").upper(), (r["code"] or "").upper())
+        if key in want:
+            out[key] = {"run_id": rid, "direction": r["direction"],
+                        "confidence": r["confidence"],
+                        "composite_score": r["composite_score"]}
+    return out
+
+
+# ============================================================
 # 任务执行日志（pipeline / worker / 消息栏抓取）
 # ============================================================
 
@@ -989,6 +1343,134 @@ def predictions_summary(run_id: str) -> Dict[str, Any]:
 
 
 # ============================================================
+# 指标版本管理（indicator_versions，PRD §8.1）
+# ============================================================
+# 权威源在库：每次保存生成新版本（不可变快照），同 kind 下仅一条 is_active=1。
+# 回滚 = 把旧版本重新置为生效（不复制内容，历史链完整）。
+# config.load_rules() 优先读本表 active 版本，文件只作无库时的兜底。
+
+IV_KINDS = ("technical", "rule")
+
+
+def _iv_parse(row: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        row["params"] = json.loads(row.get("params_json") or "{}")
+    except (TypeError, ValueError):
+        row["params"] = {}
+    row["is_active"] = bool(row.get("is_active"))
+    return row
+
+
+def list_indicator_versions(kind: str = "", limit: int = 100) -> List[Dict[str, Any]]:
+    """版本列表（新→旧）。kind 为空时返回两组全部。"""
+    if kind and kind not in IV_KINDS:
+        raise ValueError(f"未知指标类别：{kind}")
+    sql = "SELECT * FROM indicator_versions"
+    params: tuple = ()
+    if kind:
+        sql += " WHERE kind=%s"
+        params = (kind,)
+    sql += " ORDER BY id DESC LIMIT %s"
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, sql, params + (min(max(int(limit), 1), 500),)))
+    return [_iv_parse(r) for r in rows]
+
+
+def get_indicator_version(version_id: int) -> Optional[Dict[str, Any]]:
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, "SELECT * FROM indicator_versions WHERE id=%s",
+                           (int(version_id),)))
+    return _iv_parse(rows[0]) if rows else None
+
+
+def get_active_indicator(kind: str) -> Optional[Dict[str, Any]]:
+    """当前生效版本。无记录返回 None（调用方回落默认值/文件）。"""
+    if kind not in IV_KINDS:
+        raise ValueError(f"未知指标类别：{kind}")
+    with get_conn() as conn:
+        rows = _rows(_exec(conn,
+            "SELECT * FROM indicator_versions WHERE kind=%s AND is_active=1"
+            " ORDER BY id DESC LIMIT 1", (kind,)))
+    return _iv_parse(rows[0]) if rows else None
+
+
+def create_indicator_version(kind: str, params: Dict[str, Any], note: str = "",
+                             created_by: str = "system",
+                             activate: bool = True) -> Dict[str, Any]:
+    """保存新版本（params 必须已通过 indicator_params.validate_params）。
+
+    版本号 `v{序号}` 按 kind 内已有版本数递增；UNIQUE(kind, version) 兜底防并发重号。
+    activate=True 时同事务内把旧 active 清零、新版本置 1（原子切换）。
+    """
+    if kind not in IV_KINDS:
+        raise ValueError(f"未知指标类别：{kind}")
+    payload = json.dumps(params, ensure_ascii=False, sort_keys=True)
+    with get_conn() as conn:
+        n = _rows(_exec(conn,
+            "SELECT COUNT(*) AS n FROM indicator_versions WHERE kind=%s",
+            (kind,)))[0]["n"]
+        version = f"v{int(n) + 1}"
+        cur = _exec(conn, """
+            INSERT INTO indicator_versions (kind, version, params_json, is_active, note, created_by)
+            VALUES (%s,%s,%s,%s,%s,%s)""",
+            (kind, version, payload, 1 if activate else 0,
+             (note or "")[:255] or None, (created_by or "system")[:64]))
+        vid = int(cur.lastrowid)
+        if activate:
+            _exec(conn, "UPDATE indicator_versions SET is_active=0"
+                        " WHERE kind=%s AND id<>%s", (kind, vid))
+        rows = _rows(_exec(conn, "SELECT * FROM indicator_versions WHERE id=%s", (vid,)))
+    return _iv_parse(rows[0])
+
+
+def activate_indicator_version(version_id: int) -> Dict[str, Any]:
+    """激活指定版本（回滚入口）：同 kind 下其余版本全部置 0。版本不存在抛 ValueError。"""
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, "SELECT * FROM indicator_versions WHERE id=%s",
+                           (int(version_id),)))
+        if not rows:
+            raise ValueError(f"指标版本 {version_id} 不存在")
+        row = rows[0]
+        _exec(conn, "UPDATE indicator_versions SET is_active=0 WHERE kind=%s",
+              (row["kind"],))
+        _exec(conn, "UPDATE indicator_versions SET is_active=1 WHERE id=%s",
+              (int(version_id),))
+    return get_indicator_version(version_id)
+
+
+def ensure_indicator_seed() -> Dict[str, Any]:
+    """首启播种：某 kind 无任何版本时，用当前生效参数建 v1。
+
+    rule 组以 `config.load_rules()` 的文件值为种子（1.x 自定义阈值不丢）；
+    technical 组用 DEFAULT_TECH。已有版本的 kind 不动（幂等）。
+    """
+    import indicator_params as IP
+    seeded: Dict[str, Any] = {}
+    for kind in IV_KINDS:
+        if get_active_indicator(kind) is not None:
+            continue
+        if list_indicator_versions(kind, limit=1):
+            # 有历史版本但没有 active（异常态）：激活最新一条，不新建
+            latest = list_indicator_versions(kind, limit=1)[0]
+            activate_indicator_version(latest["id"])
+            seeded[kind] = latest["version"]
+            continue
+        if kind == "rule":
+            params = C.load_rules()
+        else:
+            params = IP.defaults("technical")
+        params, errs = IP.validate_params(kind, params)
+        if errs:
+            # 文件里可能有 1.x 遗留的非法值：回落默认并留痕，绝不把坏参数播进库
+            log.warning("指标播种 %s 校验失败（回落默认值）: %s", kind, errs)
+            params = IP.defaults(kind)
+        row = create_indicator_version(kind, params, note="系统初始化播种",
+                                       created_by="system", activate=True)
+        seeded[kind] = row["version"]
+    return seeded
+
+
+# ============================================================
 # 异步回测任务（bt_runs / bt_metrics / bt_equity / bt_trades / bt_per_stock）
 # ============================================================
 
@@ -1004,19 +1486,24 @@ BT_RUN_STATUSES = ("pending", "running", "succeeded", "failed", "canceled")
 def create_bt_run(cfg: Dict[str, Any]) -> int:
     """创建待执行的回测任务，返回 `bt_runs.id`。
 
-    `params_json` 里除策略参数外还带 `indicator_version_id`（可复现关键）：
-    回测必须绑定当时的指标参数快照，否则后续改阈值会让历史回测无法复现。
+    可复现关键（PRD §8.1.3）：`indicator_version_id` 记录绑定的 rule 版本，
+    `indicator_snapshot_json` 冻结创建时刻的 technical+rule 完整参数——
+    之后任何参数修改/回滚都不影响本任务重跑结果。
     """
     payload = json.dumps(cfg.get("params") or {}, ensure_ascii=False)
     universe = json.dumps(cfg.get("universe") or {}, ensure_ascii=False)
+    snap = cfg.get("indicator_snapshot")
+    snap_json = json.dumps(snap, ensure_ascii=False, sort_keys=True) if snap else None
     with get_conn() as conn:
         cur = _exec(conn, """
             INSERT INTO bt_runs (name, type, strategy, params_json, universe_json,
-                                 indicator_version_id, start_date, end_date, init_cash,
+                                 indicator_version_id, indicator_snapshot_json,
+                                 start_date, end_date, init_cash,
                                  commission, stamp_tax, slippage_bps, stop_loss_pct, status)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'pending')""", (
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'pending')""", (
             cfg["name"], cfg["type"], cfg.get("strategy"), payload, universe,
-            cfg.get("indicator_version_id"), cfg.get("start_date") or None,
+            cfg.get("indicator_version_id"), snap_json,
+            cfg.get("start_date") or None,
             cfg.get("end_date") or None, float(cfg.get("init_cash") or 1_000_000),
             float(cfg.get("commission", 0.0003)), float(cfg.get("stamp_tax", 0.0005)),
             float(cfg.get("slippage_bps", 0.0)), float(cfg.get("stop_loss_pct", 0.0)),
@@ -1126,16 +1613,25 @@ def save_bt_result(run_id: int, metrics: Dict[str, Any],
 
 
 def get_bt_run(run_id: int) -> Optional[Dict[str, Any]]:
-    """任务详情（含绩效指标）。"""
+    """任务详情（含绩效指标 + 绑定指标版本号）。"""
     with get_conn() as conn:
         rs = _rows(_exec(conn, """
             SELECT r.*, m.total_return_pct, m.ann_return_pct, m.max_drawdown_pct,
                    m.sharpe, m.calmar, m.buy_hold_pct, m.excess_pct,
                    m.n_trades, m.n_open, m.win_rate_pct, m.profit_factor,
-                   m.avg_win_pct, m.avg_loss_pct
+                   m.avg_win_pct, m.avg_loss_pct,
+                   iv.version AS indicator_version
               FROM bt_runs r LEFT JOIN bt_metrics m ON m.run_id=r.id
+              LEFT JOIN indicator_versions iv ON iv.id=r.indicator_version_id
              WHERE r.id=%s""", (run_id,)))
-    return rs[0] if rs else None
+    if not rs:
+        return None
+    row = rs[0]
+    try:
+        row["indicator_snapshot"] = json.loads(row.get("indicator_snapshot_json") or "null")
+    except (TypeError, ValueError):
+        row["indicator_snapshot"] = None
+    return row
 
 
 def list_bt_runs(status: str = "", type_: str = "", page: int = 1,
@@ -1155,8 +1651,10 @@ def list_bt_runs(status: str = "", type_: str = "", page: int = 1,
         total = _rows(_exec(conn, f"SELECT COUNT(*) AS n FROM bt_runs r{clause}",
                             tuple(params)))[0]["n"]
         items = _rows(_exec(conn, f"""
-            SELECT r.*, m.total_return_pct, m.max_drawdown_pct, m.sharpe, m.win_rate_pct
+            SELECT r.*, m.total_return_pct, m.max_drawdown_pct, m.sharpe, m.win_rate_pct,
+                   iv.version AS indicator_version
               FROM bt_runs r LEFT JOIN bt_metrics m ON m.run_id=r.id
+              LEFT JOIN indicator_versions iv ON iv.id=r.indicator_version_id
               {clause} ORDER BY r.id DESC LIMIT %s OFFSET %s""",
                             tuple(params) + (page_size, (page - 1) * page_size)))
     return {"total": int(total or 0), "page": page, "page_size": page_size, "items": items}
@@ -1258,9 +1756,10 @@ def bt_compare(run_ids: List[int]) -> Dict[str, Any]:
             r["universe"] = {}
         runs.append(r)
 
-    # 差异归因：逐字段比对（参数 + 区间 + 费率）
+    # 差异归因：逐字段比对（参数 + 区间 + 费率 + 指标版本）
     diff_keys = ["strategy", "start_date", "end_date", "init_cash",
-                 "commission", "stamp_tax", "slippage_bps", "stop_loss_pct"]
+                 "commission", "stamp_tax", "slippage_bps", "stop_loss_pct",
+                 "indicator_version"]
     param_keys = sorted({k for r in runs for k in (r["params"] or {})})
     diffs: Dict[str, List[Any]] = {}
     for k in diff_keys + param_keys:
@@ -1276,7 +1775,8 @@ def bt_compare(run_ids: List[int]) -> Dict[str, Any]:
             "init_cash", "commission", "stamp_tax", "slippage_bps", "stop_loss_pct",
             "status", "total_return_pct", "ann_return_pct", "max_drawdown_pct",
             "sharpe", "calmar", "buy_hold_pct", "excess_pct", "n_trades",
-            "win_rate_pct", "profit_factor", "duration_sec")} | {"params": r["params"]}
+            "win_rate_pct", "profit_factor", "duration_sec",
+            "indicator_version_id", "indicator_version")} | {"params": r["params"]}
             for r in runs],
         "equity": {str(r["id"]): get_bt_equity(r["id"]) for r in runs},
         "diffs": diffs,

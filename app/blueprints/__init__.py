@@ -14,9 +14,11 @@ _BLUEPRINT_MODULES = [
     "news",
     "predictions",
     "pool",
+    "watchlist",
     "reports",
     "stock",
     "backtest",
+    "indicators",
     "settings",
     "system",
 ]

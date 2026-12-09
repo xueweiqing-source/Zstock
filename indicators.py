@@ -1,7 +1,35 @@
-"""技术指标：MA / MACD / RSI / KDJ（输入为升序日线列表）"""
+"""技术指标：MA / MACD / RSI / KDJ（输入为升序日线列表）
+
+参数化（PRD §8.1 指标管理）：
+- 底层函数（ma/macd/rsi/kdj…）保持显式参数签名，默认值 = 行业常用口径；
+- `compute_all` / `compute_series` 接受可选 `tech_params`（indicator_versions
+  technical 组的参数快照）。**不传时读库内 active 版本**（无库回落默认值），
+  传了就用传入值——回测执行器据此保证"用创建时冻结的快照跑"，不受后续改参影响。
+- 口径一致性硬约束：rsi_series(v,p)[-1] == rsi(v,p)（Cutler 简单平均），
+  kdj 委托 kdj_series。参数化只改周期，不改口径。
+"""
 from __future__ import annotations
 
 from typing import Dict, List, Optional
+
+
+def resolve_params(tech_params: Optional[Dict] = None) -> Dict:
+    """取生效技术指标参数：显式传入 > 库 active 版本 > DEFAULT_TECH。
+
+    库不可达时静默回落默认（离线脚本/测试不依赖 MySQL）。
+    结果一定含全部键（merge_active 补齐），消费方不必 .get 兜底。
+    """
+    import indicator_params as IP
+    if isinstance(tech_params, dict) and tech_params:
+        return IP.merge_active("technical", tech_params)
+    try:
+        import db as _db
+        active = _db.get_active_indicator("technical")
+        if active and isinstance(active.get("params"), dict):
+            return IP.merge_active("technical", active["params"])
+    except Exception:  # noqa: BLE001  无库/连接失败 → 默认值
+        pass
+    return IP.defaults("technical")
 
 
 def _closes(klines: List[dict]) -> List[float]:
@@ -125,23 +153,26 @@ def kdj(klines: List[dict], n: int = 9, m1: int = 3, m2: int = 3):
     return round(ks[-1], 2), round(ds[-1], 2), round(js[-1], 2)
 
 
-def compute_all(klines: List[dict]) -> Dict:
-    """一次性计算技术指标包"""
+def compute_all(klines: List[dict], tech_params: Optional[Dict] = None) -> Dict:
+    """一次性计算技术指标包。
+
+    输出键：固定语义键 `rsi14`（RSI 值，周期可配但键名保持兼容）+
+    动态均线键 `ma{p}`（p 来自 ma_periods，默认 5/10/20/60/120/250）。
+    tech_params 缺省时读库 active 版本（见 resolve_params）。
+    """
     if not klines:
         return {}
+    P = resolve_params(tech_params)
     closes = _closes(klines)
     price = closes[-1]
     out: Dict = {
         "price": price,
         "date": klines[-1]["date"],
-        "ma5": ma(closes, 5),
-        "ma20": ma(closes, 20),
-        "ma60": ma(closes, 60),
-        "ma120": ma(closes, 120),
-        "ma250": ma(closes, 250) if len(closes) >= 250 else None,
-        "rsi14": rsi(closes, 14),
+        "rsi14": rsi(closes, P["rsi_period"]),
     }
-    dif, dea, hist = macd(closes)
+    for p in P["ma_periods"]:
+        out[f"ma{p}"] = ma(closes, p)
+    dif, dea, hist = macd(closes, P["macd_fast"], P["macd_slow"], P["macd_signal"])
     if hist:
         out["macd_dif"] = round(dif[-1], 4)
         out["macd_dea"] = round(dea[-1], 4)
@@ -149,20 +180,22 @@ def compute_all(klines: List[dict]) -> Dict:
     else:
         out["macd_dif"] = out["macd_dea"] = out["macd_hist"] = None
 
-    k, d, j = kdj(klines)
+    k, d, j = kdj(klines, P["kdj_n"], P["kdj_m1"], P["kdj_m2"])
     out["kdj_k"], out["kdj_d"], out["kdj_j"] = k, d, j
 
-    # 52 周（约 250 交易日）区间位置，收盘口径
-    win = closes[-250:] if len(closes) >= 250 else closes
+    # 52 周（默认约 250 交易日）区间位置，收盘口径
+    w52 = P["week52_win"]
+    win = closes[-w52:] if len(closes) >= w52 else closes
     hi, lo = max(win), min(win)
     out["high_52w"] = hi
     out["low_52w"] = lo
     out["pos_52w"] = round((price - lo) / (hi - lo) * 100, 1) if hi > lo else 50.0
 
-    # 量能：5 日均量 vs 20 日均量
+    # 量能：短均量 vs 长均量（默认 5/20 日）
+    vs, vl = P["vol_short"], P["vol_long"]
     vols = [k["volume"] for k in klines]
-    v5 = sum(vols[-5:]) / 5 if len(vols) >= 5 else None
-    v20 = sum(vols[-20:]) / 20 if len(vols) >= 20 else None
+    v5 = sum(vols[-vs:]) / vs if len(vols) >= vs else None
+    v20 = sum(vols[-vl:]) / vl if len(vols) >= vl else None
     out["vol_ratio"] = round(v5 / v20, 2) if (v5 and v20 and v20 > 0) else None
 
     # 近 5 / 20 日涨幅（用原始收盘价重算）
@@ -174,34 +207,36 @@ def compute_all(klines: List[dict]) -> Dict:
     return out
 
 
-def compute_series(klines: List[dict]) -> Dict[str, list]:
+def compute_series(klines: List[dict], tech_params: Optional[Dict] = None) -> Dict[str, list]:
     """序列版指标包：与 klines 等长的对齐序列（样本不足处置 None），供回测/因子研究。
 
-    键：date / open / high / low / close / volume / ma5 / ma20 / rsi14 /
-        dif / dea / hist / k / d / j。
-    与 compute_all 同口径：rsi 为简单平均（Cutler），KDJ 为 RSV→SMA 平滑，
-    MACD 为 EMA12/26 + DEA9。标量用途请继续用 compute_all。
+    键：date / open / high / low / close / volume / ma{p}（每个配置周期一条）/
+        rsi14 / dif / dea / hist / k / d / j。
+    与 compute_all 同口径同参数源：rsi 为简单平均（Cutler），KDJ 为 RSV→SMA 平滑，
+    MACD 周期可配（默认 EMA12/26 + DEA9）。标量用途请继续用 compute_all。
     """
     if not klines:
         return {}
+    P = resolve_params(tech_params)
     n = len(klines)
     closes = _closes(klines)
-    ks, ds, js = kdj_series(klines)
-    dif, dea, hist = macd(closes)
+    ks, ds, js = kdj_series(klines, P["kdj_n"], P["kdj_m1"], P["kdj_m2"])
+    dif, dea, hist = macd(closes, P["macd_fast"], P["macd_slow"], P["macd_signal"])
 
     def _pad(seq: List[float]) -> List[Optional[float]]:
         return [None] * (n - len(seq)) + list(seq)
 
-    return {
+    out = {
         "date": [k["date"] for k in klines],
         "open": [k["open"] for k in klines],
         "high": [k["high"] for k in klines],
         "low": [k["low"] for k in klines],
         "close": closes,
         "volume": [k.get("volume") for k in klines],
-        "ma5": ma_series(closes, 5),
-        "ma20": ma_series(closes, 20),
-        "rsi14": rsi_series(closes, 14),
+        "rsi14": rsi_series(closes, P["rsi_period"]),
         "dif": _pad(dif), "dea": _pad(dea), "hist": _pad(hist),
         "k": ks, "d": ds, "j": js,
     }
+    for p in P["ma_periods"]:
+        out[f"ma{p}"] = ma_series(closes, p)
+    return out

@@ -35,7 +35,7 @@ def check(label, cond, extra=""):
 
 
 print("=" * 70)
-print("A. 路由清单（18 基础 + 首页 4 + 股票池 3 + 异步回测/任务 8 + 账号 2 = 35 条）")
+print("A. 路由清单（18 基础 + 首页 4 + 股票池 3 + 异步回测/任务 8 + 账号 2 + 指标管理 5 + 自选/分组 7 = 47 条）")
 print("=" * 70)
 EXPECTED = {
     "/api/login", "/api/logout", "/api/me", "/api/dashboard", "/api/runs",
@@ -55,11 +55,20 @@ EXPECTED = {
     "/api/backtest/compare", "/api/tasks", "/api/tasks/<name>/run",
     # 2.0 账号（口令落库）：当前账号信息 / 改密
     "/api/account", "/api/account/password",
+    # 2.0 M3 指标管理（PRD §8.1）：两组参数 / 版本历史 / 保存 / 回滚 / 校验
+    "/api/indicators", "/api/indicators/versions",
+    "/api/indicators/versions/<int:version_id>",
+    "/api/indicators/versions/<int:version_id>/activate",
+    "/api/indicators/validate",
+    # 2.0 M2 自选池 + 自定义分组（PRD §6.2 / §6.4，D8 多分组）：自选 4 + 分组 3
+    "/api/watchlist", "/api/watchlist/quotes", "/api/watchlist/<int:watch_id>",
+    "/api/watchlist/batch",
+    "/api/groups", "/api/groups/<int:group_id>", "/api/groups/<int:group_id>/stocks",
 }
 actual = {r.rule for r in app.url_map.iter_rules()} - {"/static/<path:filename>"}
 missing = EXPECTED - actual
 extra = actual - EXPECTED
-check(f"路由总数 {len(actual)}/35", len(actual) == 35, f"实际 {len(actual)}")
+check(f"路由总数 {len(actual)}/47", len(actual) == 47, f"实际 {len(actual)}")
 check("无缺失路由", not missing, f"缺失 {missing}" if missing else "")
 check("无多余路由", not extra, f"多余 {extra}" if extra else "")
 
