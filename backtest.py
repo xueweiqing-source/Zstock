@@ -268,6 +268,30 @@ def pred_positions(klines: List[dict],
     return out
 
 
+def tradable_signals(klines: List[dict], preds: List[Dict[str, str]]) -> int:
+    """统计**真能成交**的预测条数（生效 bar 之后还有后续交易日）。
+
+    为什么需要这个数：`pred_positions` 严格无未来函数——预测在第 t 根 K 线上生效、
+    第 t+1 根开盘成交。若预测生效落在**最后一根** K 线上，就永远等不到那一根，
+    信号等于白给。库里只积累了一天的预测时（今天刚上线），所有信号都堆在最后一根，
+    回测结果必然是"0 笔交易、0% 收益"——那是假象不是结论，必须能被识别出来。
+
+    返回 0 表示该标的没有任何可成交信号，调用方据此给出明确原因而非静默成功。
+    """
+    if not klines or not preds:
+        return 0
+    last = len(klines) - 1
+    dates = [k["date"] for k in klines]
+    n = 0
+    for p in preds:
+        d = (p.get("created_at") or p.get("date") or "")[:10]
+        if not d:
+            continue
+        if bisect.bisect_right(dates, d) - 1 < last:
+            n += 1
+    return n
+
+
 # ============================================================
 # 全池预测跟随批量回测（P3）
 # ============================================================
@@ -426,13 +450,16 @@ def pred_pool_report(keys: List[tuple],
                      slippage_bps: float = 0.0,
                      min_bars: int = 30,
                      stop_loss_pct: float = 0.0,
-                     include_weighted: bool = False) -> Dict[str, Any]:
+                     include_weighted: bool = False,
+                     progress_cb=None) -> Dict[str, Any]:
     """全池三层预测跟随批量回测——回答"跟预测操作到底赚不赚钱"。
 
     keys: [(code, market), ...]；K 线由本函数逐只从 DB 读取（流式，防 OOM）。
     min_bars 以下的标的跳过。
     stop_loss_pct: 逐标的 sleeve 回测的止损百分比（0=关）。
     include_weighted: 附带置信度加权组合（近似口径，见 weighted_pool_curve）。
+    progress_cb: 可选回调 `cb(done, total)`，异步 worker 用它回写进度百分比。
+      没有它时全池回测对前端就是"黑箱 40 秒"，有它才能显示真实的 63% 而不是转圈。
     - per_stock：逐标的 pred_follow 回测（复用单标的引擎，口径一致）
     - portfolio：**sleeve 等权组合**——总资金均分各标的独立跑后曲线合并，
       基准=等权买入持有（同 universe、同区间）
@@ -444,12 +471,21 @@ def pred_pool_report(keys: List[tuple],
     curves: List[Tuple[str, List[Tuple[str, float]]]] = []
     bench_curves: List[Tuple[str, List[Tuple[str, float]]]] = []
     n_preds_total = 0
+    n_tradable_stocks = 0     # 至少有 1 条信号能成交的标的数
     # 只存 date+close（轻量），供加权组合与方向统计用
     closes_map: Dict[tuple, List[dict]] = {}
 
+    total_keys = len(keys)
+    done_keys = 0
     for key in sorted(keys):
         code, market = key
         preds = preds_map.get(key) or []
+        if progress_cb:
+            done_keys += 1
+            try:
+                progress_cb(done_keys, total_keys)
+            except Exception:  # noqa: BLE001  进度回调不该影响主流程
+                pass
         if not preds:
             continue
         # 流式：一次只加载一只的 K 线，用完只留 close
@@ -457,6 +493,9 @@ def pred_pool_report(keys: List[tuple],
         if len(klines) < min_bars:
             continue
         n_preds_total += len(preds)
+        n_sig = tradable_signals(klines, preds)
+        if n_sig:
+            n_tradable_stocks += 1
         positions = pred_positions(klines, preds)
         r = backtest(klines, positions, init_cash=1.0,   # 份额化：1 元起算，合并时缩放
                      commission=commission, stamp_tax=stamp_tax, slippage_bps=slippage_bps,
@@ -464,7 +503,7 @@ def pred_pool_report(keys: List[tuple],
         s = r["stats"]
         per_stock.append({
             "code": code, "market": market, "bars": len(klines),
-            "n_preds": len(preds),
+            "n_preds": len(preds), "n_signals": n_sig,
             "n_bull": sum(1 for p in preds if (p.get("direction") or "") == "看涨"),
             "pred_return_pct": s["total_return_pct"],
             "buy_hold_pct": s["buy_hold_pct"],
@@ -472,26 +511,33 @@ def pred_pool_report(keys: List[tuple],
             "max_dd_pct": s["max_drawdown_pct"],
             "n_trades": s["n_trades"], "win_rate": s["win_rate_pct"],
         })
-        # sleeve 曲线按 1 元份额生成，合并后乘 sleeve_cash 即得等权组合
-        curves.append((code, r["equity_curve"]))
-        c0 = klines[0]["close"]
-        if c0 and c0 > 0:
-            bench_curves.append((code, [(k["date"], k["close"] / c0) for k in klines]))
-        else:
-            bench_curves.append((code, [(k["date"], 1.0) for k in klines]))
-        # 只留 (date, close) tuple，释放完整 K 线（比 dict 省 60% 内存）
-        closes_map[key] = [(k["date"], k["close"]) for k in klines]
+        # sleeve 曲线按 1 元份额生成，合并后乘 sleeve_cash 即得等权组合。
+        # **只让有可成交信号的标的进组合**：否则 279 只里 274 只僵尸标的
+        # 各占 1/279 的资金整段空转，组合收益被稀释到 0.01%——
+        # 数字上是"等权"，实际上是"策略好坏看不出来"，比不报还糟。
+        if n_sig:
+            curves.append((code, r["equity_curve"]))
+            c0 = klines[0]["close"]
+            if c0 and c0 > 0:
+                bench_curves.append((code, [(k["date"], k["close"] / c0) for k in klines]))
+            else:
+                bench_curves.append((code, [(k["date"], 1.0) for k in klines]))
+            # 只留 (date, close) tuple，释放完整 K 线（比 dict 省 60% 内存）
+            closes_map[key] = [(k["date"], k["close"]) for k in klines]
         del klines
         # 每 50 只强制 GC，防 CPython 内存碎片累积
         if len(per_stock) % 50 == 0:
             import gc
             gc.collect()
 
-    if not per_stock:
-        return {"per_stock": [], "portfolio": None, "weighted": None, "direction_stats": {},
-                "meta": {"n_stocks": 0, "n_preds": 0}}
+    n_candidates = len(per_stock)
+    if not curves:
+        return {"per_stock": per_stock, "portfolio": None, "weighted": None,
+                "direction_stats": {},
+                "meta": {"n_stocks": 0, "n_candidates": n_candidates,
+                         "n_preds": n_preds_total, "n_tradable_stocks": 0}}
 
-    n = len(per_stock)
+    n = len(curves)                 # 进组合的标的数（有可成交信号的那些）
     sleeve_cash = init_cash / n
     portfolio_curve = _merge_curves(curves, 1.0)        # 1 元份额合并
     portfolio_curve = [(d, v * sleeve_cash) for d, v in portfolio_curve]
@@ -523,6 +569,8 @@ def pred_pool_report(keys: List[tuple],
         "direction_stats": _direction_stats(closes_map, preds_map),
         "meta": {
             "n_stocks": n, "n_preds": n_preds_total,
+            "n_candidates": n_candidates,
+            "n_tradable_stocks": n_tradable_stocks,
             "init_cash": init_cash, "commission": commission,
             "stamp_tax": stamp_tax, "slippage_bps": slippage_bps,
             "stop_loss_pct": stop_loss_pct,

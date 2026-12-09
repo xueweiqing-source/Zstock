@@ -33,6 +33,17 @@ def build_stock_pool() -> Dict[str, Any]:
     - A 股：东财人气榜 TOP100 ∪ 同花顺热股 TOP100
     - 港股：东财成交额榜 TOP100 ∪ 涨幅榜 TOP50（人气榜不覆盖港股，如实标注为热度代理）
     - 去重：同一市场内按代码去重，保留排名靠前/来源更多的记录，合并来源
+
+    返回（**pipeline 与报告生成的最终契约，改字段必须同步 run_pipeline.py**）：
+        {
+          fetched_at: str,
+          pool:       List[dict],   # pool_a + pool_hk 合并列表，逐只带 code/market/name/sources
+          stats:      {merged_a, merged_hk, total},
+          pool_a:     List[dict],   # 分市场视图（报告细分展示用）
+          pool_hk:    List[dict],
+          counts:     {a, hk},      # 1.x 兼容字段
+          notes:      List[str],    # 降级说明（如"东财人气榜不可用"）
+        }
     """
     fetched_at = now_iso()
     a_em = EM.fetch_popularity("", C.TOP_N_A)
@@ -81,10 +92,18 @@ def build_stock_pool() -> Dict[str, Any]:
         notes.append("同花顺热股榜不可用，A股池仅来自东财")
     if not hk_amt and not hk_chg:
         notes.append("港股榜不可用，港股池为空")
+    if any("延时行情" in d for s in pool_hk for d in (s.get("sources_detail") or [])):
+        notes.append("港股榜降级到延时行情域名（约滞后 15 分钟），收盘后排序与实时一致")
     notes.append("港股为成交额/涨幅榜代理口径（人气榜不覆盖港股）")
 
+    stocks = pool_a + pool_hk
     return {
         "fetched_at": fetched_at,
+        # pipeline / 报告共用的统一契约：`pool` 是合并后的标的列表，`stats` 是台账口径。
+        # （M0 抽 provider 时只回了 pool_a/pool_hk/counts，调用方 run_pipeline 读
+        #   pool["pool"] 直接 KeyError，全流程一次都没跑通——契约必须留在这里单点定义）
+        "pool": stocks,
+        "stats": {"merged_a": len(pool_a), "merged_hk": len(pool_hk), "total": len(stocks)},
         "pool_a": pool_a,
         "pool_hk": pool_hk,
         "counts": {"a": len(pool_a), "hk": len(pool_hk)},
@@ -95,6 +114,16 @@ def build_stock_pool() -> Dict[str, Any]:
 # ============================================================
 # 市场概览
 # ============================================================
+
+# 大盘预测要单独取 K 线的指数：名称 → (东财 secid, 交易所前缀)。
+# 原先在 1.x 的 scrapers.py 里，M0 拆 provider 时随文件一起没了，但
+# run_pipeline 步骤 5 仍在用（`S.INDEX_SECMAP`）→ 全流程 AttributeError。
+INDEX_SECMAP = {
+    "上证指数": ("1.000001", "SH"),
+    "深证成指": ("0.399001", "SZ"),
+    "创业板指": ("0.399006", "SZ"),
+    "沪深300": ("1.000300", "SH"),
+}
 
 MARKET_SECS = {
     "a_shares": {
@@ -244,5 +273,10 @@ def fetch_indices() -> Dict[str, Any]:
 
 
 def fetch_index_kline(market: str = "SH", code: str = "000001", days: int = 120) -> List[dict]:
-    """指数日线，用于趋势判断"""
-    return TC.fetch_kline(market, code, days)
+    """指数日线，用于趋势判断。
+
+    走 `TC.fetch_index_kline`（`kline/kline` 接口）——**不能用 `TC.fetch_kline`**：
+    腾讯的 `fqkline` 是个股复权接口，对指数返回 `data=None`，会静默拿到空列表，
+    导致大盘预测的"5日/20日涨跌幅、MA20/MA60"全部缺失且不报错。
+    """
+    return TC.fetch_index_kline(market, code, days)

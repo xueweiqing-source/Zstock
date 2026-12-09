@@ -21,6 +21,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import config as C      # noqa: E402
 import db as D          # noqa: E402
 from services import providers as S  # noqa: E402
 
@@ -64,7 +65,7 @@ def backfill_one(code: str, market: str, since: str, fq: str) -> int:
     多取到 since 之前的行会一并落库（幂等且更早历史是加分项）。
     """
     since_d = datetime.strptime(since, "%Y-%m-%d")
-    end = datetime.now()
+    end = C.now_bj()
     total = 0
     prev_oldest = ""
     # 北交所腾讯只有不复权数据：落库口径必须如实标 ""，不能标成 hfq/qfq
@@ -72,9 +73,16 @@ def backfill_one(code: str, market: str, since: str, fq: str) -> int:
     if actual_fq != fq:
         print(f"  [口径] {market} {code} 不支持 {fq} 复权，按不复权落库（fq_type=''）")
     while end >= since_d:
-        rows = S.fetch_kline(market, code, days=BARS_CAP, fq=fq,
-                             end=end.strftime("%Y-%m-%d"))
+        got = S.fetch_kline_ex(market, code, days=BARS_CAP, fq=fq,
+                               end=end.strftime("%Y-%m-%d"))
+        rows = got["rows"]
         if not rows:
+            break
+        # 口径以**实际返回**为准：fqkline 被 WAF 拦/限流时 provider 会降级成不复权，
+        # 这种数据不能标成 hfq 落进回测底座（口径污染事后无法辨别）。
+        if got["fq"] != actual_fq:
+            print(f"  [跳过] {market} {code} 请求 {fq or '不复权'} 实际拿到 "
+                  f"{got['fq'] or '不复权'}，口径不符不落库")
             break
         total += D.upsert_klines(code, market, rows, fq_type=actual_fq)
         oldest = rows[0]["date"]          # 返回为日期升序，首行即最旧

@@ -53,4 +53,11 @@ def create_app() -> Flask:
     from app.blueprints import register_blueprints
     register_blueprints(app)
 
+    # 消息栏 5 分钟常驻拉取线程（PRD §5.2.1）。
+    # 默认关闭：只读路径已支持"过期时后台补拉"，测试/pipeline 不必背一个线程；
+    # 生产在 docker-compose 里设 SF_NEWS_SCHEDULER=1 开启。
+    if os.environ.get("SF_NEWS_SCHEDULER", "0") == "1":
+        from services import news as _news
+        _news.start_scheduler()
+
     return app

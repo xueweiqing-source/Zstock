@@ -21,12 +21,14 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 os.environ.setdefault("SF_ADMIN_PASSWORD", "test_pwd_for_verify")
 os.environ.setdefault("SF_ADMIN_USER", "admin")
 
 import db as D  # noqa: E402
 import run_pipeline as P  # noqa: E402
+from _guard import require_test_db  # noqa: E402
 from services import session as SS  # noqa: E402
 
 HAS_DB = bool(os.environ.get("DB_HOST"))
@@ -49,6 +51,7 @@ def bj(y, mo, d, h=22, mi=0):
 def clean():
     if not HAS_DB:
         return
+    require_test_db("deploy/test/verify_p0_1_guard.py")
     with D.get_conn() as conn:
         for t in ("news_items", "quotes_snap", "predictions", "pool_items", "reports",
                   "runs", "task_logs", "market_calendar"):

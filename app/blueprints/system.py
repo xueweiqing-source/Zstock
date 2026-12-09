@@ -4,10 +4,9 @@
 """
 from __future__ import annotations
 
-from datetime import datetime
-
 from flask import Blueprint, abort, jsonify, send_from_directory
 
+import config as C
 from app import ROOT
 
 bp = Blueprint("system", __name__)
@@ -15,7 +14,9 @@ bp = Blueprint("system", __name__)
 
 @bp.route("/healthz")
 def healthz():
-    return jsonify({"status": "ok", "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
+    # 时间统一走 C.now_bj()：容器默认时区是 UTC，用 datetime.now() 会少 8 小时，
+    # 排查问题时最容易误判"跑批时间是错的"还是"服务是错的"。
+    return jsonify({"status": "ok", "time": C.now_bj().strftime("%Y-%m-%d %H:%M:%S")})
 
 
 @bp.route("/", defaults={"path": ""})

@@ -11,7 +11,9 @@ from flask import Flask
 _BLUEPRINT_MODULES = [
     "auth",
     "home",
+    "news",
     "predictions",
+    "pool",
     "reports",
     "stock",
     "backtest",

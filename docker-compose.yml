@@ -18,8 +18,23 @@ services:
       DB_NAME: ${MYSQL_DATABASE:-zstock}
       DB_USER: ${MYSQL_USER:-zstock}
       DB_PASSWORD: ${MYSQL_PASSWORD}
-      SF_URL_PREFIX: /forecast
+      # 反代子路径前缀。生产经 nginx 挂在 /forecast/，默认不能丢；
+      # 但**本地直连 127.0.0.1:8501 时必须置空**（.env 里写 `SF_URL_PREFIX=`）：
+      # 非空时 SESSION_COOKIE_PATH 会变成 /forecast/，而路由实际在 /api/...，
+      # 浏览器登录后根本不会带上这个 cookie → 所有接口 401，一直停在登录页。
+      # 用 `${VAR-default}`（单横线）而不是 `${VAR:-default}`，空值才能覆盖默认。
+      SF_URL_PREFIX: "${SF_URL_PREFIX-/forecast}"
       PYTHONUNBUFFERED: "1"
+      # 时区：镜像默认 UTC。业务时间统一走 config.now_bj()，但容器 TZ 也钉住，
+      # 免得日志时间戳、`docker compose exec date`、cron 调度和业务口径对不上。
+      TZ: "${TZ:-Asia/Shanghai}"
+      # 消息栏 5 分钟常驻拉取线程（PRD §5.2.1）。置 0 则退化为"访问时按 TTL 补拉"。
+      SF_NEWS_SCHEDULER: "${SF_NEWS_SCHEDULER:-1}"
+      # 容器出网走独立代理容器（PRD D10）：国外 RSS 必需；国内数据源走 NO_PROXY 直连，
+      # 代理挂掉时国内行情/新闻不受影响，只有"国外"栏降级为空。
+      HTTP_PROXY: "http://zstock-proxy:7890"
+      HTTPS_PROXY: "http://zstock-proxy:7890"
+      NO_PROXY: "localhost,127.0.0.1,mysql,zstock-proxy,eastmoney.com,.eastmoney.com,gtimg.cn,.gtimg.cn,10jqka.com.cn,.10jqka.com.cn"
     volumes:
       - ./data:/app/data
     ports:
@@ -30,9 +45,47 @@ services:
     mem_limit: 400m
     networks:
       - zstock
+      - zstock_proxy_net
+
+  # 回测 worker（PRD §8.2.3）：消费 bt_runs 的 pending 任务，结果落 bt_* 表。
+  # 单并发消费——全池回测是 CPU/内存密集型，多开只会让 2G 机器一起 OOM。
+  # 与 web 同镜像不同命令，所以改代码后两者要一起 rebuild。
+  worker:
+    build: .
+    image: zstock-web:latest
+    container_name: zstock-worker
+    restart: unless-stopped
+    command: ["python", "worker.py"]
+    env_file: .env
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: ${MYSQL_DATABASE:-zstock}
+      DB_USER: ${MYSQL_USER:-zstock}
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: "${TZ:-Asia/Shanghai}"
+      PYTHONUNBUFFERED: "1"
+      # worker 只读库 + 纯算，不抓外网；NO_PROXY 保留 mysql 直连
+      NO_PROXY: "localhost,127.0.0.1,mysql"
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      mysql:
+        condition: service_healthy
+    # 全池回测峰值：数百只 sleeve 曲线合并 + 曲线点数入库。
+    # 实测 280 只约 250m，放宽到 700m 覆盖更大池子，仍留余量给 mysql。
+    mem_limit: 700m
+    networks:
+      - zstock
 
   mysql:
-    image: mysql:8.0
+    # 调优配置随镜像 COPY 进去（deploy/mysql/Dockerfile）：mysqld 会静默忽略
+    # world-writable 的配置文件，而 Windows 的 bind mount 固定呈现 0777，
+    # 挂载方式会让 mysql-tuning.cnf 里的参数全部失效。
+    build:
+      context: ./deploy
+      dockerfile: mysql/Dockerfile
+    image: zstock-mysql:latest
     container_name: zstock-mysql
     restart: unless-stopped
     env_file: .env
@@ -41,9 +94,12 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-zstock}
       MYSQL_USER: ${MYSQL_USER:-zstock}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      # MySQL 默认 time_zone=SYSTEM。容器若为 UTC，NOW() 会少 8 小时，与 Python 侧
+      # 北京时间混用会让「近 24 小时」类窗口整体偏移。这里钉住时区；
+      # db.get_conn() 另外再用 init_command 锁定会话时区，双保险。
+      TZ: "${TZ:-Asia/Shanghai}"
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./deploy/mysql-tuning.cnf:/etc/mysql/conf.d/zstock-tuning.cnf:ro
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
@@ -64,3 +120,8 @@ volumes:
 networks:
   zstock:
     name: zstock_net
+  # 独立代理容器（deploy/proxy/docker-compose.yml）所在网络。
+  # external：由代理 compose / install-docker.sh 创建，web 仅加入不拥有。
+  zstock_proxy_net:
+    name: zstock_proxy_net
+    external: true

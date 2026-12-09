@@ -36,15 +36,15 @@ services:
       retries: 3
       start_period: 10s
 
-# 其他容器引用方式 (在 zstock 主 compose 的 web / worker 里加):
+# 固定网络名：主 compose 的 web 服务以 external 方式加入同一网络，
+# 通过 http://zstock-proxy:7890 访问代理。
+networks:
+  default:
+    name: zstock_proxy_net
+
+# 主 compose 已按下列方式接线（无需手工改）：
 #   environment:
-#     HTTP_PROXY:  http://proxy:7890
-#     HTTPS_PROXY: http://proxy:7890
-#     NO_PROXY:    localhost,127.0.0.1,mysql,proxy,eastmoney.com,gtimg.cn,10jqka.com.cn
-#   depends_on: [proxy]
-# 并且把 proxy 所在网络加入 web / worker (external network):
-#   networks:
-#     - zstock_proxy_net
-# networks:
-#   zstock_proxy_net:
-#     external: true
+#     HTTP_PROXY:  http://zstock-proxy:7890
+#     HTTPS_PROXY: http://zstock-proxy:7890
+#     NO_PROXY:    localhost,127.0.0.1,mysql,zstock-proxy,eastmoney.com,gtimg.cn,10jqka.com.cn
+#   networks: [zstock, zstock_proxy_net]

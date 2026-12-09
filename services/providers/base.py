@@ -29,7 +29,11 @@ log = logging.getLogger("providers")
 
 
 def now_iso() -> str:
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    """统一时间戳（北京时间）。
+
+    全站展示与落库都以北京时间为准，不能依赖容器本地时区（默认 UTC，会差 8 小时）。
+    """
+    return C.now_bj().strftime("%Y-%m-%d %H:%M:%S")
 
 
 # ============================================================
@@ -163,6 +167,24 @@ class HttpClient:
                 if resp.encoding and resp.encoding.lower() in ("gbk", "gb2312", "gb18030"):
                     return resp.content.decode("gbk", errors="replace")
                 return resp.text
+            except requests.HTTPError as e:
+                # 业务性失败 vs 传输性失败，必须分开算：
+                #   501/404/410/400 = 这个标的/这组参数不被数据源支持（确定性响应）。
+                #   腾讯 fqkline 对少数代码（如 sh600410 / sz000158）恒回 501，
+                #   若按传输失败计入熔断，**连续 5 个异常标的就能把整个 host 切断 120s**，
+                #   后续几百只标的的 K 线全部被短路（2026-12-08 实测：132 只里有 100+
+                #   拿不到 K 线，且大盘预测的指数趋势因子整块消失）。
+                # 这类失败只影响该 URL，不影响数据源可用性 → 不重试、不计熔断。
+                code = getattr(getattr(e, "response", None), "status_code", 0) or 0
+                if code in (400, 404, 410, 501):
+                    log.debug("%s 业务失败(%s) 不重试/不计熔断: %s", method, code, url)
+                    return None
+                last_err = e
+                if not breaker.allow(host)[0]:
+                    log.warning("重试中止（熔断已开）%s: %s", url, last_err)
+                    return None
+                if i < C.HTTP_RETRIES - 1:
+                    time.sleep(C.HTTP_BACKOFF * (i + 1))
             except Exception as e:  # noqa: BLE001
                 last_err = e
                 # 重试内不计数（否则 阈值/重试次数 个请求就误熔断），

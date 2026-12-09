@@ -35,7 +35,7 @@ def check(label, cond, extra=""):
 
 
 print("=" * 70)
-print("A. 路由清单（必须与拆分前 18 条业务路由一致）")
+print("A. 路由清单（18 基础 + 首页 4 + 股票池 3 + 异步回测/任务 8 + 账号 2 = 35 条）")
 print("=" * 70)
 EXPECTED = {
     "/api/login", "/api/logout", "/api/me", "/api/dashboard", "/api/runs",
@@ -43,11 +43,23 @@ EXPECTED = {
     "/api/stock/<market>/<code>", "/api/stock/<market>/<code>/klines",
     "/api/backtest", "/api/backtest/pool", "/api/backtest/stock/<market>/<code>",
     "/api/indices", "/api/market/sessions", "/api/settings", "/healthz", "/", "/<path:path>",
+    # 2.0 M1 首页（PRD §5）：指数栏 / 消息栏 / 预测栏
+    "/api/market/indices", "/api/news", "/api/news/refresh", "/api/predictions",
+    # 2.0 M2 股票池底座（PRD §6.3.4）：全量主数据列表 / 覆盖统计 / 手动同步
+    "/api/pool/stocks", "/api/pool/stats", "/api/pool/sync",
+    # 2.0 M3 异步回测（PRD §8.2.5）+ 任务可观测性（PRD §9.4）
+    "/api/backtest/runs", "/api/backtest/runs/<int:run_id>",
+    "/api/backtest/runs/<int:run_id>/equity",
+    "/api/backtest/runs/<int:run_id>/trades",
+    "/api/backtest/runs/<int:run_id>/per-stock",
+    "/api/backtest/compare", "/api/tasks", "/api/tasks/<name>/run",
+    # 2.0 账号（口令落库）：当前账号信息 / 改密
+    "/api/account", "/api/account/password",
 }
 actual = {r.rule for r in app.url_map.iter_rules()} - {"/static/<path:filename>"}
 missing = EXPECTED - actual
 extra = actual - EXPECTED
-check(f"路由总数 {len(actual)}/18", len(actual) == 18, f"实际 {len(actual)}")
+check(f"路由总数 {len(actual)}/35", len(actual) == 35, f"实际 {len(actual)}")
 check("无缺失路由", not missing, f"缺失 {missing}" if missing else "")
 check("无多余路由", not extra, f"多余 {extra}" if extra else "")
 

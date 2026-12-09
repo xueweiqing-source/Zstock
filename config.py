@@ -7,12 +7,28 @@ from __future__ import annotations
 import copy
 import json
 import os
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 REPORTS_DIR = DATA_DIR / "reports"
 REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+
+# 全站统一按北京时间记时（交易日守卫、消息窗口、落库时间戳都以它为准）
+BJ_TZ = "Asia/Shanghai"
+
+
+def now_bj() -> datetime:
+    """当前北京时间（naive）。
+
+    **不要用 `datetime.now()` 取业务时间**：容器默认时区是 UTC，两者差 8 小时，
+    会让「目标日是否已收盘」这类判断集体错位（例如 BJ 22:00 跑批被判成 BJ 14:00，
+    港股 13:00-16:00 仍在盘中 → 港股的预测永远不会结算）。
+    naive 是为了与既有落库字符串格式（`%Y-%m-%d %H:%M:%S`）保持一致。
+    """
+    return datetime.now(ZoneInfo(BJ_TZ)).replace(tzinfo=None)
 
 # ---------- Web 鉴权 ----------
 # 口令/密钥一律走环境变量，代码不落任何真实凭据。
@@ -43,14 +59,23 @@ def ensure_secret_key() -> str:
 
 
 def validate_security() -> None:
-    """启动时校验安全配置，缺失则拒绝启动（避免用默认口令上线）"""
-    if not ADMIN_PASSWORD or ADMIN_PASSWORD in ("CHANGE_ME", "changeme", "password"):
-        raise SystemExit(
-            "[安全] 未设置 SF_ADMIN_PASSWORD 环境变量。\n"
-            "  生产：写入 /etc/stock-forecast.env（见 deploy/install.sh）\n"
-            "  本地：export SF_ADMIN_PASSWORD=你的口令\n"
-            "  代码不提供默认口令，拒绝以已知口令启动。"
-        )
+    """启动时的安全体检。
+
+    2.0 起口令以**库内 `users` 表为权威**，`SF_ADMIN_PASSWORD` 只在首次建库时
+    用于播种（`db.ensure_admin_user`）。所以这里**不再因为环境变量缺失就退出**——
+    老部署升级上来、口令已在库里的场景下退出就等于把人锁在门外。
+
+    真正的兜底在 `db.init_db()`：库空且环境变量也空时它记录 error 日志，
+    此时登录一律失败并在响应里说明原因（见 app/blueprints/auth.py）。
+    """
+    import logging
+    _log = logging.getLogger("config")
+    if not ADMIN_PASSWORD:
+        _log.info("未设置 SF_ADMIN_PASSWORD（库内已有账号时可忽略；"
+                  "首次部署需设置一次以完成播种）")
+    elif ADMIN_PASSWORD in ("CHANGE_ME", "changeme", "password"):
+        _log.warning("SF_ADMIN_PASSWORD 仍是占位值，仅会在首次建库时用于播种，"
+                     "请登录后通过「改密」接口换成真实口令")
 
 SESSION_LIFETIME_HOURS = 8
 LOGIN_MAX_ATTEMPTS = 5

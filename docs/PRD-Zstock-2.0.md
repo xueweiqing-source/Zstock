@@ -136,6 +136,10 @@ Zstock 1.x 是「每日一期预测报告」系统：22:00 定时跑 pipeline（
 
 **验收**：直接访问 `http://host:8501/`（不带任何路径）必须落在首页，且不出现 404 或登录后跳回仪表盘。
 
+**状态：首页路由已实现（2026-12-08）** —— `#/home` 为默认落地，`#/dashboard` 保留为兼容别名；
+`#/pool`（M2）、`#/backtest/indicators|runs`（M3）、`#/settings` 子项（M4）随各里程碑落地，
+当前侧栏仍为「首页 / 报告中心 / 回测与准确率 / 规则与研判」，不做超前改名以免给出不存在的能力。
+
 ### 4.3 现有页面迁移映射
 
 | 1.x | 2.0 | 处理 |
@@ -226,6 +230,9 @@ sessions_snapshot(keys)-> GET /api/market/sessions 的返回体
 
 #### 5.1.4 接口
 
+**状态：已实现（2026-12-08，`services/indices.py` + `app/blueprints/home.py`）**
+**验收：`deploy/test/verify_home_m1.py` A 段（字段完整性 / 区域过滤与别名 / refresh_interval 联动）**
+
 `GET /api/market/indices?regions=a,hk,us,asia,europe`
 
 - 返回每指数：`{name, code, market, status, price, open, prev_close, change, change_pct, amount, quote_time_local, quote_time_bj, is_stale}`
@@ -262,8 +269,20 @@ sessions_snapshot(keys)-> GET /api/market/sessions 的返回体
 
 #### 5.2.4 接口
 
+**状态：已实现（2026-12-08，`services/news.py` + `app/blueprints/news.py`）**
+**验收：`deploy/test/verify_home_m1.py` B/C/D 段（时间归一化 / 去重 / 落库幂等 / 24h 活跃窗口 / CSRF / 限流）**
+
 - `GET /api/news?region=cn|intl&limit=10` → `{items:[...], fetched_at, next_fetch_at, is_stale}`
 - `POST /api/news/refresh`（CSRF）→ 手动触发一次拉取（限流 1 次/min）
+
+**落地口径（与本文档的差异，均已实测）**
+1. `GET /api/news` **只读库、永不阻塞**：数据过期时抛后台线程补拉，本次返回旧数据 + `is_stale=true`；
+   同步拉取只发生在 `POST /api/news/refresh`。原因：§1.4 要求三区块互不阻塞，而 RSS 五源单源超时可达 15s×3 重试。
+2. 国外源实测（2026-12-08）：CNBC 稳定可用；Google News / FT / BBC 受本机网络策略限制不定时失败，
+   Investing.com 持续 403。源级隔离生效，失败源记入 `failed_sources`，不影响其余源。
+3. 「24h 内同 hash 只留最早」用 `news_items.title_hash` 唯一索引实现：同事件后续批次只刷新名次与心跳，
+   标题/来源/链接保持首次出现者（"保留最早来源"）。
+4. 表结构补 `title_hash` 字段（原 `hash` 是"标题+链接"，同事件不同链接去不掉）。
 
 ### 5.3 预测栏
 
@@ -315,8 +334,18 @@ sessions_snapshot(keys)-> GET /api/market/sessions 的返回体
 
 #### 5.3.5 接口
 
+**状态：已实现（2026-12-08，`db.query_predictions` / `predictions_summary` + `services/klines.py`）**
+**验收：`deploy/test/verify_home_m1.py` E/F 段（分页 / 筛选 / 排序 / SQL 注入防护 / 周期聚合口径）**
+
 - `GET /api/predictions?run_id=&market=&direction=&confidence=&sort=&order=&page=1&page_size=20` → `{total, page, items:[...], summary:{...}}`
 - `GET /api/stock/<market>/<code>/klines?days=120&fq=qfq&period=day&indicators=1`（现有接口扩展 `period`）
+
+**落地补充**
+- 「仅看有缺口」依赖新增列 `predictions.gap_count` / `gaps_json`（此前缺口只存在于内存 `cross.gaps`）；
+  原 `quotes_snap` 联表取现价/涨跌幅/PE/PB。
+- `summary` 按**全期**统计（不受当前页筛选影响），含 `gap_stocks`（有缺口的标的数）与 `gap_items`（缺口条目总数）。
+- 排序字段走白名单（`composite_score/change_pct/confidence/price/code`），非法值回落默认；
+  分页上限 100，`market=a` 展开为 `SH/SZ/BJ`（北交所归属 A 股）。
 
 ---
 
@@ -612,9 +641,9 @@ watchlist_groups(watch_id, group_id, created_at)                 -- PK(watch_id,
 
 | 表 | 变更 |
 |---|---|
-| `predictions` | **新增 `target_date`**（预测目标交易日，P0-1 修复核心）、`confidence_score`（P0-3）、`run_type`（区分正式/手动） |
+| `predictions` | **新增 `target_date`**（预测目标交易日，P0-1 修复核心）、`confidence_score`（P0-3）、`run_type`（区分正式/手动）、`gap_count` + `gaps_json`（M1 预测栏「仅看有缺口」筛选，缺口此前只在内存） |
 | `runs` | 新增 `is_trading_day`、`skipped_reason` |
-| `news_items` | 见上 |
+| `news_items` | 见上；M1 追加 `title_hash` + **唯一索引 `uq_news_title_hash`**（同事件多源去重，原 `hash` 是"标题+链接"去不掉同事件不同链接）。pipeline 写入行 `title_hash` 为 NULL，唯一索引允许多个 NULL，既有 INSERT 不受影响 |
 
 ### 10.3 Schema 管理（已定：仅 MySQL）
 

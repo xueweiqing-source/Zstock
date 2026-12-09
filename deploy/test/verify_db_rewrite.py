@@ -3,14 +3,19 @@
 
 覆盖：save_run 全链路 / upsert_klines / 新 DAO（交易日历、股票主数据、任务日志）/
 upsert 原地更新语义（ON DUPLICATE KEY UPDATE 不换主键）。
+
+**会把目标库的业务表清空**，所以只在测试库上跑（见 `_guard.py`）：
+    docker compose exec -e DB_NAME=zstock_test web python deploy/test/verify_db_rewrite.py
 """
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import db as D  # noqa: E402
+from _guard import require_test_db  # noqa: E402
 
 fail = []
 
@@ -23,7 +28,9 @@ def check(label, cond, extra=""):
 
 D.init_db()
 
-# 测试幂等：清空本次涉及的数据（先子表后主表，respect 外键）
+# 幂等准备：清空本次涉及的数据（先子表后主表，respect 外键）
+# 注意：这一步是无 WHERE 的整表清空，必须挡在非测试库之外。
+require_test_db("deploy/test/verify_db_rewrite.py")
 with D.get_conn() as conn:
     for t in ("news_items", "quotes_snap", "predictions", "pool_items", "reports",
               "runs", "klines", "task_logs", "stock_master", "market_calendar"):

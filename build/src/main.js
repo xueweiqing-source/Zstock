@@ -83,6 +83,8 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
         try {
           const r = await api.post(apiUrl('login'), { username: username.value, password: password.value });
           sessionStorage.setItem('csrf', r.csrf_token);
+          // 首启播种的口令（must_change_password）→ 进站后强制弹改密
+          if (r.must_change_password) sessionStorage.setItem('mustchg', '1');
           window.location.hash = '#/dashboard';
         } catch (e) { error.value = e.message; }
         finally { loading.value = false; }
@@ -93,7 +95,7 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
 
   // ---------- 布局 ----------
   const menuItems = [
-    { key: '#/dashboard', label: '仪表盘' },
+    { key: '#/home', label: '首页' },
     { key: '#/runs', label: '报告中心' },
     { key: '#/backtest', label: '回测与准确率' },
     { key: '#/settings', label: '规则与研判' },
@@ -118,6 +120,7 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
               <span style="cursor:pointer">{{ user }} <span style="color:rgba(0,0,0,.35)">▾</span></span>
               <template #overlay>
                 <a-menu @click="onUserMenu">
+                  <a-menu-item key="password">修改密码</a-menu-item>
                   <a-menu-item key="logout">退出登录</a-menu-item>
                 </a-menu>
               </template>
@@ -127,6 +130,25 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
             <component :is="page" :params="pageParams"></component>
           </a-layout-content>
         </a-layout>
+
+        <!-- 改密：口令落库后改密码不必再改 .env + 重启容器 -->
+        <a-modal v-model:open="pwdOpen" title="修改登录密码" ok-text="提交" cancel-text="取消"
+                 :confirm-loading="pwdLoading" @ok="doChangePwd" @cancel="resetPwdForm">
+          <a-alert v-if="pwdError" type="error" :message="pwdError" show-icon style="margin-bottom:12px" />
+          <a-alert v-if="pwdForced" type="warning" show-icon style="margin-bottom:12px"
+                   message="当前仍是首次部署时由环境变量播种的口令，请改成一个只有你知道的密码" />
+          <a-form layout="vertical">
+            <a-form-item label="原密码">
+              <a-input-password v-model:value="pwdForm.old" placeholder="请输入原密码" />
+            </a-form-item>
+            <a-form-item label="新密码">
+              <a-input-password v-model:value="pwdForm.new1" placeholder="至少 8 位，别用常见弱口令" />
+            </a-form-item>
+            <a-form-item label="确认新密码">
+              <a-input-password v-model:value="pwdForm.new2" placeholder="再输入一次" @pressEnter="doChangePwd" />
+            </a-form-item>
+          </a-form>
+        </a-modal>
       </a-layout>`,
     props: ['page', 'pageParams', 'routeName'],
     setup(props) {
@@ -135,270 +157,767 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
       const menu = menuItems;
       // 用响应式 prop routeName，而非 window.location.hash（非响应式，路由变了不重算）
       const selectedKeys = computed(() => {
-        const name = props.routeName || 'dashboard';
-        return [menuItems.find(m => m.key === '#/' + name)?.key || '#/dashboard'];
+        const name = props.routeName || 'home';
+        return [menuItems.find(m => m.key === '#/' + name)?.key || '#/home'];
       });
       const pageTitle = computed(() => {
         const item = menuItems.find(m => selectedKeys.value[0] === m.key);
         return item ? item.label : '详情';
       });
       const onMenu = ({ key }) => { window.location.hash = key; };
+
+      // ---- 改密 ----
+      const pwdOpen = ref(false);
+      const pwdLoading = ref(false);
+      const pwdError = ref('');
+      // 首启播种的口令：登录后强制弹一次改密（不然它会一直是个环境变量里的弱口令）
+      const pwdForced = ref(sessionStorage.getItem('mustchg') === '1');
+      const pwdForm = reactive({ old: '', new1: '', new2: '' });
+      const resetPwdForm = () => {
+        pwdForm.old = ''; pwdForm.new1 = ''; pwdForm.new2 = ''; pwdError.value = '';
+      };
+      const doChangePwd = async () => {
+        pwdError.value = '';
+        if (!pwdForm.old) { pwdError.value = '请输入原密码'; return; }
+        if (!pwdForm.new1 || pwdForm.new1.length < 8) { pwdError.value = '新密码至少 8 位'; return; }
+        if (pwdForm.new1 !== pwdForm.new2) { pwdError.value = '两次输入的新密码不一致'; return; }
+        pwdLoading.value = true;
+        try {
+          await api.post(apiUrl('account/password'),
+            { old_password: pwdForm.old, new_password: pwdForm.new1 });
+          pwdForced.value = false;
+          sessionStorage.removeItem('mustchg');
+          pwdOpen.value = false;
+          resetPwdForm();
+          window.alert('密码已更新，下次请用新密码登录');
+        } catch (e) { pwdError.value = e.message; }
+        finally { pwdLoading.value = false; }
+      };
+
+      onMounted(() => { if (pwdForced.value) pwdOpen.value = true; });
+
       const onUserMenu = async ({ key }) => {
         if (key === 'logout') {
           await api.post(apiUrl('logout')); sessionStorage.clear();
           window.location.hash = '#/login';
+        } else if (key === 'password') {
+          resetPwdForm();
+          pwdOpen.value = true;
         }
       };
-      return { collapsed, user, menu, selectedKeys, pageTitle, onMenu, onUserMenu };
+      return { collapsed, user, menu, selectedKeys, pageTitle, onMenu, onUserMenu,
+               pwdOpen, pwdLoading, pwdError, pwdForm, pwdForced, doChangePwd, resetPwdForm };
     },
   };
 
-  // ---------- 仪表盘 ----------
-  const Dashboard = {
+  // ---------- K 线面板（同花顺风格，抽屉与个股页共用）----------
+  // 主图（蜡烛 + MA5/10/20）+ 成交量 + 指标副图（MACD | KDJ | RSI 可切换）
+  // 周期日/周/月由后端聚合（services/klines.py），复权口径由后端标注
+  const KlinePanel = {
+    props: {
+      market: { type: String, default: '' },
+      code: { type: String, default: '' },
+      height: { type: Number, default: 460 },
+    },
     template: `
       <div>
-        <h2 class="page-title">仪表盘</h2>
-        <p class="page-desc">每日 22:00 自动运行，预测次一交易日 · 研判引擎：{{ data.engine?.label || '—' }}</p>
+        <div class="kl-bar">
+          <a-radio-group v-model:value="period" size="small" button-style="solid">
+            <a-radio-button value="day">日线</a-radio-button>
+            <a-radio-button value="week">周线</a-radio-button>
+            <a-radio-button value="month">月线</a-radio-button>
+          </a-radio-group>
+          <a-radio-group v-model:value="indicator" size="small" button-style="solid" style="margin-left:8px">
+            <a-radio-button value="MACD">MACD</a-radio-button>
+            <a-radio-button value="KDJ">KDJ</a-radio-button>
+            <a-radio-button value="RSI">RSI</a-radio-button>
+          </a-radio-group>
+          <a-radio-group v-model:value="days" size="small" button-style="solid" style="margin-left:8px">
+            <a-radio-button :value="60">60</a-radio-button>
+            <a-radio-button :value="120">120</a-radio-button>
+            <a-radio-button :value="250">250</a-radio-button>
+          </a-radio-group>
+          <span class="kl-meta">
+            {{ periodLabel }} · {{ fqLabel || '—' }} · {{ rows.length }} 根
+          </span>
+        </div>
+        <a-spin :spinning="loading">
+          <div ref="el" :style="{width: '100%', height: height + 'px'}"></div>
+          <div v-if="!loading && !rows.length" class="kl-empty">
+            K 线数据暂不可用（可先执行 deploy/backfill_klines.py 回补）
+          </div>
+        </a-spin>
+      </div>`,
+    setup(props) {
+      const el = ref(null);
+      const rows = ref([]);
+      const loading = ref(false);
+      const period = ref('day');
+      const indicator = ref('MACD');
+      const days = ref(120);
+      const fqLabel = ref('');
+      const periodLabel = ref('日线');
+      let chart = null;
 
-        <!-- 市场概览：A股 / 港股 / 全球 -->
-        <a-card size="small" style="margin-bottom:16px">
+      const UP = '#ef232a';      // 涨红
+      const DOWN = '#14b143';    // 跌绿
+
+      function ma(n, closes) {
+        const out = [];
+        for (let i = 0; i < closes.length; i++) {
+          if (i < n - 1) { out.push(null); continue; }
+          let s = 0;
+          for (let j = i - n + 1; j <= i; j++) s += closes[j];
+          out.push(+(s / n).toFixed(2));
+        }
+        return out;
+      }
+
+      function indicatorSeries(dates, ind) {
+        const has = rows.value.length && 'rsi14' in rows.value[0];
+        if (!has) return [];
+        const g = { xAxisIndex: 2, yAxisIndex: 2, showSymbol: false };
+        if (ind === 'KDJ') {
+          return [
+            { name: 'K', type: 'line', data: rows.value.map(r => r.kdj_k), lineStyle: { width: 1, color: '#1677ff' }, ...g },
+            { name: 'D', type: 'line', data: rows.value.map(r => r.kdj_d), lineStyle: { width: 1, color: '#faad14' }, ...g },
+            { name: 'J', type: 'line', data: rows.value.map(r => r.kdj_j), lineStyle: { width: 1, color: '#722ed1' }, ...g },
+          ];
+        }
+        if (ind === 'RSI') {
+          return [{
+            name: 'RSI14', type: 'line', data: rows.value.map(r => r.rsi14), ...g,
+            lineStyle: { width: 1.4, color: '#fa8c16' },
+            markLine: {
+              silent: true, symbol: 'none', label: { show: false },
+              lineStyle: { type: 'dashed', color: '#bfbfbf' },
+              data: [{ yAxis: 70 }, { yAxis: 30 }],
+            },
+          }];
+        }
+        return [
+          {
+            name: 'MACD', type: 'bar', data: rows.value.map(r => r.macd_hist), ...g,
+            itemStyle: { color: (p) => ((p.data == null ? 0 : p.data) >= 0 ? UP : DOWN) },
+          },
+          { name: 'DIF', type: 'line', data: rows.value.map(r => r.macd_dif), lineStyle: { width: 1, color: '#1677ff' }, ...g },
+          { name: 'DEA', type: 'line', data: rows.value.map(r => r.macd_dea), lineStyle: { width: 1, color: '#faad14' }, ...g },
+        ];
+      }
+
+      function render() {
+        if (!el.value) return;
+        if (!rows.value.length) {
+          if (chart) { chart.dispose(); chart = null; }
+          return;
+        }
+        if (!chart) chart = echarts.init(el.value);
+
+        const dates = rows.value.map(r => r.date);
+        const closes = rows.value.map(r => r.close);
+        const ohlc = rows.value.map(r => [r.open, r.close, r.low, r.high]);
+        const vols = rows.value.map(r => r.volume || 0);
+        const volColors = rows.value.map(r => (r.close >= r.open ? UP : DOWN));
+        const ind = indicator.value;
+
+        const series = [
+          {
+            name: 'K线', type: 'candlestick', data: ohlc, xAxisIndex: 0, yAxisIndex: 0,
+            itemStyle: { color: UP, color0: DOWN, borderColor: UP, borderColor0: DOWN },
+          },
+          { name: 'MA5', type: 'line', data: ma(5, closes), xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: true, lineStyle: { width: 1, color: '#1677ff' } },
+          { name: 'MA10', type: 'line', data: ma(10, closes), xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: true, lineStyle: { width: 1, color: '#faad14' } },
+          { name: 'MA20', type: 'line', data: ma(20, closes), xAxisIndex: 0, yAxisIndex: 0, showSymbol: false, smooth: true, lineStyle: { width: 1, color: '#722ed1' } },
+          {
+            name: '成交量', type: 'bar', data: vols, xAxisIndex: 1, yAxisIndex: 1,
+            itemStyle: { color: (p) => volColors[p.dataIndex] },
+          },
+        ].concat(indicatorSeries(dates, ind));
+
+        const axisCommon = { type: 'category', data: dates, axisTick: { show: false }, axisLine: { lineStyle: { color: '#e0e0e0' } }, splitLine: { show: false } };
+        chart.setOption({
+          animation: false,
+          legend: { top: 0, right: 0, itemWidth: 12, itemHeight: 8, textStyle: { fontSize: 11 } },
+          tooltip: {
+            trigger: 'axis',
+            axisPointer: { type: 'cross' },
+            backgroundColor: 'rgba(255,255,255,.97)',
+            borderColor: '#e8e8e8',
+            textStyle: { color: 'rgba(0,0,0,.85)', fontSize: 12 },
+            formatter: (ps) => {
+              const k = ps.find(p => p.seriesName === 'K线');
+              if (!k) return '';
+              const d = k.data;
+              const pick = (n) => ps.find(p => p.seriesName === n)?.data;
+              const cls = (v, base) => (v >= base ? UP : DOWN);
+              let html = '<b>' + k.axisValue + '</b><br/>'
+                + '开 <span style="color:' + cls(d[1], d[0]) + '">' + d[0] + '</span>　'
+                + '收 <span style="color:' + cls(d[1], d[0]) + '">' + d[1] + '</span><br/>'
+                + '低 ' + d[2] + '　高 ' + d[3] + '<br/>'
+                + '量 ' + (pick('成交量') ?? '—');
+              if (ind === 'KDJ') {
+                html += '<br/>K ' + (pick('K') ?? '—') + '　D ' + (pick('D') ?? '—') + '　J ' + (pick('J') ?? '—');
+              } else if (ind === 'RSI') {
+                html += '<br/>RSI ' + (pick('RSI14') ?? '—');
+              } else {
+                html += '<br/>DIF ' + (pick('DIF') ?? '—') + '　DEA ' + (pick('DEA') ?? '—');
+              }
+              return html;
+            },
+          },
+          axisPointer: { link: [{ xAxisIndex: 'all' }] },
+          grid: [
+            { left: 58, right: 18, top: 26, height: '48%' },
+            { left: 58, right: 18, top: '60%', height: '11%' },
+            { left: 58, right: 18, top: '75%', height: '15%' },
+          ],
+          xAxis: [
+            Object.assign({}, axisCommon, { gridIndex: 0, axisLabel: { show: false } }),
+            Object.assign({}, axisCommon, { gridIndex: 1, axisLabel: { show: false } }),
+            Object.assign({}, axisCommon, { gridIndex: 2, axisLabel: { color: 'rgba(0,0,0,.45)', fontSize: 11 } }),
+          ],
+          yAxis: [
+            { scale: true, gridIndex: 0, splitLine: { lineStyle: { color: '#f5f5f5' } }, axisLabel: { color: 'rgba(0,0,0,.45)', fontSize: 11 } },
+            {
+              scale: true, gridIndex: 1, splitNumber: 2, splitLine: { show: false },
+              axisLabel: {
+                color: 'rgba(0,0,0,.35)', fontSize: 10,
+                formatter: (v) => (v >= 1e8 ? (v / 1e8).toFixed(1) + '亿' : v >= 1e4 ? (v / 1e4).toFixed(0) + '万' : v),
+              },
+            },
+            { scale: true, gridIndex: 2, splitNumber: 2, splitLine: { show: false }, axisLabel: { color: 'rgba(0,0,0,.35)', fontSize: 10 } },
+          ],
+          dataZoom: [
+            { type: 'inside', xAxisIndex: [0, 1, 2], start: 55, end: 100 },
+            { type: 'slider', xAxisIndex: [0, 1, 2], bottom: 2, height: 15, borderColor: '#e0e0e0', fillerColor: 'rgba(22,119,255,.08)' },
+          ],
+          series,
+        }, true);
+        chart.resize();
+      }
+
+      async function load() {
+        if (!props.market || !props.code) return;
+        loading.value = true;
+        try {
+          const d = await api.get(apiUrl('stock/' + props.market + '/' + props.code + '/klines'
+            + '?days=' + days.value + '&period=' + period.value + '&indicators=1'));
+          rows.value = d.rows || [];
+          fqLabel.value = d.fq_label || '';
+          periodLabel.value = d.period_label || '日线';
+          await nextTick();
+          render();
+        } catch (e) {
+          console.error('K线加载失败:', e);
+          rows.value = [];
+          if (chart) { chart.dispose(); chart = null; }
+        }
+        loading.value = false;
+      }
+
+      const onResize = () => chart && chart.resize();
+      watch([period, indicator, days], () => load());
+      watch(() => [props.market, props.code], () => load());
+      onMounted(() => {
+        load();
+        window.addEventListener('resize', onResize);
+      });
+      onBeforeUnmount(() => {
+        window.removeEventListener('resize', onResize);
+        if (chart) { chart.dispose(); chart = null; }
+      });
+
+      return { el, rows, loading, period, indicator, days, fqLabel, periodLabel };
+    },
+  };
+
+  // ---------- 首页（PRD §5：指数栏 / 消息栏 / 预测栏）----------
+  const Home = {
+    template: `
+      <div>
+        <h2 class="page-title">首页</h2>
+        <p class="page-desc">指数 · 消息 · 预测 三栏独立加载，互不阻塞；配色遵循 A 股惯例（涨红跌绿）</p>
+
+        <!-- ============ 指数栏 ============ -->
+        <a-card size="small" class="sec-card">
           <template #title>
-            <span style="font-size:15px;font-weight:600">市场概览</span>
-            <span style="margin-left:12px;font-size:12px;color:rgba(0,0,0,.45);font-weight:400">
-              {{ market.fetched_at ? '数据时间 ' + market.fetched_at : '' }}
+            <span class="sec-title">指数栏</span>
+            <span class="sec-sub" v-if="idx.fetched_at">最后更新 {{ idx.fetched_at }}</span>
+            <a-tag v-if="idx.is_stale" color="orange" style="margin-left:8px">数据可能过期</a-tag>
+            <a-tag v-if="idx.calendar_verified === false" style="margin-left:4px">节假日未校验</a-tag>
+            <span style="float:right">
+              <a-button size="small" :loading="idxLoading" @click="loadIndices">刷新</a-button>
             </span>
           </template>
-          <a-spin :spinning="mktLoading">
-            <!-- A股 -->
-            <div class="market-section" v-if="(market.a_shares?.indices || []).length || market.a_shares?.breadth?.up">
+          <a-spin :spinning="idxLoading && !(idx.items || []).length">
+            <div v-for="g in idx.groups || []" :key="g.region" class="market-section">
               <div class="market-hd">
-                <div class="market-label">A股</div>
-                <div class="market-turnover" v-if="market.a_shares?.turnover?.total_yi">
-                  两市成交 <b>{{ fmt(market.a_shares.turnover.total_yi, 0) }}</b> 亿
-                  <span class="turnover-split">（沪 {{ fmt(market.a_shares.turnover.sh_yi, 0) }} 亿 · 深 {{ fmt(market.a_shares.turnover.sz_yi, 0) }} 亿）</span>
+                <div class="market-label">{{ g.label }}</div>
+                <div class="market-turnover" v-if="g.region === 'a_shares' && idx.turnover && idx.turnover.total_yi">
+                  两市成交 <b>{{ fmt(idx.turnover.total_yi, 0) }}</b> 亿
+                  <span class="turnover-split">（沪 {{ fmt(idx.turnover.sh_yi, 0) }} 亿 · 深 {{ fmt(idx.turnover.sz_yi, 0) }} 亿）</span>
                 </div>
               </div>
               <div class="index-grid">
-                <div class="index-item" v-for="idx in (market.a_shares?.indices || [])" :key="idx.name">
-                  <div class="index-name">{{ idx.name }}</div>
-                  <div class="index-price" :class="pctCls(idx.change_pct)">{{ fmt(idx.price, 2) }}</div>
-                  <div class="index-row">
-                    <span class="index-chg" :class="pctCls(idx.change_pct)">{{ chgStr(idx.change) }}</span>
-                    <span class="index-pct" :class="pctCls(idx.change_pct)">{{ pctStr(idx.change_pct) }}</span>
+                <div class="index-card" v-for="it in g.items" :key="g.region + it.name">
+                  <div class="ic-hd">
+                    <span class="ic-name" :title="it.name">{{ it.name }}</span>
+                    <span class="ic-status" :class="it.is_trading ? 'on' : 'off'">
+                      <i class="dot"></i>{{ it.status_label }}
+                    </span>
                   </div>
-                  <div class="index-amt" v-if="idx.amount_yi != null">{{ amtStr(idx.amount_yi) }}</div>
+                  <div class="ic-price" :class="pctCls(it.change_pct)">{{ fmt(it.price, 2) }}</div>
+                  <div class="ic-chg">
+                    <span :class="pctCls(it.change_pct)">{{ signed(it.change) }}</span>
+                    <span :class="pctCls(it.change_pct)">{{ pctStr(it.change_pct) }}</span>
+                  </div>
+                  <div class="ic-io">
+                    <span>今开 <b>{{ fmt(it.open, 2) }}</b></span>
+                    <span>昨收 <b>{{ fmt(it.prev_close, 2) }}</b></span>
+                  </div>
+                  <div class="ic-foot">
+                    <span v-if="it.amount_yi != null">额 {{ amtStr(it.amount_yi) }}</span>
+                    <span class="ic-time" :title="'北京时间 ' + it.quote_time_bj + (it.quote_time_source === 'fetch' ? '（抓取时点）' : '（行情时间）')">
+                      {{ shortTime(it.quote_time_local) }}
+                    </span>
+                  </div>
                 </div>
               </div>
-              <div class="breadth-wrap" v-if="market.a_shares?.breadth?.up != null">
+              <div class="breadth-wrap" v-if="g.region === 'a_shares' && idx.breadth && idx.breadth.up != null">
                 <div class="breadth-track">
                   <div class="breadth-up" :style="{width: upPct + '%'}"></div>
                   <div class="breadth-flat" :style="{width: flatPct + '%'}"></div>
                   <div class="breadth-down" :style="{width: downPct + '%'}"></div>
                 </div>
                 <div class="breadth-text">
-                  <span class="c-up">涨 {{ market.a_shares.breadth.up }}</span>
-                  · <span class="c-flat">平 {{ market.a_shares.breadth.flat }}</span>
-                  · <span class="c-down">跌 {{ market.a_shares.breadth.down }}</span>
+                  <span class="c-up">涨 {{ idx.breadth.up }}</span> ·
+                  <span class="c-flat">平 {{ idx.breadth.flat }}</span> ·
+                  <span class="c-down">跌 {{ idx.breadth.down }}</span>
                 </div>
               </div>
             </div>
-
-            <!-- 港股 -->
-            <div class="market-section" v-if="(market.hk?.indices || []).length">
-              <div class="market-hd">
-                <div class="market-label">港股</div>
-              </div>
-              <div class="index-grid">
-                <div class="index-item" v-for="idx in (market.hk?.indices || [])" :key="idx.name">
-                  <div class="index-name">{{ idx.name }}</div>
-                  <div class="index-price" :class="pctCls(idx.change_pct)">{{ fmt(idx.price, 2) }}</div>
-                  <div class="index-row">
-                    <span class="index-chg" :class="pctCls(idx.change_pct)">{{ chgStr(idx.change) }}</span>
-                    <span class="index-pct" :class="pctCls(idx.change_pct)">{{ pctStr(idx.change_pct) }}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- 全球：美股 / 亚太 / 欧洲 -->
-            <div class="market-section" v-if="hasGlobal">
-              <div class="market-hd">
-                <div class="market-label">全球</div>
-              </div>
-              <div class="global-block" v-if="(market.global?.us || []).length">
-                <div class="global-tag">🇺🇸 美股</div>
-                <div class="index-grid">
-                  <div class="index-item" v-for="idx in (market.global.us || [])" :key="idx.name">
-                    <div class="index-name">{{ idx.name }}</div>
-                    <div class="index-price" :class="pctCls(idx.change_pct)">{{ fmt(idx.price, 2) }}</div>
-                    <div class="index-row">
-                      <span class="index-pct" :class="pctCls(idx.change_pct)">{{ pctStr(idx.change_pct) }}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div class="global-block" v-if="(market.global?.asia || []).length">
-                <div class="global-tag">🌏 亚太</div>
-                <div class="index-grid">
-                  <div class="index-item" v-for="idx in (market.global.asia || [])" :key="idx.name">
-                    <div class="index-name">{{ idx.name }}</div>
-                    <div class="index-price" :class="pctCls(idx.change_pct)">{{ fmt(idx.price, 2) }}</div>
-                    <div class="index-row">
-                      <span class="index-pct" :class="pctCls(idx.change_pct)">{{ pctStr(idx.change_pct) }}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div class="global-block" v-if="(market.global?.europe || []).length">
-                <div class="global-tag">🌍 欧洲</div>
-                <div class="index-grid">
-                  <div class="index-item" v-for="idx in (market.global.europe || [])" :key="idx.name">
-                    <div class="index-name">{{ idx.name }}</div>
-                    <div class="index-price" :class="pctCls(idx.change_pct)">{{ fmt(idx.price, 2) }}</div>
-                    <div class="index-row">
-                      <span class="index-pct" :class="pctCls(idx.change_pct)">{{ pctStr(idx.change_pct) }}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div v-if="!mktLoading && !hasAnyMarket" style="padding:24px 0;text-align:center;color:rgba(0,0,0,.35)">
-              行情数据暂不可用，请稍后刷新
+            <div v-if="!idxLoading && !(idx.items || []).length" class="empty-tip">
+              指数数据暂不可用，请稍后刷新
             </div>
           </a-spin>
         </a-card>
 
-        <a-spin :spinning="loading">
-          <div class="stat-row" v-if="data.latest">
-            <div class="stat-item">
-              <div class="label">最新期号</div>
-              <div class="value" style="font-size:16px">{{ data.latest.run_id }}</div>
-              <div class="sub">{{ data.latest.generated_at }}</div>
-            </div>
+        <!-- ============ 消息栏 ============ -->
+        <a-card size="small" class="sec-card">
+          <template #title>
+            <span class="sec-title">消息栏</span>
+            <span class="sec-sub" v-if="newsMeta.fetched_at">
+              最后拉取 {{ newsMeta.fetched_at }} · {{ newsMeta.countdown }}s 后自动刷新
+            </span>
+            <a-tag v-if="newsMeta.stale" color="orange" style="margin-left:8px">数据可能过期</a-tag>
+            <span style="float:right">
+              <a-button size="small" :loading="newsRefreshing" @click="refreshNews">立即刷新</a-button>
+            </span>
+          </template>
+          <a-alert v-if="newsMsg.text" type="warning" :message="newsMsg.text" show-icon closable
+                   style="margin-bottom:8px" @close="newsMsg.text = ''" />
+          <a-tabs v-model:activeKey="newsTab" size="small" @change="loadNews">
+            <a-tab-pane key="cn" tab="国内">
+              <a-spin :spinning="newsLoading.cn">
+                <a-list :dataSource="news.cn.items || []" size="small" :locale="{emptyText: '暂无国内消息（数据源可能限流，稍后自动重试）'}">
+                  <template #renderItem="{ item, index }">
+                    <a-list-item>
+                      <div class="news-row">
+                        <span class="news-rank" :class="{ top: index < 3 }">{{ index + 1 }}</span>
+                        <div class="news-main">
+                          <a :href="item.url || 'javascript:void(0)'" target="_blank" rel="noopener noreferrer" class="news-title">{{ item.title }}</a>
+                          <div class="news-meta">
+                            <span class="news-src">{{ item.source }}</span>
+                            <span>{{ relTime(item.published_at) }}</span>
+                            <span class="news-abs">{{ item.published_at }}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </a-list-item>
+                  </template>
+                </a-list>
+              </a-spin>
+            </a-tab-pane>
+            <a-tab-pane key="intl" tab="国外">
+              <a-spin :spinning="newsLoading.intl">
+                <a-list :dataSource="news.intl.items || []" size="small" :locale="{emptyText: '暂无国外消息（需容器经代理访问 RSS，见 docs/DEPLOYMENT.md）'}">
+                  <template #renderItem="{ item, index }">
+                    <a-list-item>
+                      <div class="news-row">
+                        <span class="news-rank" :class="{ top: index < 3 }">{{ index + 1 }}</span>
+                        <div class="news-main">
+                          <a :href="item.url || 'javascript:void(0)'" target="_blank" rel="noopener noreferrer" class="news-title">{{ item.title }}</a>
+                          <div class="news-meta">
+                            <span class="news-src">{{ item.source }}</span>
+                            <span>{{ relTime(item.published_at) }}</span>
+                            <span class="news-abs">{{ item.published_at }}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </a-list-item>
+                  </template>
+                </a-list>
+              </a-spin>
+            </a-tab-pane>
+          </a-tabs>
+        </a-card>
+
+        <!-- ============ 预测栏 ============ -->
+        <a-card size="small" class="sec-card">
+          <template #title>
+            <span class="sec-title">预测栏</span>
+            <a-select v-model:value="runId" size="small" style="width:210px;margin-left:8px" @change="reloadPred">
+              <a-select-option v-for="r in runs" :key="r.run_id" :value="r.run_id">
+                {{ r.run_id }}（{{ r.generated_at }}）
+              </a-select-option>
+            </a-select>
+            <span style="float:right">
+              <a-button size="small" :loading="predLoading" @click="loadPred">刷新</a-button>
+            </span>
+          </template>
+
+          <div class="stat-row">
             <div class="stat-item">
               <div class="label">大盘判断</div>
-              <div class="value" :class="trendClass">{{ data.latest.market_trend || '—' }}</div>
-              <div class="sub">综合分 {{ fmt(data.latest.market_score, 1) }}</div>
+              <div class="value" :class="trendClass" style="font-size:18px">{{ run.market_trend || '—' }}</div>
+              <div class="sub">综合分 {{ fmt(run.market_score, 1) }}</div>
             </div>
             <div class="stat-item">
               <div class="label">样本股</div>
-              <div class="value">{{ data.latest.stock_count ?? '—' }}</div>
-              <div class="sub">消息 {{ data.latest.news_count ?? 0 }} 条</div>
+              <div class="value">{{ summary.n != null ? summary.n : '—' }}</div>
+              <div class="sub">消息 {{ run.news_count ?? '—' }} 条</div>
             </div>
             <div class="stat-item">
-              <div class="label">回测命中率</div>
-              <div class="value">{{ bt.rate != null ? bt.rate + '%' : '—' }}</div>
-              <div class="sub">{{ bt.n }} 条已对账</div>
+              <div class="label">数据缺口</div>
+              <div class="value">{{ summary.gap_items != null ? summary.gap_items : '—' }}</div>
+              <div class="sub">{{ summary.gap_stocks || 0 }} 只标的有缺口</div>
             </div>
             <div class="stat-item">
-              <div class="label">消息面情绪</div>
-              <div class="value">{{ data.latest.sentiment_label || '—' }}</div>
-              <div class="sub">情绪分 {{ fmt(data.latest.sentiment_score, 0) }}</div>
+              <div class="label">方向分布</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px">
+                <a-tag v-for="(v, k) in summary.distribution || {}" :key="k" :color="dirTag(k)" style="margin:0">{{ k }} {{ v }}</a-tag>
+                <span v-if="!(summary.distribution || {})['看涨']" style="color:rgba(0,0,0,.35);font-size:12px">暂无</span>
+              </div>
+              <div class="sub" style="margin-top:6px">
+                置信度
+                <a-tag v-for="(v, k) in summary.confidence_dist || {}" :key="k" :color="confTag(k)" style="margin-left:4px">{{ k }} {{ v }}</a-tag>
+              </div>
             </div>
           </div>
 
-          <a-row :gutter="16" v-if="data.latest">
-            <a-col :span="12">
-              <a-card title="预测方向分布" size="small">
-                <div style="display:flex;gap:8px;flex-wrap:wrap">
-                  <a-tag v-for="(v,k) in data.distribution" :key="k" :color="dirTag(k)" style="font-size:13px;padding:2px 12px">
-                    {{ k }} {{ v }}
-                  </a-tag>
-                </div>
-                <div style="margin-top:12px">
-                  <span style="color:rgba(0,0,0,.45);font-size:12px">置信度：</span>
-                  <a-tag v-for="(v,k) in data.confidence_dist" :key="k" :color="confTag(k)">{{ k }} {{ v }}</a-tag>
-                </div>
-              </a-card>
-            </a-col>
-            <a-col :span="12">
-              <a-card title="大盘影响因素" size="small">
-                <ul style="margin:0;padding-left:18px;color:rgba(0,0,0,.65);font-size:13px;line-height:1.9">
-                  <li v-for="f in factors" :key="f">{{ f }}</li>
-                </ul>
-                <div v-if="!factors.length" style="color:rgba(0,0,0,.35)">暂无</div>
-              </a-card>
-            </a-col>
-          </a-row>
+          <div class="flt-bar">
+            <a-radio-group v-model:value="flt.market" size="small" @change="applyFlt">
+              <a-radio-button value="all">全部市场</a-radio-button>
+              <a-radio-button value="a">A股</a-radio-button>
+              <a-radio-button value="hk">港股</a-radio-button>
+              <a-radio-button value="us">美股</a-radio-button>
+            </a-radio-group>
+            <a-select v-model:value="flt.direction" size="small" style="width:110px;margin-left:8px" @change="applyFlt">
+              <a-select-option value="all">全部方向</a-select-option>
+              <a-select-option value="看涨">看涨</a-select-option>
+              <a-select-option value="震荡">震荡</a-select-option>
+              <a-select-option value="看跌">看跌</a-select-option>
+            </a-select>
+            <a-select v-model:value="flt.confidence" size="small" style="width:110px;margin-left:8px" @change="applyFlt">
+              <a-select-option value="all">全部置信度</a-select-option>
+              <a-select-option value="高">高</a-select-option>
+              <a-select-option value="中">中</a-select-option>
+              <a-select-option value="低">低</a-select-option>
+            </a-select>
+            <a-checkbox v-model:checked="flt.onlyGap" style="margin-left:12px" @change="applyFlt">仅看有缺口</a-checkbox>
+            <span class="flt-sum">共 {{ pred.total || 0 }} 条 · 第 {{ pred.page || 1 }}/{{ pred.pages || 1 }} 页</span>
+          </div>
 
-          <a-card title="最近运行" size="small" style="margin-top:16px">
-            <a-table :dataSource="data.runs || []" :columns="runCols" rowKey="run_id" size="middle" :pagination="false">
-              <template #bodyCell="{ column, record }">
-                <template v-if="column.key === 'trend'">
-                  <a-tag :color="dirTag(record.market_trend)">{{ record.market_trend || '—' }}</a-tag>
-                </template>
-                <template v-if="column.key === 'action'">
-                  <a @click="go('#/report/' + record.run_id)">查看</a>
-                </template>
+          <a-table :dataSource="pred.items || []" :columns="predCols" size="small"
+                   :rowKey="rowKey" :loading="predLoading" :customRow="rowClick"
+                   :pagination="pager" @change="onTableChange">
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'name'">
+                <a class="link mono" @click.stop="openKline(record)">{{ record.code }}</a>
+                <span style="margin-left:6px">{{ record.name || '—' }}</span>
               </template>
-            </a-table>
-          </a-card>
-        </a-spin>
+              <template v-if="column.key === 'market'">
+                <a-tag :color="record.market === 'HK' ? 'purple' : 'blue'">{{ record.market }}</a-tag>
+              </template>
+              <template v-if="column.key === 'price'">
+                <span :class="pctCls(record.change_pct)">{{ fmt(record.price, 2) }}</span>
+              </template>
+              <template v-if="column.key === 'pct'">
+                <span :class="pctCls(record.change_pct)">{{ pctStr(record.change_pct) }}</span>
+              </template>
+              <template v-if="column.key === 'pepb'">
+                <span class="mono">{{ fmt(record.pe_ttm, 1) }} / {{ fmt(record.pb, 2) }}</span>
+              </template>
+              <template v-if="column.key === 'dir'">
+                <a-tag :color="dirTag(record.direction)">{{ record.direction || '—' }}</a-tag>
+              </template>
+              <template v-if="column.key === 'conf'">
+                <a-tag :color="confTag(record.confidence)">{{ record.confidence || '—' }}</a-tag>
+              </template>
+              <template v-if="column.key === 'score'">
+                <b class="mono">{{ fmt(record.composite_score, 1) }}</b>
+              </template>
+              <template v-if="column.key === 'brief'">
+                <span class="brief-cell" :title="record.brief">{{ record.brief || '—' }}</span>
+                <a-tooltip v-if="record.has_gap" :title="(record.gaps || []).join('、')">
+                  <a-tag color="orange" style="margin-left:4px">缺口{{ record.gap_count }}</a-tag>
+                </a-tooltip>
+              </template>
+              <template v-if="column.key === 'act'">
+                <a @click.stop="openKline(record)">K线</a>
+                <a-divider type="vertical" />
+                <a @click.stop="go('#/stock/' + record.market + '/' + record.code)">详情</a>
+              </template>
+            </template>
+          </a-table>
+        </a-card>
+
+        <!-- K 线抽屉 -->
+        <a-drawer v-model:open="drawer.open" :width="920" :title="drawer.title" destroyOnClose>
+          <KlinePanel v-if="drawer.open" :market="drawer.market" :code="drawer.code" :height="520" />
+          <div style="margin-top:12px">
+            <a @click="go('#/stock/' + drawer.market + '/' + drawer.code)">查看个股详情 →</a>
+          </div>
+        </a-drawer>
       </div>`,
+    components: { KlinePanel },
     setup() {
-      const data = ref({}); const loading = ref(true);
-      const factors = ref([]);
-      // 市场指数从 dashboard API 合并返回，消除单独调用的时序问题
-      const market = computed(() => data.value.market || {});
-      const mktLoading = computed(() => loading.value);
-      const bt = computed(() => data.value.backtest?.total || {});
-      const trendClass = computed(() => {
-        const t = data.value.latest?.market_trend;
-        return t === '偏多' ? 'pos' : t === '偏空' ? 'neg' : '';
-      });
-      const pctCls = (v) => v > 0 ? 'c-up' : v < 0 ? 'c-down' : 'c-flat';
-      const pctStr = (v) => v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(2) + '%';
-      const chgStr = (v) => v == null ? '' : (v > 0 ? '+' : '') + Number(v).toFixed(2);
-      const amtStr = (v) => {
-        if (v == null) return '';
-        const yi = Number(v) / 1e8;
-        return yi >= 10000 ? (yi / 10000).toFixed(2) + '万亿' : yi.toFixed(0) + '亿';
-      };
+      // ---------- 指数栏 ----------
+      const idx = ref({});
+      const idxLoading = ref(false);
+      let idxTimer = null;
+      let idxInterval = 0;
+
+      async function loadIndices() {
+        idxLoading.value = true;
+        try {
+          const d = await api.get(apiUrl('market/indices'));
+          idx.value = d;
+          // PRD §5.1.1：交易中 10s 自动刷新；全休市停止刷新
+          const want = d.refresh_interval || 0;
+          if (want !== idxInterval) arm(want);
+        } catch (e) {
+          console.error('指数栏加载失败:', e);
+        }
+        idxLoading.value = false;
+      }
+
+      function arm(seconds) {
+        idxInterval = seconds;
+        if (idxTimer) { clearInterval(idxTimer); idxTimer = null; }
+        if (seconds > 0) {
+          idxTimer = setInterval(() => { loadIndices(); }, seconds * 1000);
+        }
+      }
+
       const upPct = computed(() => {
-        const b = market.value.a_shares?.breadth;
-        if (!b || b.up == null) return 50;
-        const total = (b.up || 0) + (b.down || 0) + (b.flat || 0);
-        return total ? (b.up / total) * 100 : 50;
+        const b = idx.value.breadth || {};
+        if (b.up == null) return 50;
+        const t = (b.up || 0) + (b.down || 0) + (b.flat || 0);
+        return t ? (b.up / t) * 100 : 50;
       });
       const downPct = computed(() => {
-        const b = market.value.a_shares?.breadth;
-        if (!b || b.down == null) return 50;
-        const total = (b.up || 0) + (b.down || 0) + (b.flat || 0);
-        return total ? (b.down / total) * 100 : 50;
+        const b = idx.value.breadth || {};
+        if (b.down == null) return 50;
+        const t = (b.up || 0) + (b.down || 0) + (b.flat || 0);
+        return t ? (b.down / t) * 100 : 50;
       });
       const flatPct = computed(() => Math.max(0, 100 - upPct.value - downPct.value));
-      const hasGlobal = computed(() => {
-        const g = market.value.global || {};
-        return ((g.us || []).length + (g.asia || []).length + (g.europe || []).length) > 0;
+
+      // ---------- 消息栏 ----------
+      const newsTab = ref('cn');
+      const news = reactive({
+        cn: { items: [] },
+        intl: { items: [] },
       });
-      const hasAnyMarket = computed(() => {
-        return ((market.value.a_shares?.indices || []).length
-          + (market.value.hk?.indices || []).length
-          + (hasGlobal.value ? 1 : 0)) > 0;
-      });
-      const runCols = [
-        { title: '期号', dataIndex: 'run_id', key: 'run_id' },
-        { title: '生成时间', dataIndex: 'generated_at', key: 'time' },
-        { title: '大盘', key: 'trend' },
-        { title: '样本', dataIndex: 'stock_count', key: 'n' },
-        { title: '消息', dataIndex: 'news_count', key: 'news' },
-        { title: '消息窗口', dataIndex: 'news_window', key: 'window', ellipsis: true },
-        { title: '操作', key: 'action' },
-      ];
-      onMounted(async () => {
+      const newsLoading = reactive({ cn: false, intl: false });
+      const newsRefreshing = ref(false);
+      const newsMsg = reactive({ text: '' });
+      const newsMeta = reactive({ fetched_at: '', stale: true, countdown: 60 });
+      let newsPollTimer = null;
+      let newsCountTimer = null;
+
+      async function loadNews(region) {
+        const key = region || newsTab.value;
+        newsLoading[key] = true;
         try {
-          const d = await api.get(apiUrl('dashboard'));
-          data.value = d;
-          factors.value = (d.latest?.market_factors && typeof d.latest.market_factors === 'string')
-            ? JSON.parse(d.latest.market_factors || '[]') : (d.latest?.market_factors || []);
+          const d = await api.get(apiUrl('news?region=' + key + '&limit=10'));
+          news[key] = d;
+          if (key === newsTab.value) {
+            newsMeta.fetched_at = d.fetched_at || '';
+            newsMeta.stale = !!d.is_stale;
+          }
+        } catch (e) {
+          console.error('消息栏加载失败:', e);
+        }
+        newsLoading[key] = false;
+      }
+
+      async function refreshNews() {
+        newsRefreshing.value = true;
+        newsMsg.text = '';
+        try {
+          const r = await api.post(apiUrl('news/refresh'), {});
+          if (!r.ok) newsMsg.text = r.message || '刷新失败';
+          await loadNews('cn');
+          await loadNews('intl');
+        } catch (e) {
+          newsMsg.text = e.message || '刷新失败';
+        }
+        newsRefreshing.value = false;
+      }
+
+      // ---------- 预测栏 ----------
+      const runs = ref([]);
+      const runId = ref('');
+      const run = ref({});
+      const summary = ref({});
+      const pred = ref({ items: [] });
+      const predLoading = ref(false);
+      const flt = reactive({ market: 'all', direction: 'all', confidence: 'all', onlyGap: false, sort: 'composite_score', order: 'desc', page: 1, pageSize: 20 });
+
+      const pager = computed(() => ({
+        current: flt.page,
+        pageSize: flt.pageSize,
+        total: pred.value.total || 0,
+        showSizeChanger: true,
+        pageSizeOptions: ['20', '50'],
+        showTotal: (t) => '共 ' + t + ' 条',
+      }));
+
+      const predCols = [
+        { title: '代码/名称', key: 'name', width: 150 },
+        { title: '市场', key: 'market', width: 70 },
+        { title: '现价', key: 'price', width: 90, sorter: true },
+        { title: '涨跌%', key: 'pct', width: 90, sorter: true },
+        { title: 'PE/PB', key: 'pepb', width: 110 },
+        { title: '方向', key: 'dir', width: 80 },
+        { title: '置信度', key: 'conf', width: 80 },
+        { title: '综合分', key: 'score', width: 90, sorter: true, defaultSortOrder: 'descend' },
+        { title: '三层摘要', key: 'brief', ellipsis: true },
+        { title: '操作', key: 'act', width: 110 },
+      ];
+
+      const rowKey = (r) => r.market + '/' + r.code;
+      const rowClick = (record) => ({ onClick: () => openKline(record) });
+
+      function predQuery() {
+        const q = new URLSearchParams({
+          run_id: runId.value,
+          market: flt.market,
+          direction: flt.direction,
+          confidence: flt.confidence,
+          only_gap: flt.onlyGap ? 1 : 0,
+          sort: flt.sort,
+          order: flt.order,
+          page: String(flt.page),
+          page_size: String(flt.pageSize),
+        });
+        return 'predictions?' + q.toString();
+      }
+
+      async function loadPred() {
+        predLoading.value = true;
+        try {
+          const d = await api.get(apiUrl(predQuery()));
+          pred.value = d;
+          run.value = d.run || {};
+          summary.value = d.summary || {};
+          if (!runId.value) runId.value = d.run_id;
+        } catch (e) {
+          console.error('预测栏加载失败:', e);
+          pred.value = { items: [], total: 0 };
+        }
+        predLoading.value = false;
+      }
+
+      function applyFlt() { flt.page = 1; loadPred(); }
+
+      function onTableChange(pg, _filters, sorter) {
+        if (pg && pg.current) flt.page = pg.current;
+        if (pg && pg.pageSize) flt.pageSize = pg.pageSize;
+        if (sorter && sorter.field) {
+          const map = { score: 'composite_score', pct: 'change_pct', price: 'price' };
+          const key = map[sorter.columnKey || sorter.field];
+          flt.sort = key || 'composite_score';
+          flt.order = sorter.order === 'ascend' ? 'asc' : 'desc';
+        }
+        loadPred();
+      }
+
+      async function loadRuns() {
+        try {
+          const d = await api.get(apiUrl('runs'));
+          runs.value = d.runs || [];
+          if (!runId.value && runs.value.length) runId.value = runs.value[0].run_id;
         } catch (e) { console.error(e); }
-        loading.value = false;
+      }
+
+      function reloadPred() { flt.page = 1; loadPred(); }
+
+      // ---------- K 线抽屉 ----------
+      const drawer = reactive({ open: false, market: '', code: '', title: '' });
+      function openKline(rec) {
+        drawer.market = rec.market;
+        drawer.code = rec.code;
+        drawer.title = (rec.name || '') + ' ' + rec.code + '.' + rec.market;
+        drawer.open = true;
+      }
+
+      // ---------- 工具 ----------
+      const pctCls = (v) => (v == null ? '' : v > 0 ? 'c-up' : v < 0 ? 'c-down' : 'c-flat');
+      const signed = (v) => (v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(2));
+      const pctStr = (v) => (v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(2) + '%');
+      const amtStr = (v) => {
+        if (v == null) return '—';
+        const yi = Number(v);
+        return yi >= 10000 ? (yi / 10000).toFixed(2) + '万亿' : yi.toFixed(0) + '亿';
+      };
+      const shortTime = (s) => (s ? String(s).slice(5, 16) : '—');
+      const trendClass = computed(() => {
+        const t = run.value.market_trend;
+        return t === '偏多' ? 'pos' : t === '偏空' ? 'neg' : '';
       });
+      function relTime(s) {
+        if (!s) return '—';
+        const t = new Date(String(s).replace(/-/g, '/')).getTime();
+        if (!t) return s;
+        const diff = Math.max(0, (Date.now() - t) / 1000);
+        if (diff < 60) return '刚刚';
+        if (diff < 3600) return Math.floor(diff / 60) + ' 分钟前';
+        if (diff < 86400) return Math.floor(diff / 3600) + ' 小时前';
+        return Math.floor(diff / 86400) + ' 天前';
+      }
+
+      onMounted(() => {
+        loadIndices();
+        loadNews('cn');
+        loadNews('intl');
+        loadRuns().then(loadPred);
+
+        // 消息栏：前端 60s 轮询 + 倒计时（PRD §5.2.1）
+        let left = 60;
+        newsPollTimer = setInterval(() => { loadNews(newsTab.value); left = 60; }, 60000);
+        newsCountTimer = setInterval(() => {
+          left = left > 0 ? left - 1 : 60;
+          newsMeta.countdown = left;
+        }, 1000);
+      });
+
+      onBeforeUnmount(() => {
+        if (idxTimer) clearInterval(idxTimer);
+        if (newsPollTimer) clearInterval(newsPollTimer);
+        if (newsCountTimer) clearInterval(newsCountTimer);
+      });
+
       return {
-        data, loading, market, mktLoading, factors, bt, trendClass,
-        pctCls, pctStr, chgStr, amtStr, upPct, downPct, flatPct, hasGlobal, hasAnyMarket,
-        runCols, fmt, dirTag, confTag, go: (h) => window.location.hash = h,
+        idx, idxLoading, loadIndices, upPct, downPct, flatPct,
+        newsTab, news, newsLoading, newsRefreshing, newsMeta, newsMsg, loadNews, refreshNews,
+        runs, runId, run, summary, pred, predLoading, flt, pager, predCols,
+        rowKey, rowClick, applyFlt, onTableChange, reloadPred, loadPred,
+        drawer, openKline,
+        pctCls, signed, pctStr, amtStr, shortTime, relTime, trendClass,
+        fmt, dirTag, confTag, go: (h) => { window.location.hash = h; },
       };
     },
   };
@@ -539,32 +1058,20 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
   // ---------- 个股详情 ----------
   const StockDetail = {
     props: ['params'],
+    components: { KlinePanel },
     template: `
       <div>
         <h2 class="page-title">{{ stock.name || '—' }}
           <span class="mono" style="color:rgba(0,0,0,.45);font-size:13px">{{ stock.code }}.{{ stock.market }}</span>
         </h2>
-        <p class="page-desc">三层评分与历史预测对账</p>
+        <p class="page-desc">三层评分与历史预测对账 · K 线支持日/周/月与 MACD/KDJ/RSI 切换</p>
 
-        <!-- K 线图 -->
+        <!-- K 线图（与首页抽屉共用 KlinePanel，口径/交互零漂移）-->
         <a-card size="small" style="margin-bottom:16px">
           <template #title>
             <span style="font-size:15px;font-weight:600">K 线图</span>
-            <span style="margin-left:12px;font-size:12px;color:rgba(0,0,0,.45);font-weight:400">
-              {{ klineFqLabel || '前复权' }} · {{ klineDays }} 日
-            </span>
-            <a-radio-group v-model:value="klineDays" size="small" style="float:right">
-              <a-radio-button :value="60">60日</a-radio-button>
-              <a-radio-button :value="120">120日</a-radio-button>
-              <a-radio-button :value="250">250日</a-radio-button>
-            </a-radio-group>
           </template>
-          <a-spin :spinning="klineLoading">
-            <div ref="klineRef" style="width:100%;height:580px"></div>
-            <div v-if="!klineLoading && !klineRows.length" style="text-align:center;padding:24px;color:rgba(0,0,0,.35)">
-              K 线数据暂不可用
-            </div>
-          </a-spin>
+          <KlinePanel :market="params.market || ''" :code="params.code || ''" :height="560" />
         </a-card>
 
         <a-descriptions bordered size="small" :column="4" v-if="latest.run_id">
@@ -609,12 +1116,6 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
       </div>`,
     setup(props) {
       const stock = ref({}); const latest = ref({});
-      const klineRef = ref(null);
-      const klineDays = ref(120);
-      const klineLoading = ref(true);
-      const klineRows = ref([]);
-      const klineFqLabel = ref('');
-      let klineChart = null;
 
       const histCols = [
         { title: '期号', key: 'run' },
@@ -628,160 +1129,15 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
         { title: '命中', key: 'hit' },
       ];
 
-      // K 线渲染（K线 + 成交量 + MACD + RSI 四面板）
-      function renderKline(rows) {
-        if (!klineRef.value || !rows.length) return;
-        if (klineChart) klineChart.dispose();
-        klineChart = echarts.init(klineRef.value);
-
-        const dates = rows.map(r => r.date);
-        const ohlc = rows.map(r => [r.open, r.close, r.low, r.high]); // ECharts: [open, close, low, high]
-        const volumes = rows.map(r => r.volume || 0);
-        const closes = rows.map(r => r.close);
-        const hasInd = 'rsi14' in rows[0];
-        const rsis = hasInd ? rows.map(r => r.rsi14) : [];
-        const difs = hasInd ? rows.map(r => r.macd_dif) : [];
-        const deas = hasInd ? rows.map(r => r.macd_dea) : [];
-        const hists = hasInd ? rows.map(r => r.macd_hist) : [];
-
-        // MA 计算
-        const ma = (n) => {
-          const out = [];
-          for (let i = 0; i < closes.length; i++) {
-            if (i < n - 1) { out.push(null); continue; }
-            let s = 0;
-            for (let j = i - n + 1; j <= i; j++) s += closes[j];
-            out.push(+(s / n).toFixed(2));
-          }
-          return out;
-        };
-
-        // 成交量颜色跟蜡烛涨跌一致
-        const volColors = rows.map(r => r.close >= r.open ? '#ef232a' : '#14b143');
-
-        const upColor = '#ef232a';   // 涨红
-        const downColor = '#14b143'; // 跌绿
-
-        const series = [
-          {
-            name: 'K线', type: 'candlestick', data: ohlc, xAxisIndex: 0, yAxisIndex: 0,
-            itemStyle: { color: upColor, color0: downColor, borderColor: upColor, borderColor0: downColor },
-          },
-          { name: 'MA5', type: 'line', data: ma(5), xAxisIndex: 0, yAxisIndex: 0, smooth: true, showSymbol: false, lineStyle: { width: 1, color: '#1677ff' } },
-          { name: 'MA10', type: 'line', data: ma(10), xAxisIndex: 0, yAxisIndex: 0, smooth: true, showSymbol: false, lineStyle: { width: 1, color: '#faad14' } },
-          { name: 'MA20', type: 'line', data: ma(20), xAxisIndex: 0, yAxisIndex: 0, smooth: true, showSymbol: false, lineStyle: { width: 1, color: '#722ed1' } },
-          {
-            name: '成交量', type: 'bar', data: volumes, xAxisIndex: 1, yAxisIndex: 1,
-            itemStyle: { color: (p) => volColors[p.dataIndex] },
-          },
-        ];
-        if (hasInd) {
-          series.push(
-            {
-              name: 'MACD柱', type: 'bar', data: hists, xAxisIndex: 2, yAxisIndex: 2,
-              itemStyle: { color: (p) => (p.data ?? 0) >= 0 ? upColor : downColor },
-            },
-            { name: 'DIF', type: 'line', data: difs, xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, lineStyle: { width: 1, color: '#1677ff' } },
-            { name: 'DEA', type: 'line', data: deas, xAxisIndex: 2, yAxisIndex: 2, showSymbol: false, lineStyle: { width: 1, color: '#faad14' } },
-            {
-              name: 'RSI', type: 'line', data: rsis, xAxisIndex: 3, yAxisIndex: 3, showSymbol: false,
-              lineStyle: { width: 1.2, color: '#fa8c16' },
-              markLine: {
-                silent: true, symbol: 'none', lineStyle: { type: 'dashed', color: '#bfbfbf' },
-                label: { show: false }, data: [{ yAxis: 70 }, { yAxis: 30 }],
-              },
-            },
-          );
-        }
-
-        klineChart.setOption({
-          animation: false,
-          tooltip: {
-            trigger: 'axis',
-            axisPointer: { type: 'cross' },
-            backgroundColor: 'rgba(255,255,255,0.96)',
-            borderColor: '#e8e8e8',
-            textStyle: { color: 'rgba(0,0,0,.85)', fontSize: 12 },
-            formatter: (params) => {
-              const k = params.find(p => p.seriesName === 'K线');
-              if (!k) return '';
-              const d = k.data;
-              const find = (n) => params.find(p => p.seriesName === n)?.data;
-              const indLine = hasInd
-                ? `<br/>RSI ${find('RSI') ?? '—'}　DIF ${find('DIF') ?? '—'}　DEA ${find('DEA') ?? '—'}`
-                : '';
-              return `<b>${k.axisValue}</b><br/>
-                开 <span style="color:${d[1] >= d[0] ? upColor : downColor}">${d[0]}</span>
-                收 <span style="color:${d[1] >= d[0] ? upColor : downColor}">${d[1]}</span><br/>
-                低 ${d[2]}　高 ${d[3]}<br/>
-                成交量 ${find('成交量') ?? '—'}${indLine}`;
-            },
-          },
-          axisPointer: { link: [{ xAxisIndex: 'all' }] },
-          grid: [
-            { left: 60, right: 20, top: 10, height: '42%' },
-            { left: 60, right: 20, top: '50%', height: '11%' },
-            { left: 60, right: 20, top: '64%', height: '13%' },
-            { left: 60, right: 20, top: '80%', height: '13%' },
-          ],
-          xAxis: [
-            { type: 'category', data: dates, gridIndex: 0, axisLabel: { show: false }, axisTick: { show: false }, axisLine: { lineStyle: { color: '#e0e0e0' } }, splitLine: { show: false } },
-            { type: 'category', data: dates, gridIndex: 1, axisLabel: { show: false }, axisTick: { show: false }, axisLine: { lineStyle: { color: '#e0e0e0' } } },
-            { type: 'category', data: dates, gridIndex: 2, axisLabel: { show: false }, axisTick: { show: false }, axisLine: { lineStyle: { color: '#e0e0e0' } } },
-            { type: 'category', data: dates, gridIndex: 3, axisLine: { lineStyle: { color: '#e0e0e0' } }, axisLabel: { color: 'rgba(0,0,0,.45)', fontSize: 11 }, splitLine: { show: false } },
-          ],
-          yAxis: [
-            { scale: true, gridIndex: 0, splitLine: { lineStyle: { color: '#f5f5f5' } }, axisLabel: { color: 'rgba(0,0,0,.45)', fontSize: 11 } },
-            { scale: true, gridIndex: 1, splitNumber: 2, axisLabel: { color: 'rgba(0,0,0,.35)', fontSize: 10, formatter: (v) => v >= 1e8 ? (v/1e8).toFixed(1)+'亿' : v >= 1e4 ? (v/1e4).toFixed(0)+'万' : v }, splitLine: { show: false } },
-            { scale: true, gridIndex: 2, splitNumber: 2, axisLabel: { color: 'rgba(0,0,0,.35)', fontSize: 10 }, splitLine: { show: false } },
-            { min: 0, max: 100, gridIndex: 3, splitNumber: 2, axisLabel: { color: 'rgba(0,0,0,.35)', fontSize: 10 }, splitLine: { show: false } },
-          ],
-          dataZoom: [
-            { type: 'inside', xAxisIndex: [0, 1, 2, 3], start: 40, end: 100 },
-            { type: 'slider', xAxisIndex: [0, 1, 2, 3], bottom: 4, height: 16, borderColor: '#e0e0e0', fillerColor: 'rgba(22,119,255,.08)' },
-          ],
-          series,
-        });
-
-        const onResize = () => klineChart && klineChart.resize();
-        window.addEventListener('resize', onResize);
-        klineRef.value._onResize = onResize;
-      }
-
-      async function loadKline() {
-        klineLoading.value = true;
-        try {
-          const d = await api.get(apiUrl(`stock/${props.params.market}/${props.params.code}/klines?days=${klineDays.value}&indicators=1`));
-          klineRows.value = d.rows || [];
-          klineFqLabel.value = d.fq_label || '';
-          await nextTick();
-          renderKline(klineRows.value);
-        } catch (e) {
-          console.error('K线加载失败:', e);
-          klineRows.value = [];
-          klineFqLabel.value = '';
-        }
-        klineLoading.value = false;
-      }
-
-      watch(klineDays, () => loadKline());
-
       onMounted(async () => {
         try {
-          stock.value = await api.get(apiUrl(`stock/${props.params.market}/${props.params.code}`));
+          stock.value = await api.get(apiUrl('stock/' + props.params.market + '/' + props.params.code));
           latest.value = stock.value.latest || {};
         } catch (e) { console.error(e); }
-        loadKline();
-      });
-
-      onBeforeUnmount(() => {
-        if (klineChart) klineChart.dispose();
-        if (klineRef.value?._onResize) window.removeEventListener('resize', klineRef.value._onResize);
       });
 
       return {
         stock, latest, histCols, fmt, fmtPct, dirTag, confTag,
-        klineRef, klineDays, klineLoading, klineRows, klineFqLabel,
         go: (h) => window.location.hash = h,
       };
     },
@@ -1319,16 +1675,19 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
 
   // ---------- 根应用 + hash 路由 ----------
   const App = {
-    components: { LoginPage, AppLayout, Dashboard, RunsList, ReportDetail, StockDetail, Backtest, Settings },
+    components: { LoginPage, AppLayout, Home, KlinePanel, RunsList, ReportDetail, StockDetail, Backtest, Settings },
     template: `
       <component v-if="isLogin" :is="'LoginPage'"></component>
       <AppLayout v-else :page="currentPage" :pageParams="pageParams" :routeName="routeName" />
     `,
     setup() {
+      // PRD §4.2：无路径/空 hash 一律落首页 #/home；#/dashboard 作为 1.x 兼容别名
       const parseRoute = () => {
-        const h = (window.location.hash || '#/dashboard').slice(1);
+        const h = (window.location.hash || '#/home').slice(1);
         const seg = h.split('/').filter(Boolean);
-        return { name: seg[0] || 'dashboard', params: { id: seg[1], market: seg[1], code: seg[2] } };
+        let name = seg[0] || 'home';
+        if (name === 'dashboard') name = 'home';
+        return { name, params: { id: seg[1], market: seg[1], code: seg[2] } };
       };
       const r = ref(parseRoute());
       window.addEventListener('hashchange', () => {
@@ -1338,10 +1697,10 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
       const isLogin = computed(() => r.value.name === 'login');
       // 传组件对象（而非字符串），AppLayout 内 <component :is> 才能解析
       const pageMap = {
-        dashboard: Dashboard, runs: RunsList, report: ReportDetail,
+        home: Home, runs: RunsList, report: ReportDetail,
         stock: StockDetail, backtest: Backtest, settings: Settings,
       };
-      const currentPage = computed(() => pageMap[r.value.name] || Dashboard);
+      const currentPage = computed(() => pageMap[r.value.name] || Home);
       const pageParams = computed(() => r.value.params);
       const routeName = computed(() => r.value.name);
       onMounted(async () => {
@@ -1362,7 +1721,8 @@ app.use(Antd);
 // 全局注册页面组件，确保 <component :is="字符串"> 在任意层级可解析
 app.component('LoginPage', LoginPage);
 app.component('AppLayout', AppLayout);
-app.component('Dashboard', Dashboard);
+app.component('Home', Home);
+app.component('KlinePanel', KlinePanel);
 app.component('RunsList', RunsList);
 app.component('ReportDetail', ReportDetail);
 app.component('StockDetail', StockDetail);

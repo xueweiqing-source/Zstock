@@ -7,10 +7,13 @@
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 import config as _cfg
+
+log = logging.getLogger("analysis")
 
 
 def _R() -> Dict:
@@ -561,6 +564,13 @@ def forecast_market(index_data: Dict, index_klines: Dict[str, List[dict]],
         elif up20 <= len(idx_rows) * 0.3:
             factors.append("多数指数位于 MA20 下方，趋势面偏弱")
             risks.append("指数层面趋势走弱，注意系统性回撤风险")
+    else:
+        # 指数 K 线拿不到（数据源失败/熔断）时**必须显式标注**：
+        # 否则大盘判断会退化成"只看消息面情绪"，score 照算、trend 照给，
+        # 但依据是残缺的 —— 典型表现是只有情绪因子却给出"偏多/偏空"结论。
+        risks.append("指数趋势数据缺失（指数日线未取到，可能数据源熔断），"
+                     "本期大盘判断仅依据消息面与市场广度，趋势权重未生效")
+        log.warning("forecast_market：指数 K 线为空，趋势因子未生效")
 
     # --- 市场广度 ---
     br = breadth.get("上证指数") or {}

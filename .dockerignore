@@ -1,0 +1,18 @@
+# 构建上下文裁剪：Dockerfile 只 COPY 顶层 .py + app/ services/ templates/ static/ deploy/
+# 其余一律不进上下文（build/node_modules 单是 220MB，不裁会让每次 build 都传一遍）
+.git
+.gitignore
+.workbuddy
+build
+data
+docs
+venv
+.env
+.env.*
+__pycache__
+**/__pycache__
+*.pyc
+*.pyo
+docker-compose.yml
+README.md
+CHANGELOG.md

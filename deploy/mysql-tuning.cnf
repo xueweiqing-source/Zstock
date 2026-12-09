@@ -4,6 +4,12 @@ character-set-server   = utf8mb4
 collation-server       = utf8mb4_unicode_ci
 init_connect           = 'SET NAMES utf8mb4'
 
+# 时区：钉死 +08:00，不跟随宿主机/容器 TZ。
+# 业务侧 Python 写的是北京时间字符串（config.now_bj()），若这里仍是 SYSTEM(UTC)，
+# 则 SQL 里的 NOW() 与已有数据差 8 小时 —— news_items 的「近 24 小时」窗口、
+# task_log 的 started_at/finished_at 都会错位。mysqldump / 手工查库也按北京时间看。
+default-time-zone      = '+08:00'
+
 # 内存控制（关键）
 innodb_buffer_pool_size = 128M
 innodb_log_buffer_size  = 16M
@@ -24,6 +30,8 @@ skip-log-bin
 slow_query_log          = OFF
 expire_logs_days        = 3
 max_binlog_size         = 10M
+# 日志时间戳跟随 default-time-zone（默认是 UTC，查报错时会和业务时间差 8 小时）
+log_timestamps          = SYSTEM
 
 [client]
 default-character-set = utf8mb4

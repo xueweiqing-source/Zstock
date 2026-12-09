@@ -1,8 +1,12 @@
-"""首页 API：仪表盘聚合数据 + 指数栏 + 市场交易时段状态
+"""首页 API：指数栏 + 消息栏 + 预测栏（PRD §5）+ 仪表盘聚合（1.x 兼容）
 
 2.0 改造点（PRD §5）：
-- 指数栏已接入 provider 抽象（TTL 缓存 + singleflight + 东财→腾讯降级）
+- 指数栏 `GET /api/market/indices`：`services/indices.py` 合成卡片字段（状态/今开/昨收/更新时点）
+- 消息栏 `GET /api/news`：见 `app/blueprints/news.py`
+- 预测栏 `GET /api/predictions`：见 `app/blueprints/predictions.py`
 - 市场交易时段状态机在 `services/session.py`，通过 `/api/market/sessions` 暴露
+
+`/api/dashboard`、`/api/indices` 为 1.x 遗留接口，保留供旧前端兜底，新首页不再使用。
 """
 from __future__ import annotations
 
@@ -12,6 +16,7 @@ from flask import Blueprint, jsonify, request
 
 import config as C
 import db as D
+from services import indices as IDX
 from services import providers as S
 from services import session as SS
 from app.security import login_required
@@ -57,10 +62,28 @@ def api_dashboard():
     })
 
 
+@bp.route("/api/market/indices")
+@login_required
+def api_market_indices():
+    """指数栏（PRD §5.1.4）
+
+    regions 逗号分隔，取值 a_shares|hk|us|asia|europe（兼容 a/cn 别名），缺省全区域。
+    返回每指数：status/phase/price/open/prev_close/change/change_pct/amount/
+    quote_time_local/quote_time_bj/is_stale，以及 refresh_interval（交易中 10s，休市 0）。
+    """
+    raw = (request.args.get("regions") or "").strip()
+    regions = [x.strip() for x in raw.split(",") if x.strip()] or None
+    try:
+        return jsonify(IDX.index_cards(regions))
+    except Exception as e:  # noqa: BLE001
+        log.warning("指数栏获取失败: %s", e)
+        return jsonify({"error": "fetch_failed", "message": f"获取指数数据失败: {e}"}), 502
+
+
 @bp.route("/api/indices")
 @login_required
 def api_indices():
-    """仪表盘三分区市场概览：A股 / 港股 / 全球指数"""
+    """仪表盘三分区市场概览：A股 / 港股 / 全球指数（1.x 遗留，保留兼容）"""
     try:
         data = S.fetch_market_overview()
         return jsonify(data)

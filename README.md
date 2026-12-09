@@ -15,7 +15,11 @@
 | **回测对账** | 预测结果落库，下次运行自动回填实际涨跌与命中率（按方向 / 置信度 / 市场统计） |
 | **规则配置** | 43 项阈值可视化可调，Web 保存即生效（历史报告不变） |
 | **LLM 研判** | 可插拔（OpenAI 兼容：DeepSeek / Mimo 等），未配置自动降级为规则叙事 |
-| **Web 平台** | 总览 / 报告中心 / 个股工作台（K 线四面板：蜡烛+量+MACD+RSI）/ 回测与准确率（含策略绩效）/ 规则与研判 |
+| **首页（2.0）** | 指数栏（19 个全球指数，含市场状态/今开/昨收/行情时点，交易中 10s 自动刷新）/ 消息栏（国内 · 国外 TOP10，5 分钟拉取 + 标题归一化去重）/ 预测栏（服务端分页 + 筛选排序 + K 线抽屉） |
+| **股票池底座（2.0）** | `stock_master` 全量主数据：A 股 5935 / 港股 2932 每日 08:00 同步；支持代码 / 名称 / 拼音首字母 / 行业四路本地搜索（实测 46–85ms），新闻/停牌/退市状态如实区分 |
+| **异步回测（2.0）** | 建任务 → `worker` 消费 → 结果持久化（`bt_metrics`/`bt_equity`/`bt_trades`/`bt_per_stock`）→ 轮询 / 横向对比。参数快照与曲线留库可复现，进度真实回写（全池按标的推进），worker 崩溃启动自愈 |
+| **任务可观测（2.0）** | `GET /api/tasks` 汇总任务执行记录 + 回测队列；`POST /api/tasks/<name>/run` 白名单手动触发（固定 argv，5 分钟限流） |
+| **Web 平台** | 首页 / 报告中心 / 个股工作台（K 线四面板：蜡烛+量+MACD·KDJ·RSI 可切换，日/周/月）/ 回测与准确率（含策略绩效）/ 规则与研判 |
 
 ## 快速开始
 
@@ -31,17 +35,30 @@ docker compose exec web python run_pipeline.py
 # 3. 打开 http://127.0.0.1:8501
 ```
 
-### 本地开发（SQLite 兜底）
+> `zstock-mysql` 是基于本地已存在的 `mysql:8.0` 构建的（只做一件事：把 `deploy/mysql-tuning.cnf`
+> COPY 进镜像）。不用 bind mount 是因为挂载出来的文件权限是 0777，mysqld 会
+> `[Warning] World-writable config file ... is ignored` 静默跳过整份配置——时区、内存、
+> 连接数全都不生效，且不报错。服务器上没有基础镜像时先 `docker pull mysql:8.0`。
+> 改了 cnf 需要 `docker compose build mysql && docker compose up -d mysql`。
+
+### 本地开发（需要 MySQL）
 
 ```bash
 python3.11 -m venv venv
 ./venv/bin/pip install -r requirements.txt
+
+# 先起一个 MySQL（2.0 起只支持 MySQL，无 SQLite 兜底）
+docker run -d --name zstock-mysql -e MYSQL_ROOT_PASSWORD=root \
+  -e MYSQL_DATABASE=zstock -e MYSQL_USER=zstock -e MYSQL_PASSWORD=zstock \
+  -p 13307:3306 mysql:8.0.41
+
+export DB_HOST=127.0.0.1 DB_PORT=13307 DB_USER=zstock DB_PASSWORD=zstock DB_NAME=zstock
 export SF_ADMIN_PASSWORD=你的登录口令
 ./venv/bin/python run_pipeline.py
 SF_URL_PREFIX= ./venv/bin/python webapp.py
 ```
 
-> 未设置 `DB_HOST` 时自动使用 SQLite（`data/forecast.db`），无需起 MySQL。
+> `DB_HOST` 未设置时**直接报错**，不会静默降级（避免"本地能跑、生产炸"）。
 > 生产部署见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
 
 ## 系统架构
@@ -65,6 +82,7 @@ SF_URL_PREFIX= ./venv/bin/python webapp.py
 │  │ zstock-web        │    │ zstock-mysql (mysql:8.0)  │  │
 │  │ Flask + gunicorn  │───▶│ 数据 + 报告统一入库        │  │
 │  │ 127.0.0.1:8501    │    │ utf8mb4，低内存调优        │  │
+│  │ TZ=Asia/Shanghai  │    │ 时区钉 +08:00             │  │
 │  └──────────────────┘    └───────────────────────────┘  │
 │            ↑  nginx 反代 /forecast/                      │
 └─────────────────────────────────────────────────────────┘
@@ -75,7 +93,7 @@ SF_URL_PREFIX= ./venv/bin/python webapp.py
 ```
 Zstock/
 ├── Dockerfile              # python:3.11-slim + gunicorn
-├── docker-compose.yml      # web + mysql 编排（低内存调优）
+├── docker-compose.yml      # web + worker + mysql 编排（低内存调优）
 ├── config.py               # 配置：路径/鉴权/抓取参数/43 项规则默认值/凭据校验
 ├── scrapers.py             # 热股池、行情、K线、财务、消息面、指数广度
 ├── indicators.py           # MA / MACD / RSI / KDJ（标量 + 序列版）
@@ -85,18 +103,33 @@ Zstock/
 ├── db.py                   # 数据层：MySQL（2.0 起仅 MySQL，SQLite 后端已移除）
 ├── report_gen.py           # HTML 报告生成（无 JS、内联样式、涨红跌绿）
 ├── webapp.py               # Flask 平台入口（仅 app = create_app()）
+├── worker.py               # 异步回测 worker（消费 bt_runs 队列；--once / --max-jobs / --interval）
 ├── run_pipeline.py         # cron 主入口
-├── app/                    # 应用工厂 + blueprints（auth/home/predictions/reports/stock/backtest/settings/system）
-├── services/               # 服务层：providers（东财/腾讯/同花顺/RSS）+ session（市场交易时段状态机）
-├── templates/              # Jinja2 页面模板
+├── app/                    # 应用工厂 + blueprints（auth/home/news/predictions/reports/stock/pool/backtest/settings/system）
+├── services/               # 服务层
+│   ├── providers/          #   数据源（东财/腾讯/同花顺/RSS）+ 熔断/TTL/降级基础设施
+│   ├── backtest_runner.py  #   回测执行器（只算不写；single/pool 共用一套指标口径）
+│   ├── session.py          #   市场交易时段状态机（10 市场 / 跨时区 / 日历降级）
+│   ├── holidays.py         #   法定假期表（A 股 / 港股分表，2026-2027，标注官方来源）
+│   ├── pinyin.py           #   汉字→拼音首字母（GB2312 分段，零依赖，股票池搜索用）
+│   ├── indices.py          #   指数栏：指数快照 × 时段状态 → 前端卡片字段
+│   ├── news.py             #   消息栏：国内外拉取 / 归一化 / 去重 / TOP10 / 落库
+│   └── klines.py           #   K 线周期聚合（日 → 周 / 月）
+├── build/                  # 前端构建（Vue 3 + ant-design-vue + ECharts，esbuild 打包）
+│   ├── src/main.js         #   页面逻辑（预编译模板，CSP 友好）
+│   └── test/render-smoke.js#   jsdom 渲染冒烟（抓白屏类运行时错误）
+├── static/                 # 构建产物（bundle.js / bundle.css）与 index.html
 ├── deploy/
 │   ├── install-docker.sh           # Docker 一键部署
 │   ├── backfill_klines.py          # K 线历史回补（后复权，量化底座）
+│   ├── sync_calendar.py            # 交易日历同步（指数日线反推历史 + 工作日减假期推未来）
+│   ├── sync_stock_master.py        # 全量个股主数据同步（东财 clist 分页 + 热度标记 + 拼音/ST）
 │   ├── migrate_2_0.py              # 2.0 schema 幂等迁移（唯一 schema 源 deploy/schema/schema_2_0.sql）
 │   ├── proxy/                      # 独立 mihomo 代理容器（容器访问国外新闻源）
-│   ├── mysql-tuning.cnf            # MySQL 低内存调优
-│   └── nginx-forecast.conf         # 反代片段
-├── docs/                   # 部署指南 / 规则调参指南
+│   ├── mysql-tuning.cnf            # MySQL 低内存调优 + 时区（由 deploy/mysql/Dockerfile 打进镜像）
+│   ├── mysql/Dockerfile            # 构建 zstock-mysql 镜像（cnf 必须 COPY，bind mount 会因 0777 被忽略）
+│   ├── nginx-forecast.conf         # 反代片段
+│   └── test/                       # 验收脚本（verify_*.py，逐模块可独立运行）├── docs/                   # PRD / 部署指南 / 规则调参指南
 └── data/                   # 运行时（规则/LLM 配置、文件副本，不入库）
 ```
 
@@ -106,11 +139,13 @@ Zstock/
 
 | 变量 | 必填 | 说明 |
 |---|---|---|
-| `SF_ADMIN_PASSWORD` | **必填** | 登录口令。缺失或弱口令时拒绝启动 |
-| `SF_ADMIN_USER` | 可选 | 登录账号，默认 `admin` |
+| `SF_ADMIN_PASSWORD` | 首次部署 | **仅用于首次建库时播种账号**（库内 `users` 表是唯一权威）。库里已有账号时改这个变量**不生效**——请走改密接口。少于 8 位会被拒绝播种 |
+| `SF_ADMIN_USER` | 可选 | 播种时的账号名，默认 `admin` |
 | `SF_SECRET_KEY` | 可选 | 会话签名密钥。缺省时自动生成并持久化到 `data/secret_key.txt` |
-| `SF_URL_PREFIX` | 可选 | 反代子路径前缀，生产 `/forecast`，本地调试留空 |
-| `DB_HOST` | **生产必填** | MySQL 主机。留空则使用 SQLite 兜底（本地开发） |
+| `SF_URL_PREFIX` | 可选 | 反代子路径前缀，生产 `/forecast`。**直连 8501 调试必须置空**——非空时 session cookie path 变成 `/forecast/`，路由却在 `/api/...`，浏览器登录后所有接口 401 |
+| `SF_NEWS_SCHEDULER` | 可选 | `1` 开启消息栏 5 分钟常驻拉取线程（compose 默认开）；`0` 退化为"访问时按 TTL 补拉" |
+| `TZ` | 可选 | 容器时区，默认 `Asia/Shanghai`。业务时间统一走 `config.now_bj()`，此变量只影响日志/cron 观感 |
+| `DB_HOST` | **必填** | MySQL 主机。**未设置直接报错**（2.0 已移除 SQLite 后端） |
 | `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` | 视情况 | MySQL 连接参数 |
 | `LLM_API_BASE` / `LLM_API_KEY` / `LLM_MODEL` | 可选 | LLM 研判，不配置则降级为规则叙事 |
 
@@ -133,6 +168,9 @@ docker compose exec -T mysql sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWOR
 | `pool_items` | 热股池（来源、排名、抓取时间） |
 | `news_items` | 消息面快讯 |
 | `klines` | 日线历史（**后复权** OHLCV，量化回测底座，逐日积累） |
+| `users` | 登录账号（`password_hash` 存 PBKDF2-SHA256，含独立 salt；无明文列） |
+| `bt_runs` / `bt_metrics` / `bt_equity` / `bt_trades` / `bt_per_stock` | 异步回测任务、绩效、净值曲线、交易明细、分标的结果 |
+| `task_logs` | 任务执行记录（pipeline / 回测 worker 心跳 / 消息栏抓取） |
 
 **K 线历史（量化底座）**：`klines` 表按 `code+market+date` 幂等积累全量日线，口径为**后复权（hfq）**——后复权历史值不随新增除权事件变动，适合长期落库；（前复权会在每次除权后整体重算，落库会产生新旧口径混杂，故不存前复权）。每日 pipeline 自动增量落库（每只标的 250 根滚动窗口），存量历史用回补脚本一次挖齐：
 
@@ -175,6 +213,43 @@ docker compose exec web python deploy/weekly_check.py --stop-loss 8
 > 回测口径：全仓进出、只做多（A 股做空受限）；数据为**后复权**，收益跨除权日正确。
 > 任何回测结果不代表未来表现——热股池本身是"热度榜"，存在选择偏差。
 
+### 异步回测（2.0，M3）
+
+同步接口算完就随进程内存消失，跑过的参数无法复现、无法横向对比。2.0 改为**任务队列**：
+
+```bash
+# worker 由 compose 常驻（zstock-worker）；手动调试也可前台跑
+docker compose logs -f worker                  # 看接手/完成/失败日志
+docker compose exec -T web python worker.py --once        # 把当前待办跑完就退出（CI 用）
+docker compose exec -T web python worker.py --max-jobs 3 --interval 2
+```
+
+```bash
+# 建任务（single：单标的策略；pool：全池预测跟随）
+curl -X POST localhost:8501/api/backtest/runs -b ck.txt \
+  -H 'Content-Type: application/json' -H "X-CSRF-Token: $CSRF" \
+  -d '{"type":"single","code":"600519","market":"SH","strategy":"ma","params":{"fast":5,"slow":20}}'
+
+curl -X POST localhost:8501/api/backtest/runs -b ck.txt \
+  -H 'Content-Type: application/json' -H "X-CSRF-Token: $CSRF" \
+  -d '{"type":"pool","name":"全池 pred 跟随"}'
+
+curl -b ck.txt localhost:8501/api/backtest/runs/12        # 轮询：pending → running(带 progress) → succeeded
+curl -b ck.txt localhost:8501/api/backtest/runs/12/equity # 曲线（含基准）
+```
+
+- 队列用 MySQL 表：`SELECT … FOR UPDATE SKIP LOCKED` 保证多 worker 不抢同一条任务
+- **进度真实回写**：全池回测按标的推进 10–85%，节流写库（每 2% 或 5 秒）
+- **崩溃自愈**：worker 启动时把 `running` 超时（默认 30 分钟）的任务重新排队
+- `MAX_ACTIVE_RUNS=5`：worker 单并发消费，堆太多只会让用户等更久、OOM 风险翻倍
+
+> **两个必须知道的口径**（早期版本会给出错误结论，已修）：
+> 1. 预测只积累了一天时，所有信号都落在最后一根 K 线上——第 t 根生效、第 t+1 根开盘成交，
+>    于是**一次成交都不会发生**，指标全是 0。此时任务会**明确报错**而不是报成"成功 / 收益 0%"。
+> 2. 全池等权组合**只按「有可成交信号」的标的分配资金**。否则 279 只里 274 只僵尸标的
+>    各占 1/279 空转，组合收益被稀释到 0.01%，看不出策略好坏。
+>    `bt_per_stock.n_signals` 与 `n_preds` 的差值就是无效信号数。
+
 **本地开发（SQLite）**：未设 `DB_HOST` 时用 `data/forecast.db`，结构一致。
 
 ### 可调规则（43 项）
@@ -202,29 +277,102 @@ docker compose exec web python deploy/weekly_check.py --stop-loss 8
 | 财务 | `datacenter.eastmoney.com` `RPT_F10_FINANCE_MAINFINADATA` | ROE / 增速 / 负债率 / 现金流 |
 | 快讯 | `np-listapi.eastmoney.com` `getNewsByColumns` | 7x24 |
 | 指数广度 | `push2.eastmoney.com` `ulist.np` f104/f105/f106 | 涨跌家数 |
+| 全量清单 | `push2.eastmoney.com` `clist`（A/HK/US 三套 fs） | 代码 / 名称 / 行业 / 上市日 / 有无报价；**含已退市标的**，靠 `f2` 是否有报价区分在市 |
 
 > 港股热点采用成交额/涨幅榜作为**热度代理口径**（东财人气榜接口不覆盖港股、同花顺港股接口 Param Error），报告中已如实标注。该接口偶发空响应，当期港股池为空时系统优雅降级。
 
 ## 安全
 
-- 口令以 **PBKDF2-SHA256** 哈希存储，服务端签名会话（HttpOnly + SameSite=Lax，8 小时）
+- 口令以 **PBKDF2-SHA256**（每账号独立 salt）哈希存 `users` 表，服务端签名会话（HttpOnly + SameSite=Lax，8 小时）
 - 登录 CSRF、失败 5 次锁定 15 分钟、安全响应头（CSP / X-Frame-Options / nosniff）、路径穿越防护
-- **代码不包含任何真实凭据**；口令、SECRET_KEY、LLM Key 全部走环境变量或 `data/`（已 gitignore）
+- **代码不包含任何真实凭据**；SECRET_KEY、LLM Key 走环境变量或 `data/`（已 gitignore）；
+  登录口令只在首次建库时从环境变量读一次用于播种，之后**只存哈希**
+- 登录失败**不区分**"账号不存在"与"口令错误"（避免账号枚举）；账号禁用单独提示
 - 仅 IP 直连无 SSL，建议受信网络使用；公网部署请加 HTTPS（需备案域名）
+
+### 账号与改密
+
+口令落库（`users` 表），**库是唯一权威**。`SF_ADMIN_PASSWORD` 只在库为空时用于播种，
+之后改它不生效——这是刻意的：原来口令只在环境变量里，web / worker / cron 各读一次，
+改一处漏一处就会出现"到底哪个密码生效"。
+
+```bash
+# 首次部署：环境变量里的口令会被播种成 admin 账号（must_change=1，登录时提示改密）
+# 之后改密走接口（需登录 + CSRF）：
+curl -X POST localhost:8501/api/account/password -b ck.txt \
+  -H 'Content-Type: application/json' -H "X-CSRF-Token: $CSRF" \
+  -d '{"old_password":"旧口令","new_password":"新口令至少8位"}'
+
+curl -b ck.txt localhost:8501/api/account        # 当前账号信息（不含哈希）
+```
+
+- 强度要求：≥ 8 位、不在常见弱口令表、至少 4 种不同字符、不能与原口令相同
+- 改密成功后**当前会话保持**（不会刚改完就被登出）
+- 忘记口令时：库里删掉该账号行再重启（库空 + 环境变量有口令 → 重新播种），
+  或直接 `UPDATE users SET password_hash='<新哈希>' WHERE username='admin'`
 
 ## 定时任务
 
 ```cron
+# 每日 22:00 跑分析流水线
 0 22 * * * cd /var/www/stock-forecast && /usr/bin/docker compose exec -T web python run_pipeline.py >> /var/log/stock-forecast-cron.log 2>&1
+# 每日 08:00 同步全量个股主数据（stock_master，约 50s）
+0 8 * * * cd /var/www/stock-forecast && /usr/bin/docker compose exec -T web python deploy/sync_stock_master.py --markets A,HK >> /var/log/stock-forecast-cron.log 2>&1
+# 每周日 08:15 同步交易日历（market_calendar）
+15 8 * * 0 cd /var/www/stock-forecast && /usr/bin/docker compose exec -T web python deploy/sync_calendar.py >> /var/log/stock-forecast-cron.log 2>&1
 ```
 
 每日 22:00 在容器内执行，消息面窗口 = 当日 00:00 至执行时点，预测**次一交易日**。
+
+交易日历（`market_calendar`）是"次一交易日"和回测收益归属的判据。`install-docker.sh` 第 7 步会自动同步一次
+（A 股 + 港股，历史 640 天 / 未来 400 天），之后靠上面这条周任务滚动延展。日历缺失时系统不会报错，
+而是降级 `weekday_fallback`（只认周一到周五，春节国庆照常开市）——所以**看 `/api/market/session`
+的 `calendar_source` 是否为 `db`** 来判断它是否生效；核验脚本见下节。
+
+## 验收
+
+`deploy/test/` 下是可独立运行的验收脚本。**其中三个会 `DELETE FROM` 整表**（为了可重复执行），
+所以必须用独立测试库，脚本自带库名守卫会拦住非测试库：
+
+```bash
+# 一次性：建测试库并授权
+docker compose exec mysql mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e \
+  "CREATE DATABASE IF NOT EXISTS zstock_test CHARACTER SET utf8mb4;
+   GRANT ALL ON zstock_test.* TO 'zstock'@'%'; FLUSH PRIVILEGES;"
+
+# 不需要数据库（纯静态契约 + 纯逻辑）
+docker compose exec -T web python deploy/test/verify_contracts.py
+
+# 需要数据库 —— 一律指定 zstock_test
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_calendar.py
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_account.py
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_stock_master.py
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_backtest_async.py
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_home_m1.py
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_db_rewrite.py
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_p0_1_guard.py
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_session.py
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_p0_fixes.py
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_app_split.py
+```
+
+> 守卫规则：`DB_NAME` 名称里不含 `test` 时直接拒绝（`deploy/test/_guard.py`）。
+> 确实要在已确认可清空的库上跑，用 `SF_TEST_ALLOW_PROD=1` 显式放行，会先打印警告并倒计时 5 秒。
+> `verify_calendar.py` 不删数据；它依赖日历表有数据，若被前序脚本清空会自动调 `sync_calendar` 补回来。
+> 前端渲染冒烟不需要后端：`cd build && node test/render-smoke.js`。
 
 ## 已知限制
 
 - 港股基本面缺失（东财 F10 不覆盖）导致置信度偏低，属数据可得性限制，非模型问题
 - 消息面情绪为关键词规则匹配，反映词频倾向，不构成语义理解或观点判断
 - 东财港股成交额榜接口偶发空响应，当期港股池为空时系统优雅降级
+- **腾讯已不返回北交所 K 线**（`bj920002` 的 `qt` 有行情但 `day: []`，qfq/裸接口均如此），
+  所以北交所标的跌出 K 线底座、全池回测池里没有 BJ。`verify_p0_fixes.py` 的对应断言
+  依赖真实网络，会因此失败——属数据源退化，不是代码回归
+- **全池回测要有意义必须先积累多期预测**：只剩一天的预测时，信号全部落在最后一根 K 线上、
+  无下一交易日可成交，任务会明确报错（不是给出"收益 0%"的假结论）
+- K 线增量写库有"后复权因子上班"校验（0.5~2.0 比值守卫），但腾讯后复权是**滚动基准**，
+  除权后历史整体重算，增量 upsert 天然有断口风险；根治要改存「不复权价 + 复权因子」，未开工
 
 ## 文档
 

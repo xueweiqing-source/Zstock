@@ -9,6 +9,7 @@
 接口：
 - `emappdata.eastmoney.com`      人气榜（POST）
 - `push2.eastmoney.com`          榜单 clist / 指数 ulist.np / 个股详情 stock/get
+  - 榜单 clist 有 host 降级链 `push2 → push2delay → push2delay2`（延时行情，见 CLIST_HOSTS）
 - `datacenter.eastmoney.com`     F10 主要财务指标
 - `np-listapi.eastmoney.com`     7x24 快讯
 """
@@ -17,7 +18,7 @@ from __future__ import annotations
 import logging
 import time
 from datetime import datetime, timedelta
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Tuple
 
 import config as C
 from services.providers.base import http, now_iso, to_float
@@ -25,6 +26,48 @@ from services.providers.base import http, now_iso, to_float
 log = logging.getLogger("providers.eastmoney")
 
 EM_HEADERS = {"User-Agent": C.USER_AGENT, "Referer": "https://quote.eastmoney.com/"}
+
+# clist 榜单的 host 降级链（2026-12-08 实测）。
+# `push2` 被 IP 级限流时整站 `RemoteDisconnected`；`push2delay` / `push2delay2`
+# 是延时行情域名，此时仍可用。**延时口径约落后实时 15 分钟**：收盘后排序与实时一致，
+# 盘中取的成交额/涨幅榜会滞后，所以降级时必须把「延时」写进 source_detail，不能冒充实时。
+# 注意：这两个域名只代理 clist，ulist.np（指数）与 stock/get（个股详情）在延时域名上返回空，
+# 所以本降级链只用于榜单，指数仍靠腾讯兜底。
+CLIST_HOSTS = (
+    "push2.eastmoney.com",
+    "push2delay.eastmoney.com",
+    "push2delay2.eastmoney.com",
+)
+
+# 上次成功的 clist host（进程内 sticky，见 _fetch_clist）
+_CLIST_OK_HOST: Optional[str] = None
+
+
+def _fetch_clist(query: str) -> Tuple[Optional[dict], bool]:
+    """按 host 降级链拉 clist 榜单。
+
+    返回 `(data, is_delayed)`；全部失败返回 `(None, False)`。
+
+    **进程内 sticky host**：全量主数据同步要翻上百页，每页都先撞一次已死的 `push2`
+    会把单页耗时从 2s 拉到 8s（实测 228 页差出 20 分钟）。所以记住上次成功的 host
+    并优先用它，只有它失效时才重新从链头试。
+    """
+    global _CLIST_OK_HOST
+    order = list(CLIST_HOSTS)
+    if _CLIST_OK_HOST in order:
+        order.remove(_CLIST_OK_HOST)
+        order.insert(0, _CLIST_OK_HOST)
+    for host in order:
+        data = http.get(f"https://{host}/api/qt/clist/get{query}")
+        diff = ((data or {}).get("data") or {}).get("diff")
+        if diff:
+            if host != CLIST_HOSTS[0]:
+                log.debug("clist 走 %s（延时行情域名）: %s", host, query[:70])
+            if host != _CLIST_OK_HOST:
+                _CLIST_OK_HOST = host
+            return data["data"], host != CLIST_HOSTS[0]
+    _CLIST_OK_HOST = None
+    return None, False
 
 
 def em_secucode(market: str, code: str) -> str:
@@ -90,23 +133,22 @@ def fetch_popularity(market: str = "", page_size: int = 100) -> List[dict]:
 
 def fetch_hk_by_amount(page_size: int = 100) -> List[dict]:
     """港股热点代理：成交额榜（人气榜接口不覆盖港股，如实标注代理口径）"""
-    url = (
-        "https://push2.eastmoney.com/api/qt/clist/get"
+    query = (
         f"?pn=1&pz={page_size}&po=1&np=1&fltt=2&invt=2&fid=f6"
         "&fs=m:116+t:3,m:116+t:4&fields=f2,f3,f5,f6,f12,f14"
     )
-    data = http.get(url)
+    data, delayed = _fetch_clist(query)
     out: List[dict] = []
-    if not data or not (data.get("data") or {}).get("diff"):
+    if not data:
         return out
-    for i, item in enumerate(data["data"]["diff"], 1):
+    for i, item in enumerate(data.get("diff") or [], 1):
         out.append({
             "code": str(item.get("f12") or "").zfill(5),
             "market": "HK",
             "rank": i,
             "name": item.get("f14"),
             "source": C.SRC_EASTMONEY,
-            "source_detail": "成交额榜（热度代理）",
+            "source_detail": "成交额榜（热度代理，延时行情）" if delayed else "成交额榜（热度代理）",
             "amount": item.get("f6"),
         })
     return out
@@ -114,25 +156,104 @@ def fetch_hk_by_amount(page_size: int = 100) -> List[dict]:
 
 def fetch_hk_by_change(page_size: int = 50) -> List[dict]:
     """港股热点代理补充：涨幅榜"""
-    url = (
-        "https://push2.eastmoney.com/api/qt/clist/get"
+    query = (
         f"?pn=1&pz={page_size}&po=1&np=1&fltt=2&invt=2&fid=f3"
         "&fs=m:116+t:3,m:116+t:4&fields=f2,f3,f6,f12,f14"
     )
-    data = http.get(url)
+    data, delayed = _fetch_clist(query)
     out: List[dict] = []
-    if not data or not (data.get("data") or {}).get("diff"):
+    if not data:
         return out
-    for i, item in enumerate(data["data"]["diff"], 1):
+    for i, item in enumerate(data.get("diff") or [], 1):
         out.append({
             "code": str(item.get("f12") or "").zfill(5),
             "market": "HK",
             "rank": i,
             "name": item.get("f14"),
             "source": C.SRC_EASTMONEY,
-            "source_detail": "涨幅榜（热度代理）",
+            "source_detail": "涨幅榜（热度代理，延时行情）" if delayed else "涨幅榜（热度代理）",
         })
     return out
+
+
+# ============================================================
+# 1b. 全量个股列表（stock_master 同步源）
+# ============================================================
+
+# 各市场全量清单的 fs 过滤条件（2026-12-08 实测总量：A 5935 / HK 2932 / US 13890）
+STOCK_LIST_FS = {
+    # 深主板 + 创业板 + 沪主板 + 科创板 + 北交所
+    "A": "m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23,m:0+t:81+s:2048",
+    "HK": "m:116+t:3,m:116+t:4",
+    "US": "m:105,m:106,m:107",
+}
+
+# f12=代码 f13=市场号 f14=名称 f26=上市日期(YYYYMMDD) f100=行业 f2=最新价
+STOCK_LIST_FIELDS = "f12,f13,f14,f26,f100,f2"
+
+
+def _norm_list_date(raw: Any) -> Optional[str]:
+    """东财上市日期是 `20221018` 这样的整数；取不到（0/None/"-"）返回 None，不猜。"""
+    try:
+        s = str(int(raw))
+    except (TypeError, ValueError):
+        return None
+    if len(s) != 8:
+        return None
+    return f"{s[:4]}-{s[4:6]}-{s[6:]}"
+
+
+def fetch_stock_list(market: str = "A", page: int = 1,
+                     page_size: int = 100) -> Tuple[List[dict], int]:
+    """全市场个股清单（分页）。返回 `(rows, total)`。
+
+    **按代码升序（fid=f12&po=0）分页**：按价格/涨幅排序会随行情变动导致翻页错位丢股，
+    代码是唯一稳定键。
+
+    注意实测 `pz` 上限是 **100**（传 500/1000 依然只回 100 条），所以调用方要自己翻页。
+    """
+    fs = STOCK_LIST_FS.get((market or "").upper())
+    if not fs:
+        return [], 0
+    query = (f"?pn={page}&pz={page_size}&po=0&np=1&fltt=2&invt=2&fid=f12"
+             f"&fs={fs}&fields={STOCK_LIST_FIELDS}")
+    data, _delayed = _fetch_clist(query)
+    if not data:
+        return [], 0
+    total = int(data.get("total") or 0)
+
+    rows: List[dict] = []
+    for item in data.get("diff") or []:
+        code = str(item.get("f12") or "").strip()
+        if not code:
+            continue
+        f13 = item.get("f13")
+        if f13 == 116:
+            mkt = "HK"
+        elif f13 == 1:
+            mkt = "SH"
+        elif f13 in (105, 106, 107):
+            mkt = "US"
+        elif f13 == 0:
+            # 深市与北交所同为 0. 前缀，靠代码段区分（43/83/87/88/92 → BJ）
+            from services.providers.tencent import infer_a_market
+            mkt = infer_a_market(code)
+        else:
+            mkt = ""
+        if not mkt:
+            continue
+        rows.append({
+            "code": code.zfill(5) if mkt == "HK" else code,
+            "market": mkt,
+            "name": (item.get("f14") or "").strip(),
+            "industry": (item.get("f100") or "").strip() or None,
+            "list_date": _norm_list_date(item.get("f26")),
+            # f2 为 "-" = 当前无报价。东财 clist **包含已退市标的**
+            # （实测 A 股每页约 20 条，如 `PT金田A` / `国华退` / `ST星源`），
+            # 所以"出现在清单里"不等于"在市"，必须靠报价区分，交给调用方定 status。
+            "has_quote": item.get("f2") not in (None, "-", ""),
+        })
+    return rows, total
 
 
 # ============================================================
@@ -151,7 +272,8 @@ def fetch_index_batch(secmap: Dict[str, str]) -> List[Dict]:
     secids = ",".join(secmap.keys())
     url = (
         "https://push2.eastmoney.com/api/qt/ulist.np/get"
-        f"?fltt=2&secids={secids}&fields=f2,f3,f4,f5,f6,f12,f13,f14"
+        f"?fltt=2&secids={secids}"
+        "&fields=f2,f3,f4,f5,f6,f12,f13,f14,f15,f16,f17,f18,f124"
     )
     data = http.get(url, headers=EM_HEADERS)
     rows: List[Dict] = []
@@ -175,6 +297,13 @@ def fetch_index_batch(secmap: Dict[str, str]) -> List[Dict]:
             "change": to_float(item.get("f4")),
             "volume_wan": to_float(item.get("f5")),
             "amount_yi": to_float(item.get("f6")),
+            # PRD §5.1.2 卡片字段：今开 / 昨收 / 最高 / 最低（东财对部分指数返回 "-"，一律置 None 不估算）
+            "open": to_float(item.get("f17")),
+            "prev_close": to_float(item.get("f18")),
+            "high": to_float(item.get("f15")),
+            "low": to_float(item.get("f16")),
+            # f124 = 该指数行情时间（Unix 秒，绝对时间，无时区歧义）；取不到为 None
+            "quote_ts": to_float(item.get("f124")),
             "code": f12,
             "source": C.SRC_EASTMONEY,
         })
@@ -293,7 +422,7 @@ def fetch_news(hours_back: int = 48, page_size: int = 100) -> List[dict]:
     if not isinstance(data, dict):
         return []
     items = ((data.get("data") or {}).get("list")) or []
-    cutoff = datetime.now() - timedelta(hours=hours_back)
+    cutoff = C.now_bj() - timedelta(hours=hours_back)
     out: List[dict] = []
     for it in items:
         show = it.get("showTime") or ""

@@ -19,8 +19,14 @@ from app import create_app
 
 app = create_app()
 
+# 表结构与登录账号就位（幂等）：gunicorn 用 `webapp:app` 导入本模块，这里会执行一次。
+# 刻意不放进 create_app()——验收脚本会大量反复建 app，不该每次都去动 schema。
+# create_app() 不碰 DB 是既有设计，而登录现在依赖 users 表存在（口令落库），
+# 所以入口这一层必须补上，否则"只起 web 不起 worker"时登录会因缺表 500。
+import db as _db  # noqa: E402
+
+_db.init_db()
+
 
 if __name__ == "__main__":
-    import db as D
-    D.init_db()
     app.run(host="127.0.0.1", port=8501, debug=False)

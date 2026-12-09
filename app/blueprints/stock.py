@@ -1,7 +1,8 @@
 """个股 API：详情 + K 线（含技术指标序列）
 
-2.0 改造点（PRD §5.3 / §6）：K 线要支持日/周/月 + 前/后/不复权切换，
-届时在 api_stock_klines 扩展 period 与 fq 参数。
+2.0 改造点（PRD §5.3.4 / §6）：
+- K 线支持 `period=day|week|month`（周月由日线聚合，见 `services/klines.py`）
+- 复权口径 `fq=qfq|hfq` 沿用 1.x 的「实时前复权 → 库内后复权兜底」策略，响应里带 `fq_label`
 """
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from flask import Blueprint, jsonify, request
 
 import db as D
 import indicators as ind
+from services import klines as K
 from services import providers as S
 from app.security import login_required
 
@@ -48,6 +50,13 @@ def api_stock_klines(market: str, code: str):
     if market not in _VALID_MARKETS or not code.isalnum() or len(code) > 8:
         return jsonify({"error": "bad_request"}), 400
     days = min(max(request.args.get("days", 120, type=int), 10), 500)
+    period = (request.args.get("period") or "day").strip().lower()
+    if period not in K.PERIODS:
+        return jsonify({"error": "bad_request",
+                        "message": f"period 需为 {'/'.join(K.PERIODS)}"}), 400
+
+    # 周/月线由日线聚合：多取原始日线再聚合，否则一屏月线会把数据取光
+    daily_days = days if period == "day" else min(500, days * (5 if period == "week" else 21))
 
     rows: List[dict] = []
     # 北交所腾讯只有不复权数据，不能把返回标成 qfq（口径必须诚实）
@@ -55,20 +64,26 @@ def api_stock_klines(market: str, code: str):
 
     # 1. 优先实时抓取 qfq（前复权，历史价与现价可比）
     try:
-        rows = S.fetch_kline(market, code, days=days, fq=fq_used or "qfq")
+        rows = S.fetch_kline(market, code, days=daily_days, fq=fq_used or "qfq")
     except Exception:
         rows = []
 
     # 2. 实时失败或数据太少 → klines 表（hfq 后复权，回补/每日落库）
     if len(rows) < 10:
         try:
-            db_rows = D.get_klines(code, market, limit=days)
+            db_rows = D.get_klines(code, market, limit=daily_days)
             if db_rows:
                 rows = db_rows
                 # 以库里记录的口径为准（北交所回补落的是不复权）
                 fq_used = db_rows[0].get("fq_type") or fq_used
         except Exception:
             pass
+
+    # 3. 周期聚合（日线 → 周/月），再取最后 days 根
+    try:
+        rows = K.aggregate(rows, period)[-days:]
+    except ValueError as e:
+        return jsonify({"error": "bad_request", "message": str(e)}), 400
 
     out = []
     for r in rows:
@@ -94,6 +109,8 @@ def api_stock_klines(market: str, code: str):
             o["kdj_j"] = ser["j"][i]
 
     fq_label = {"qfq": "前复权", "hfq": "后复权", "": "不复权"}.get(fq_used, fq_used)
+    period_label = {"day": "日线", "week": "周线", "month": "月线"}.get(period, period)
     return jsonify({"code": code, "market": market, "fq": fq_used,
                     "fq_label": fq_label, "days": days,
+                    "period": period, "period_label": period_label,
                     "indicators": bool(out and "rsi14" in out[0]), "rows": out})

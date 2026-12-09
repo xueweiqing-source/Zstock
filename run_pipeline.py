@@ -102,7 +102,7 @@ def save_skipped_run(run_id: str, now: datetime, guard: Dict[str, Any]) -> Dict[
 
 def news_window_hours() -> tuple:
     """每日运行：采集当日 00:00 至执行时点的消息面"""
-    now = datetime.now()
+    now = C.now_bj()
     hours = (now - now.replace(hour=0, minute=0, second=0, microsecond=0)).total_seconds() / 3600
     return max(hours, 1.0), f"{now.strftime('%Y-%m-%d')} 当日消息（00:00 至执行时点）"
 
@@ -159,7 +159,7 @@ def run_backtest(run_id: str, now: datetime | None = None) -> dict:
     live_quotes = S.fetch_quotes_batch(pairs)
 
     filled = 0
-    today = (now or datetime.now()).strftime("%Y-%m-%d")
+    today = (now or C.now_bj()).strftime("%Y-%m-%d")
     for market, code, pid, direction, pred_price in need:
         q = live_quotes.get(code)
         if not q or q.get("price") is None or not pred_price:
@@ -182,7 +182,7 @@ def run_backtest(run_id: str, now: datetime | None = None) -> dict:
 
 def run() -> dict:
     t0 = time.time()
-    now = datetime.now()
+    now = C.now_bj()
     run_id = now.strftime("%Y%m%d_%H%M%S")
     D.init_db()
     log.info("==== pipeline 启动 %s ====", run_id)
@@ -263,11 +263,17 @@ def run() -> dict:
         except Exception as e:  # noqa: BLE001
             log.warning("K线失败 %s.%s: %s", mkt, code, e)
             klines = []
-        # 量化底座：后复权日线落库（历史值不随除权变动，逐日积累供回测）
+        # 量化底座：后复权日线落库（历史值不随除权变动，逐日积累供回测）。
+        # **必须核对实际口径**：fqkline 不可用时 provider 会降级成不复权，
+        # 把不复权数据标成 hfq 落进回测底座是最坏的情况（口径污染，事后无法辨别），
+        # 所以降级数据一律不落库，只在当期分析里用。
         try:
-            rows_hfq = S.fetch_kline(mkt, code, C.KLINE_DAYS, fq="hfq")
-            if rows_hfq:
-                D.upsert_klines(code, mkt, rows_hfq, fq_type="hfq")
+            res_hfq = S.fetch_kline_ex(mkt, code, C.KLINE_DAYS, fq="hfq")
+            if res_hfq["rows"] and res_hfq["fq"] == "hfq":
+                D.upsert_klines(code, mkt, res_hfq["rows"], fq_type="hfq")
+            elif res_hfq["rows"]:
+                log.warning("%s.%s 后复权不可用（实际口径=%s），跳过落库以免污染回测底座",
+                            mkt, code, res_hfq["fq"] or "不复权")
         except Exception as e:  # noqa: BLE001
             log.warning("K线落库失败 %s.%s: %s", mkt, code, e)
         try:
@@ -306,7 +312,9 @@ def run() -> dict:
     for name, (secid, mkt_prefix) in S.INDEX_SECMAP.items():
         code = secid.split(".")[1]
         mkt = "SH" if mkt_prefix == "SH" else "SZ"
-        index_klines[name] = S.fetch_kline(mkt, code, 120)
+        # 指数必须走 fetch_index_kline（kline/kline 接口）：fetch_kline 是
+        # 个股复权接口，对指数静默返回空列表，会让趋势/MA 判断整块缺失。
+        index_klines[name] = S.fetch_index_kline(mkt, code, 120)
     market_fc = A.forecast_market(index_data, index_klines, index_data.get("breadth") or {}, sent)
 
     market_fc["engine"] = "rule"

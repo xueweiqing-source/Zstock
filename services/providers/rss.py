@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import logging
 import re
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from typing import Dict, List
 from xml.etree import ElementTree
 
@@ -99,29 +101,53 @@ def fetch_feed(source: str, url: str, limit: int = 20) -> List[dict]:
     return _parse_rss(text, source, limit)
 
 
+def _ts_key(item: dict) -> float:
+    """按发布时间排序用的时间戳（解析失败排最后，绝不臆测）"""
+    raw = (item.get("time") or "").strip()
+    if not raw:
+        return 0.0
+    try:
+        from email.utils import parsedate_to_datetime
+        return parsedate_to_datetime(raw).timestamp()
+    except (TypeError, ValueError):
+        pass
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%dT%H:%M:%SZ"):
+        try:
+            return datetime.strptime(raw, fmt).timestamp()
+        except ValueError:
+            continue
+    return 0.0
+
+
 def fetch_foreign_news(per_source: int = 10, total: int = 10) -> Dict[str, object]:
     """国外 TOP N 新闻，源级隔离 + 多源互备。
 
     返回 {"items": [...], "failed_sources": [...], "fetched_at": ...}
     - 单源失败只记入 failed_sources，不影响其他源
     - 全部失败时 items 为空数组，前端展示"国外源暂不可用"而非空白
+    - 5 个源**并发**抓取：串行时单源超时 15s×3 重试会把整栏拖到分钟级
+      （首页要求三区块互不阻塞，PRD §1.4）
     """
     items: List[dict] = []
     failed: List[str] = []
-    for source, url, name in FEEDS:
+
+    def _one(entry: tuple) -> tuple:
+        source, url, name = entry
         try:
-            got = fetch_feed(source, url, per_source)
+            return name, fetch_feed(source, url, per_source)
         except Exception as e:  # noqa: BLE001
             log.warning("RSS 源异常 %s: %s", name, e)
-            failed.append(name)
-            continue
-        if not got:
-            failed.append(name)
-            continue
-        items.extend(got)
+            return name, []
 
-    # 按时间倒序（无法解析的排后面），取 TOP N
-    items.sort(key=lambda x: x.get("time") or "", reverse=True)
+    with ThreadPoolExecutor(max_workers=len(FEEDS)) as pool:
+        for name, got in pool.map(_one, FEEDS):
+            if not got:
+                failed.append(name)
+                continue
+            items.extend(got)
+
+    # 按真实发布时间倒序（原先用原始字符串排序，跨格式会错序）
+    items.sort(key=_ts_key, reverse=True)
     return {
         "items": items[:total],
         "failed_sources": failed,

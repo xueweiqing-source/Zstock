@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -51,7 +50,7 @@ def main() -> int:
     if not args.no_save:
         out_dir = C.DATA_DIR / "checks"
         out_dir.mkdir(parents=True, exist_ok=True)
-        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        ts = C.now_bj().strftime("%Y%m%d_%H%M%S")
         out = out_dir / f"pool_check_{ts}.json"
         out.write_text(JU.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"\n[体检] 报告已存档 {out}")

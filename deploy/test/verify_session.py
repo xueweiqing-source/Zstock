@@ -15,12 +15,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 os.environ.setdefault("SF_ADMIN_PASSWORD", "test_pwd_for_verify")
 os.environ.setdefault("SF_ADMIN_USER", "admin")
 
 import config as C  # noqa: E402
 import db as D  # noqa: E402
+from _guard import require_test_db  # noqa: E402
 from services import session as SS  # noqa: E402
 
 HAS_DB = bool(os.environ.get("DB_HOST"))
@@ -47,6 +49,7 @@ def bj(y, mo, d, h, mi, s=0):
 def clean_calendar():
     if not HAS_DB:
         return
+    require_test_db("deploy/test/verify_session.py")
     with D.get_conn() as conn:
         D._exec(conn, "DELETE FROM market_calendar")
     SS.clear_calendar_cache()

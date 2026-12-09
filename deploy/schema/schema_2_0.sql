@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS predictions (
     target_date     DATE         DEFAULT NULL COMMENT 'P0-1：预测目标交易日（t+1）。回测按此列对账，不再用实时价',
     confidence_score DOUBLE       DEFAULT NULL COMMENT 'P0-3：数值化置信度 0-100，原先算了未落库',
     run_type        VARCHAR(16)  DEFAULT 'scheduled' COMMENT 'scheduled=定时正式跑 / manual=手动补跑 / backfill=历史回填',
+    gap_count       INT          DEFAULT 0 COMMENT '三层数据缺口条数（预测栏「仅看有缺口」筛选依据）',
+    gaps_json       TEXT         DEFAULT NULL COMMENT '缺口明细 JSON 数组，如 ["基本面-PB","技术面-RSI14"]',
     UNIQUE KEY uq_pred (run_id, code, market),
     KEY idx_pred_code (code, market),
     KEY idx_pred_run (run_id)
@@ -128,8 +130,12 @@ CREATE TABLE IF NOT EXISTS news_items (
     -- 2.0 新增：首页消息栏需要国内外分栏 + TOP10 + 去重
     region      VARCHAR(16)  DEFAULT 'domestic' COMMENT 'domestic=国内 / foreign=国外（消息栏 TAB 分栏依据）',
     hash        CHAR(64)     DEFAULT NULL COMMENT '标题+链接的 SHA256，用于跨期去重',
+    title_hash  CHAR(64)     DEFAULT NULL COMMENT '标题归一化（去标点/大小写/空白）后的 SHA256，同事件多源去重依据',
     `rank`      INT          DEFAULT NULL COMMENT '当期 TOP10 排序名次，1-10；未进榜为 NULL',
     fetched_at  DATETIME     DEFAULT NULL COMMENT '本条实际抓取时间（消息栏每 5min 拉取）',
+    -- 消息栏同事件去重：title_hash 唯一。1.x/ pipeline 写入的行该列为 NULL，
+    -- MySQL 唯一索引允许多个 NULL，因此不影响既有 INSERT 路径。
+    UNIQUE KEY uq_news_title_hash (title_hash),
     KEY idx_news_run (run_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -156,19 +162,27 @@ CREATE TABLE IF NOT EXISTS klines (
 -- 全量个股主数据：股票池默认展示热点股 + 实时搜索走本地库（避免每次打外网）
 CREATE TABLE IF NOT EXISTS stock_master (
     code        VARCHAR(16)  NOT NULL,
-    market      VARCHAR(8)   NOT NULL COMMENT 'SH / SZ / HK / US / KR',
+    market      VARCHAR(8)   NOT NULL COMMENT 'SH / SZ / BJ / HK / US / KR',
     name        VARCHAR(64)  NOT NULL,
+    name_pinyin VARCHAR(32)  DEFAULT NULL COMMENT '名称拼音首字母大写，如 贵州茅台 -> GZMT',
+    name_en     VARCHAR(128) DEFAULT NULL COMMENT '英文名（东财列表只给中文名，取不到即 NULL）',
     currency    VARCHAR(8)   DEFAULT 'CNY',
     industry    VARCHAR(64)  DEFAULT NULL,
+    lot_size    INT          DEFAULT NULL COMMENT '每手股数，无可靠源时为 NULL 不猜',
     list_date   DATE         DEFAULT NULL,
     delist_date DATE         DEFAULT NULL,
+    is_st       TINYINT(1)   NOT NULL DEFAULT 0 COMMENT 'ST / *ST / 退市整理：名称含 ST 即置 1',
     status      VARCHAR(16)  NOT NULL DEFAULT 'active' COMMENT 'active / suspended / delisted',
     is_hot      TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '股票池默认展示的热点股标记',
     hot_rank    INT          DEFAULT NULL COMMENT '热点榜名次，越小越热',
+    hot_source  VARCHAR(64)  DEFAULT NULL COMMENT '热度来源，如 人气榜 / 成交额榜（热度代理）',
+    synced_at   DATETIME     DEFAULT NULL COMMENT '本条最近一次随全量同步写入的时间',
     updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (code, market),
     KEY idx_sm_hot (is_hot, hot_rank),
     KEY idx_sm_name (name),
+    KEY idx_sm_pinyin (name_pinyin),
+    KEY idx_sm_market (market, status, is_hot, hot_rank),
     KEY idx_sm_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -358,6 +372,7 @@ CREATE TABLE IF NOT EXISTS bt_per_stock (
     market          VARCHAR(8)  NOT NULL,
     bars            INT         DEFAULT NULL,
     n_preds         INT         DEFAULT NULL,
+    n_signals       INT         DEFAULT NULL,
     n_bull          INT         DEFAULT NULL,
     pred_return_pct DOUBLE      DEFAULT NULL,
     buy_hold_pct    DOUBLE      DEFAULT NULL,
@@ -399,7 +414,29 @@ CREATE TABLE IF NOT EXISTS task_logs (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
+-- ---------------------------------------------------------------------------
+-- 六、登录账号（2.0：口令从环境变量改为数据库持久化）
+-- ---------------------------------------------------------------------------
+-- 为什么落库：口令只在环境变量里时，改密码要改 .env + 重启容器，而且
+-- web / worker / cron 三个入口各读一次，改一处漏一处就出现"密码到底哪个生效"。
+-- 落库后**库是唯一权威**，环境变量只在首次建库时用于播种（见 db.ensure_admin_user）。
+
+CREATE TABLE IF NOT EXISTS users (
+    id            INT AUTO_INCREMENT PRIMARY KEY,
+    username      VARCHAR(64)  NOT NULL,
+    password_hash VARCHAR(255) NOT NULL COMMENT 'werkzeug pbkdf2:sha256 格式，含 salt',
+    is_active     TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '0=禁用（保留账号但不允许登录）',
+    must_change   TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '1=首次用环境变量播种，提示改密',
+    note          VARCHAR(128) DEFAULT NULL,
+    created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    last_login_at DATETIME     DEFAULT NULL,
+    UNIQUE KEY uq_users_username (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
 -- @section: alter_columns
+
 
 -- ---------------------------------------------------------------------------
 -- 1.x → 2.0 增量列（库已存在时 CREATE TABLE IF NOT EXISTS 不会加列，故在此声明）
@@ -417,15 +454,37 @@ ALTER TABLE predictions ADD COLUMN confidence_score DOUBLE DEFAULT NULL
     COMMENT 'P0-3：数值化置信度 0-100，原先算了未落库';
 ALTER TABLE predictions ADD COLUMN run_type VARCHAR(16) DEFAULT 'scheduled'
     COMMENT 'scheduled=定时正式跑 / manual=手动补跑 / backfill=历史回填';
+ALTER TABLE predictions ADD COLUMN gap_count INT DEFAULT 0
+    COMMENT '三层数据缺口条数（预测栏「仅看有缺口」筛选依据）';
+ALTER TABLE predictions ADD COLUMN gaps_json TEXT DEFAULT NULL
+    COMMENT '缺口明细 JSON 数组，如 ["基本面-PB","技术面-RSI14"]';
 
 ALTER TABLE news_items ADD COLUMN region VARCHAR(16) DEFAULT 'domestic'
     COMMENT 'domestic=国内 / foreign=国外（消息栏 TAB 分栏依据）';
 ALTER TABLE news_items ADD COLUMN hash CHAR(64) DEFAULT NULL
     COMMENT '标题+链接的 SHA256，用于跨期去重';
+ALTER TABLE news_items ADD COLUMN title_hash CHAR(64) DEFAULT NULL
+    COMMENT '标题归一化后的 SHA256，同事件多源去重依据';
 ALTER TABLE news_items ADD COLUMN `rank` INT DEFAULT NULL
     COMMENT '当期 TOP10 排序名次，1-10；未进榜为 NULL';
 ALTER TABLE news_items ADD COLUMN fetched_at DATETIME DEFAULT NULL
     COMMENT '本条实际抓取时间（消息栏每 5min 拉取）';
+
+ALTER TABLE stock_master ADD COLUMN name_pinyin VARCHAR(32) DEFAULT NULL
+    COMMENT '名称拼音首字母大写，如 贵州茅台 -> GZMT（股票池拼音搜索依据）';
+ALTER TABLE stock_master ADD COLUMN name_en VARCHAR(128) DEFAULT NULL
+    COMMENT '英文名（东财列表只给中文名，取不到即 NULL，不臆造）';
+ALTER TABLE stock_master ADD COLUMN lot_size INT DEFAULT NULL
+    COMMENT '每手股数，无可靠源时为 NULL 不猜';
+ALTER TABLE stock_master ADD COLUMN is_st TINYINT(1) NOT NULL DEFAULT 0
+    COMMENT 'ST / *ST / 退市整理：名称含 ST 即置 1';
+ALTER TABLE stock_master ADD COLUMN hot_source VARCHAR(64) DEFAULT NULL
+    COMMENT '热度来源，如 人气榜 / 成交额榜（热度代理）';
+ALTER TABLE stock_master ADD COLUMN synced_at DATETIME DEFAULT NULL
+    COMMENT '本条最近一次随全量同步写入的时间';
+
+ALTER TABLE bt_per_stock ADD COLUMN n_signals INT DEFAULT NULL
+    COMMENT '可成交信号数：生效 bar 后仍有后续交易日、真能成交的预测条数（n_preds 含落在最后一根 K 线上无法成交的信号）';
 
 
 -- @section: indexes
@@ -440,4 +499,9 @@ CREATE INDEX idx_pred_run_type ON predictions (run_type);
 CREATE INDEX idx_pred_target_code ON predictions (target_date, code, market);
 CREATE INDEX idx_news_region ON news_items (region, news_time);
 CREATE INDEX idx_news_hash ON news_items (hash);
+-- 消息栏去重主键：同 title_hash 只留最早一条（pipeline 行 title_hash 为 NULL，不受影响）
+CREATE UNIQUE INDEX uq_news_title_hash ON news_items (title_hash);
 CREATE INDEX idx_news_rank ON news_items (run_id, region, `rank`);
+-- 股票池：拼音首字母前缀搜索 + 按市场取热点/状态
+CREATE INDEX idx_sm_pinyin ON stock_master (name_pinyin);
+CREATE INDEX idx_sm_market ON stock_master (market, status, is_hot, hot_rank);
