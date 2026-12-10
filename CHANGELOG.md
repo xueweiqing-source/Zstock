@@ -2,6 +2,164 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 思路记录变更。
 
+## [2.0.0-M4 任务状态] - 2026-12-10
+
+### 新增（PRD §9.3 任务状态：可观测性页面）
+
+走读结论：后端 `/api/tasks` 与 `/api/tasks/<name>/run` 早已就绪（白名单 + 5 分钟限流），
+但**前端零消费**——定时任务跑没跑、成没成、为什么失败，只能进容器翻日志。本轮补上页面。
+
+- **前端任务状态页（`build/src/main.js` 新增 `Tasks` 组件）**
+  - 路由 `#/settings/tasks`（PRD §4.1 导航树：配置管理第三块），侧栏归属「规则与研判」，
+    设置页系统配置卡片内加入口链接（不做只能靠手输 URL 的隐藏页）
+  - **执行记录表**：任务名（中文标签 + 原始名）/ 开始时间 / 状态四态 tag
+    （running/succeeded/failed/skipped）/ 耗时（≥60s 换算分钟，running 显示「进行中」）/
+    结束时间 / 输出与错误摘要（超 60 字截断，点击弹窗看完整 1500 字，失败标红）
+  - **回测队列概览**：pending/running/succeeded/failed 真实计数 + 跳回测管理
+  - **手动重跑**：按后端下发的 `tasks` 元信息渲染（不在前端硬编码任务名），
+    区分「后台子进程」与「同步返回」；popconfirm 二次确认；
+    限流剩余秒数逐秒倒计时并禁用按钮；429/400 的服务端 message 如实展示不静默
+  - 有 running 记录或限流未走完时 5s 轮询，否则停（不做无谓请求）；
+    支持按任务名筛选与 30/50/100/200 条数切换；空列表给出「未到调度点属正常」说明
+- **后端契约补齐（`app/blueprints/backtest.py`）**
+  - `whitelist` 此前用 `if v` 过滤，**把 dao 类 `requeue_backtests` 漏掉了**——
+    前端按 whitelist 渲染会少一个按钮。改为返回全部白名单
+  - 新增 `tasks`（每项 label/kind/note）、`log_labels`（8 个实际写入的任务名中文映射）、
+    `cooldown_sec`、`cooldown_left`（按任务的限流剩余秒数），前端文案与禁用态据此渲染
+  - 手动子进程任务的 message 首行加 `exit=<code>`，失败时 stderr 优先并合并 stdout
+    （原先只截 stdout 尾部，`sync_calendar` 的摘要里只有横幅、看不到结果）
+  - dao 类（`requeue_backtests`）同样写 `task_logs`（succeeded + `requeued=N`），
+    既留痕又作为限流依据；返回体补 `task_id`
+- **限流持久化修复（真实缺陷，本轮联调发现）**
+  - 原限流用进程内存字典 `_task_last_run`，而 gunicorn 配了 `--max-requests 10`
+    ——**worker 每十来个请求就重启一次，字典随之清零，「5 分钟限流」被无声绕过**
+    （多 worker 部署时更是各算各的）。联调中表现为同一断言时绿时红。
+  - 改为以 `task_logs` 落库时间判定：新增 `db.seconds_since_last_task(names, within)`
+    （走已有 `(task_name, started_at)` 索引取 MAX），删除内存字典；
+    `cooldown_left` 与 429 判定统一走库 → **进程重启、多 worker 都不会绕过**
+  - 前端文案同步改为「限流以执行记录落库时间判定，服务重启也不会绕过」
+- **观测缺口修复（`deploy/sync_calendar.py`）**
+  - 该脚本此前**不写 task_logs**，周日 08:15 的定时同步在页面上完全不可见。
+    补 `log_task_start/finish`（dry-run 不记），摘要含 markets/written/failed 口径
+- **验收脚本自愈（三套真实 HTTP 联调）**
+  - 生产 admin 口令已在页面内改过（库是唯一权威，env 口令不再匹配），
+    原脚本靠 `SF_ADMIN_PASSWORD` 登录会一律 401。改为**自建临时账号 + finally 删除**，
+    绝不重置真实管理员口令；`smoke_tasks_http` / `smoke_system_config_http` /
+    `smoke_watchlist_http` 统一此模式
+  - `verify_system_config.py` 的 `SF_NEWS_SCHEDULER` 由 `setdefault` 改**强制置 0**：
+    容器里该值为 1，`create_app()` 起的常驻拉取线程与 D 段手动 `collect()` 抢
+    `_LAST_COLLECT`/`_LAST_REPORT`，导致「新鲜度门槛」等 4-5 项随机失败
+  - `verify_backtest_async.py` 的 `clean()` 增删 `manual_*` 任务日志：
+    限流改落库判定后，不清上轮记录会让本轮首次触发直接 429
+  - `smoke_tasks_http.py` 遇限流窗口未到期时**等窗口自然到期**再触发（打印等待秒数），
+    不绕过限流、不跳过验证，保证可重复运行
+
+### 验收
+
+- 新增 `deploy/test/smoke_tasks_http.py`：**41/41**（真实端口 + 生产库；
+  队列计数与库内 GROUP BY 逐值比对、子进程真实跑完写回 `exit=0`、限流按任务隔离，
+  并**刻意打满 16 个请求触发 worker 重启后复验仍 429**）
+- `verify_backtest_async.py`：105 → **122/122**（补 dao 类白名单、tasks 元信息、
+  cooldown 下发与按任务隔离、落库限流查询、内存字典已移除、筛选/limit 真实生效等 17 项）
+- 前端 `render-smoke-indicators.js`：新增 4 个任务状态场景共 **31 项断言**
+  （含手动触发、429 限流禁用、摘要弹窗、筛选交互），四套渲染冒烟全绿
+- 回归：account 72 / xff 44 / app_split 全绿 / watchlist 223 / indicators 87 /
+  system_config 95 / backtest_async 122；smoke_system_config_http 16 / smoke_watchlist_http 85
+- web + worker 已 rebuild 并在运行中的服务上复验通过；线上 bundle 已含新页面文案
+
+## [2.0.0-M4 系统配置] - 2026-12-10
+
+### 新增（PRD §9.2 系统配置：Web 可改 + 全部真实生效）
+
+走读结论：刷新间隔/新闻调度/保留策略全部写死在常量里，数据源故障只能等熔断自愈、
+无法手动摘除。本轮落地 `GET/POST /api/settings/system` + 设置页系统配置卡片，
+**只收录真正可运行时生效的项**——cron 类时间由宿主机 crontab 管理，只作只读展示，不做假可写。
+
+- **配置存储与校验（`config.py`）**
+  - `DEFAULT_SYSTEM` / `SYSTEM_LIMITS`：指数刷新 10s(5–300) / 自选刷新 5s(3–300) /
+    新闻拉取 300s(60–3600) / 新闻保留 7 天(1–90) / 回测保留 500 条(10–10000) / 四源开关
+  - 落 `data/app_config.json` 的 `system` 节（与 `llm` 节同文件互不覆盖）；
+    `load_system_config()` 每次现读文件 → **保存后下一轮请求/调度即生效，无需重启**；
+    坏文件/越界/类型错回落默认（坏配置不能让服务起不来）
+  - `validate_system_config()` 部分保存语义（只校验提交的键），非法 → 422 + 逐项 errors；
+    未知源名/未知配置项（如试图写 cron 时间）一律拒绝
+- **五条真实生效链路（不是只存不用的假配置）**
+  - 指数：`services/indices.py` 的 `refresh_interval` 取配置（全休市恒 0 语义不变）
+  - 自选：`services/watchlist_quotes.py` 的 `next_refresh_sec` 取配置，
+    缓存 TTL 联动 `min(3, 间隔-2)`（TTL 必须小于轮询间隔，否则每轮命中旧缓存白拉）；
+    空池分支（watchlist/quotes/分组端点）同样按配置下发，不再写死 5
+  - 新闻：`services/news.py` 调度线程 sleep、collect 新鲜度门槛、面板
+    `refetch_seconds`/`next_fetch_at`、`cleanup_bar_news` 保留天数全部现读配置
+  - 回测保留：`db.prune_bt_runs(keep)` 只修剪**终态**任务（pending/running 永不删），
+    按 finished_at 倒序保留，子表靠 FK CASCADE；worker 每完成一个任务按配置修剪
+  - 数据源开关：`services/providers/base.py` 新增 `source_gate` 装饰器，
+    **18 个 provider 公开出口全挂**（东财 10 / 腾讯 5 / 同花顺 1 / RSS 2）；
+    摘除 = 出口短路返回约定空值，**不发外网、不重试、不计熔断**（摘除≠故障），
+    走既有降级链（备源/缓存 stale/如实标缺口）；RSS 聚合短路时 failed_sources
+    如实标「国外 RSS（已手动摘除）」
+- **API 与前端**
+  - `app/blueprints/settings.py`：GET 回 system/defaults/limits/只读调度表 + 说明；
+    POST 登录 + CSRF，422 透传逐项错误
+  - 设置页新增系统配置卡片：5 个数值项 + 4 个源开关 + 只读调度表（标注宿主机 crontab
+    管理）+ 保存/恢复默认（恢复默认只回填不保存，提示明确）
+- **顺带修复**：`watchlist_quotes` TTL 下限由 1 改 0——`QUOTE_CACHE_TTL=0` 是
+  「禁用缓存」语义（验收/压测用），旧钳位把它变成 1s 导致 stale 降级断言失效
+
+### 验收（全绿）
+
+- **`deploy/test/verify_system_config.py`（新增，95 项）**：配置纯函数（坏文件回落/
+  区间/部分保存/llm 节不丢）+ API（401/403/422 各分支/GET 契约）+ 刷新间隔真实下发
+  （含 TTL 联动 spy）+ 新闻门槛与保留天数 DB 实测 + 修剪只删终态/CASCADE +
+  18 出口摘除短路（http 全炸桩验证零外网、熔断计数零变化）
+- **`deploy/test/smoke_system_config_http.py`（新增，16 项）**：生产服务真实 HTTP——
+  改 watch=17/index=23/news=777 后各端点立即下发新值；摘除 ths+rss 后热股池仍出
+  数据且 notes 如实标注；finally 恢复原配置
+- 回归：verify_account 72 / verify_xff 44 / verify_app_split 48 路由 /
+  verify_watchlist 223 / verify_backtest_async 105 / verify_indicators 87 全过；
+  四套前端渲染冒烟全过（indicators 冒烟新增系统配置 16 项断言 + 保存/恢复默认交互）；
+  smoke_watchlist_http 85/85
+- `verify_app_split.py` 增加自播种（guard + 按测试口令重建 admin）：消除对
+  account/xff/syscfg 清库顺序与容器生产口令的隐式依赖
+
+## [2.0.0 安全修复：XFF 信任] - 2026-12-10
+
+### 修复（PRD §12.3：伪造 X-Forwarded-For 可绕过登录锁定）
+
+旧实现 `client_ip()` 无条件取 XFF 首段作登录限流 key——攻击者每次请求换一个
+伪造 IP 即可无限试口令，5 次锁定形同虚设。
+
+- **`app/security.py`：`client_ip()` 重写为信任链解析**（纯函数 `_resolve_client_ip`）
+  - **默认不信任任何 XFF**（`SF_TRUSTED_PROXIES` 默认空）：客户端 IP 一律取 TCP 对端，
+    直连部署零配置即安全，伪造头无效
+  - 显式配置可信代理（IP/CIDR 逗号分隔）后：对端可信才解析 XFF，
+    **从最右往左剥可信跳，取第一个不可信地址**；绝不取最左段（客户端可伪造）
+  - 垃圾段丢弃；链全可信/为空/被污染 → 回退 TCP 对端（宁可误伤不可漏防）
+  - 非法信任条目跳过并告警，不崩不误信；支持 IPv6
+- **`config.py`**：新增 `SF_TRUSTED_PROXIES`（默认空），注释写明各部署形态该填什么
+- **部署配套（缺一锁定就失效或误伤）**：
+  - `docker-compose.yml` 透传 `SF_TRUSTED_PROXIES`（默认空）
+  - `deploy/nginx-forecast.conf` / `nginx-znote-reference.conf`：XFF 改**覆盖式**
+    `$remote_addr`（追加式 `$proxy_add_x_forwarded_for` 会保留客户端自带伪造链）
+  - `deploy/install-docker.sh` env 模板 + `docs/DEPLOYMENT.md` 新增「XFF 信任」节：
+    宿主机 nginx + compose 端口映射场景填 docker 网关（`docker network inspect
+    zstock_net` 查 Gateway，如 172.21.0.1，稳妥填子网 172.21.0.0/16）
+
+### 验收（全绿）
+
+- **`deploy/test/verify_xff.py`（新增，44 项）**：纯函数 19 场景（含 IPv6/CIDR 边界/
+  链污染）+ API 级锁定不可绕过（默认配置换伪造 XFF 仍 429；可信代理下伪造最左段
+  无效、不同真实客户端互不牵连；成功登录清零）+ 配置契约
+- 回归：verify_account 72 / verify_app_split 47 全过；rebuild 后真实 HTTP 验证
+  （生产服务连错 6 次 + 每次换伪造 XFF：401×5 → 429，再换仍 429）；
+  smoke_watchlist_http 85/85 复跑无回归
+
+### 已知边界
+
+- `_login_guard` 仍是模块级内存态（gunicorn 单 worker 多线程下有效；多 worker
+  各一份，与拆分前行为一致），重启即清——本次不改存储形态，只修信任链
+- 生产经 nginx 反代时需按 DEPLOYMENT.md 配置 `SF_TRUSTED_PROXIES` + 覆盖式 XFF，
+  否则所有经代理用户共享网关 IP 的锁定计数（宁可误伤的安全默认）
+
 ## [2.0.0-M2 自选池] - 2026-12-09
 
 ### 新增（PRD §6.2 自选池 + §6.4 自定义分组，D8 多分组多对多）

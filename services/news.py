@@ -33,13 +33,25 @@ from services import session as SS
 
 log = logging.getLogger("services.news")
 
-REFETCH_SECONDS = 300          # 5 分钟拉一次（PRD §5.2.1）
+# 拉取间隔/保留天数改为系统配置驱动（PRD §9.2，Web 可改即时生效）。
+# 保留常量名作默认值参考；运行时一律走 _interval()/_keep_days() 现读配置。
+REFETCH_SECONDS = 300          # 默认 5 分钟（实际取 system.news_interval_sec）
 MANUAL_MIN_INTERVAL = 60       # 手动刷新限流 1 次/分钟（PRD §5.2.4）
 TOP_N = 10                     # 每栏 TOP10
-KEEP_DAYS = 7                  # 落库保留 7 天（PRD §5.2.3）
+KEEP_DAYS = 7                  # 默认 7 天（实际取 system.news_keep_days）
 DOMESTIC_HOURS = 24            # 国内快讯回溯窗口
 FOREIGN_PER_SOURCE = 8
 FOREIGN_TOTAL = 60             # 多抓一些再统一排序取 TOP10
+
+def _interval() -> int:
+    """新闻拉取间隔（秒），现读系统配置（PRD §9.2），保存后下一轮即生效。"""
+    return int(C.load_system_config()["news_interval_sec"])
+
+
+def _keep_days() -> int:
+    """新闻落库保留天数，现读系统配置。"""
+    return int(C.load_system_config()["news_keep_days"])
+
 
 # 对外 region 参数 → 库内 region 值
 REGIONS = {"cn": "domestic", "intl": "foreign"}
@@ -182,7 +194,7 @@ def collect(force: bool = False) -> Dict[str, Any]:
     with _LOCK:
         if _COLLECTING:
             return dict(_LAST_REPORT) | {"skipped": "already_collecting"}
-        if not force and time.time() - _LAST_COLLECT < REFETCH_SECONDS and _LAST_REPORT:
+        if not force and time.time() - _LAST_COLLECT < _interval() and _LAST_REPORT:
             return dict(_LAST_REPORT) | {"skipped": "fresh"}
         _COLLECTING = True
     try:
@@ -228,7 +240,7 @@ def collect(force: bool = False) -> Dict[str, Any]:
             report["failed_sources"].extend(packed["failed"])
 
         try:
-            D.cleanup_bar_news(KEEP_DAYS)
+            D.cleanup_bar_news(_keep_days())
         except Exception as e:  # noqa: BLE001
             log.debug("消息栏清理跳过: %s", e)
 
@@ -309,7 +321,7 @@ def snapshot(region_key: str = "cn", limit: int = TOP_N,
     last_fetch = meta.get("last_fetch")
     age = _age_seconds(last_fetch)
     empty = not items
-    is_stale = empty or age is None or age > REFETCH_SECONDS
+    is_stale = empty or age is None or age > _interval()
 
     if refresh_async and is_stale:
         _spawn_collect()
@@ -317,7 +329,7 @@ def snapshot(region_key: str = "cn", limit: int = TOP_N,
     next_fetch_at = None
     if last_fetch and age is not None:
         nxt = datetime.strptime(last_fetch, "%Y-%m-%d %H:%M:%S") + timedelta(
-            seconds=REFETCH_SECONDS)
+            seconds=_interval())
         next_fetch_at = nxt.strftime("%Y-%m-%d %H:%M:%S")
 
     return {
@@ -338,7 +350,7 @@ def snapshot(region_key: str = "cn", limit: int = TOP_N,
         "fetched_at": _fmt_ts(last_fetch),
         "next_fetch_at": next_fetch_at,
         "is_stale": is_stale,
-        "refetch_seconds": REFETCH_SECONDS,
+        "refetch_seconds": _interval(),
         "db_error": db_err,
     }
 
@@ -382,10 +394,10 @@ def start_scheduler() -> bool:
         _SCHEDULER_STARTED = True
 
     def _loop() -> None:
-        log.info("消息栏定时拉取线程已启动（每 %ds）", REFETCH_SECONDS)
+        log.info("消息栏定时拉取线程已启动（间隔取系统配置，当前 %ds）", _interval())
         while True:
             _safe_collect()
-            time.sleep(REFETCH_SECONDS)
+            time.sleep(_interval())
 
     threading.Thread(target=_loop, daemon=True, name="news-scheduler").start()
     return True

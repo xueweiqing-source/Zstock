@@ -27,6 +27,7 @@ from typing import Any, Dict, List, Optional
 
 from flask import Blueprint, jsonify, request
 
+import config as C
 import db as D
 from app.security import csrf_required, login_required
 from services import watchlist_quotes as WQ
@@ -86,10 +87,11 @@ def api_watchlist():
     watches = D.list_watchlist(gid)
     groups = [_group_brief(g) for g in D.list_watch_groups()]
     if not watches:
-        # 空池不打外网（没有标的可拉），刷新元信息给默认值
+        # 空池不打外网（没有标的可拉），刷新间隔仍按系统配置下发（PRD §9.2）
         return jsonify({"items": [], "groups": groups, "total": 0,
                         "fetched_at": None, "is_stale": False,
-                        "next_refresh_sec": 5, "trading": None})
+                        "next_refresh_sec": int(C.load_system_config()["watch_refresh_sec"]),
+                        "trading": None})
     try:
         body = WQ.build_items(watches)
     except Exception as e:  # noqa: BLE001
@@ -106,8 +108,10 @@ def api_watchlist_quotes():
     """轻量轮询专用：只回价格类字段（5s 轮询不背 43 字段 × N 只的响应体）。"""
     watches = D.list_watchlist()
     if not watches:
+        # 空池不打外网，但刷新间隔仍按系统配置下发（PRD §9.2，不写死默认值）
+        refresh = int(C.load_system_config()["watch_refresh_sec"])
         return jsonify({"items": [], "fetched_at": None, "is_stale": False,
-                        "next_refresh_sec": 5, "trading": None})
+                        "next_refresh_sec": refresh, "trading": None})
     pairs = [(w["market"], w["code"]) for w in watches]
     pack = WQ.get_watchlist_quotes(pairs)
     return jsonify(WQ.slim_quotes(pack, watches))
@@ -288,7 +292,8 @@ def api_group_stocks(group_id: int):
     if not watches:
         return jsonify({"group": _group_brief({**g, "count": 0}), "items": [],
                         "fetched_at": None, "is_stale": False,
-                        "next_refresh_sec": 5, "trading": None})
+                        "next_refresh_sec": int(C.load_system_config()["watch_refresh_sec"]),
+                        "trading": None})
     body = WQ.build_items(watches)
     body["group"] = _group_brief({**g, "count": len(watches)})
     return jsonify(body)

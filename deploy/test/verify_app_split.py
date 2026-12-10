@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "deploy" / "test"))
 
 os.environ.setdefault("SF_ADMIN_PASSWORD", "test_pwd_for_verify")
 os.environ.setdefault("SF_ADMIN_USER", "admin")
@@ -35,7 +36,7 @@ def check(label, cond, extra=""):
 
 
 print("=" * 70)
-print("A. 路由清单（18 基础 + 首页 4 + 股票池 3 + 异步回测/任务 8 + 账号 2 + 指标管理 5 + 自选/分组 7 = 47 条）")
+print("A. 路由清单（18 基础 + 首页 4 + 股票池 3 + 异步回测/任务 8 + 账号 2 + 指标管理 5 + 自选/分组 7 + 系统配置 1 = 48 条）")
 print("=" * 70)
 EXPECTED = {
     "/api/login", "/api/logout", "/api/me", "/api/dashboard", "/api/runs",
@@ -64,11 +65,13 @@ EXPECTED = {
     "/api/watchlist", "/api/watchlist/quotes", "/api/watchlist/<int:watch_id>",
     "/api/watchlist/batch",
     "/api/groups", "/api/groups/<int:group_id>", "/api/groups/<int:group_id>/stocks",
+    # 2.0 M4 系统配置（PRD §9.2）：GET/POST 同路径
+    "/api/settings/system",
 }
 actual = {r.rule for r in app.url_map.iter_rules()} - {"/static/<path:filename>"}
 missing = EXPECTED - actual
 extra = actual - EXPECTED
-check(f"路由总数 {len(actual)}/47", len(actual) == 47, f"实际 {len(actual)}")
+check(f"路由总数 {len(actual)}/48", len(actual) == 48, f"实际 {len(actual)}")
 check("无缺失路由", not missing, f"缺失 {missing}" if missing else "")
 check("无多余路由", not extra, f"多余 {extra}" if extra else "")
 
@@ -99,6 +102,17 @@ check("GET /static/not-exist.js → 404", r.status_code == 404, f"实际 {r.stat
 print("\n" + "=" * 70)
 print("D. 登录流程 + 会话 + CSRF")
 print("=" * 70)
+# 账号以库为权威：其他验收脚本（account/xff/system_config）收尾会清 users，
+# 且容器 SF_ADMIN_PASSWORD 是生产随机口令，与测试口令不同。
+# 这里显式按测试口令播种（guard 已保证 DB_NAME 是测试库），消除执行顺序依赖。
+from _guard import require_test_db  # noqa: E402
+require_test_db("verify_app_split.py")
+import db as D  # noqa: E402
+with D.get_conn() as _conn:
+    D._exec(_conn, "DELETE FROM users")
+D.ensure_admin_user("admin", os.environ["SF_ADMIN_PASSWORD"])
+D.set_user_password("admin", os.environ["SF_ADMIN_PASSWORD"], must_change=0)
+
 r = c.post("/api/login", json={"username": "admin", "password": "wrong"})
 check("错误口令 → 401", r.status_code == 401, f"实际 {r.status_code}")
 

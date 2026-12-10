@@ -138,11 +138,28 @@ location = /forecast { return 301 /forecast/; }
 location ^~ /forecast/ {
     proxy_pass http://127.0.0.1:8501/;
     proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-For $remote_addr;   # ← 覆盖式，防伪造链（见下）
     proxy_set_header X-Forwarded-Prefix /forecast;
     proxy_redirect off;          # ← 必须 off
 }
 ```
+
+### XFF 信任（PRD §12.3，登录锁定防绕过）
+
+应用默认**不信任任何 `X-Forwarded-For`**，客户端 IP 取 TCP 对端——直连部署零配置即安全。
+经 nginx 反代时必须两件事配套，缺一登录锁定就失效或误伤：
+
+1. **nginx 用覆盖式 XFF**：`proxy_set_header X-Forwarded-For $remote_addr;`。
+   追加式 `$proxy_add_x_forwarded_for` 会保留客户端自带的伪造链。
+   （前面还有可信 CDN/代理层时才改回追加式，并把每一层都列入信任。）
+2. **`.env` 配置 `SF_TRUSTED_PROXIES`** = 反代自身地址。宿主机 nginx + compose
+   端口映射场景，应用看到的对端是 docker 网关：
+   `docker network inspect zstock_net` 查 Gateway（如 `172.21.0.1`；网段随重建
+   可能变化，稳妥填整个子网 `172.21.0.0/16`——该网段内只有自己的容器）。
+   改完 `docker compose up -d web` 生效。
+
+应用侧解析规则：对端可信时从 XFF **最右往左**剥可信跳，取第一个不可信地址；
+绝不取最左段（客户端可伪造）；链被污染/为空时回退对端，宁可误伤不可漏防。
 
 ### 子路径反代三要素（踩过坑）
 

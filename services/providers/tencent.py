@@ -36,7 +36,7 @@ import logging
 from typing import Dict, List, Optional
 
 import config as C
-from services.providers.base import http, to_float
+from services.providers.base import http, source_gate, to_float
 
 log = logging.getLogger("providers.tencent")
 
@@ -208,6 +208,7 @@ def parse_quote(raw_line: str, market: str = "") -> Optional[dict]:
         return None
 
 
+@source_gate("tencent", {})
 def fetch_quotes_batch(pairs: List[tuple]) -> Dict[str, dict]:
     """批量行情。pairs: [(market, code), ...]，返回 {code: quote_dict}
 
@@ -267,6 +268,7 @@ def _fetch_plain_kline(market: str, code: str, days: int,
     return _parse_kline_rows(node.get("day") or [])
 
 
+@source_gate("tencent", [])
 def fetch_kline_ex(market: str, code: str, days: int = C.KLINE_DAYS,
                    fq: str = "qfq", start: str = "", end: str = "") -> Dict[str, Any]:
     """个股日线 + **实际生效的复权口径**。返回 `{"rows": [...], "fq": "qfq"|"hfq"|""}`。
@@ -312,6 +314,7 @@ def fetch_kline_ex(market: str, code: str, days: int = C.KLINE_DAYS,
     return {"rows": _parse_kline_rows(rows), "fq": actual}
 
 
+@source_gate("tencent", [])
 def fetch_kline(market: str, code: str, days: int = C.KLINE_DAYS,
                 fq: str = "qfq", start: str = "", end: str = "") -> List[dict]:
     """**个股**日线。返回 [{date, open, close, high, low, volume}, ...] 升序。
@@ -329,6 +332,7 @@ def fetch_kline(market: str, code: str, days: int = C.KLINE_DAYS,
     return fetch_kline_ex(market, code, days, fq, start, end)["rows"]
 
 
+@source_gate("tencent", [])
 def fetch_index_kline(market: str = "SH", code: str = "000001", days: int = 120,
                       start: str = "", end: str = "") -> List[dict]:
     """**指数**日线（升序）。指数没有复权概念，固定不复权。
@@ -344,6 +348,7 @@ def fetch_index_kline(market: str = "SH", code: str = "000001", days: int = 120,
     return _fetch_plain_kline(market, code, days, start, end)
 
 
+@source_gate("tencent", [])
 def fetch_index_batch(codes: Dict[str, str]) -> List[Dict]:
     """指数快照兜底。codes: {腾讯symbol: 规范名}，如 {"hkHSI": "恒生指数"}"""
     if not codes:

@@ -21,7 +21,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 import config as C
-from services.providers.base import http, now_iso, to_float
+from services.providers.base import http, now_iso, source_gate, to_float
 
 log = logging.getLogger("providers.eastmoney")
 
@@ -107,6 +107,7 @@ def em_secid(market: str, code: str) -> str:
 # 1. 热股池
 # ============================================================
 
+@source_gate("eastmoney", [])
 def fetch_popularity(market: str = "", page_size: int = 100) -> List[dict]:
     """东方财富人气榜（沪深）。返回 [{code, market, rank, source, source_detail}]"""
     url = "https://emappdata.eastmoney.com/stockrank/getAllCurrentList"
@@ -137,6 +138,7 @@ def fetch_popularity(market: str = "", page_size: int = 100) -> List[dict]:
     return out
 
 
+@source_gate("eastmoney", [])
 def fetch_hk_by_amount(page_size: int = 100) -> List[dict]:
     """港股热点代理：成交额榜（人气榜接口不覆盖港股，如实标注代理口径）"""
     query = (
@@ -160,6 +162,7 @@ def fetch_hk_by_amount(page_size: int = 100) -> List[dict]:
     return out
 
 
+@source_gate("eastmoney", [])
 def fetch_hk_by_change(page_size: int = 50) -> List[dict]:
     """港股热点代理补充：涨幅榜"""
     query = (
@@ -209,6 +212,7 @@ def _norm_list_date(raw: Any) -> Optional[str]:
     return f"{s[:4]}-{s[4:6]}-{s[6:]}"
 
 
+@source_gate("eastmoney", [])
 def fetch_stock_list(market: str = "A", page: int = 1,
                      page_size: int = 100) -> Tuple[List[dict], int]:
     """全市场个股清单（分页）。返回 `(rows, total)`。
@@ -266,6 +270,7 @@ def fetch_stock_list(market: str = "A", page: int = 1,
 # 2. 指数（ulist.np 批量）
 # ============================================================
 
+@source_gate("eastmoney", [])
 def fetch_index_batch(secmap: Dict[str, str]) -> List[Dict]:
     """用东财 ulist.np 批量拉指数，返回统一格式。
 
@@ -316,6 +321,7 @@ def fetch_index_batch(secmap: Dict[str, str]) -> List[Dict]:
     return rows
 
 
+@source_gate("eastmoney", {})
 def fetch_breadth(secmap: Dict[str, str]) -> Dict[str, Any]:
     """市场广度（涨跌家数）。取第一个有 f104 的指数。"""
     if not secmap:
@@ -356,6 +362,7 @@ def _detail_get(secid: str, fields: str) -> Dict[str, Any]:
     return {}
 
 
+@source_gate("eastmoney", {})
 def fetch_stock_detail(market: str, code: str) -> Dict[str, Any]:
     """东财个股详情。f167=PB f162=PE(动) f173=ROE f116=总市值 f117=流通市值
 
@@ -399,6 +406,7 @@ def _us_secid(code: str) -> List[str]:
     return [f"105.{c}", f"106.{c}", f"107.{c}"]
 
 
+@source_gate("eastmoney", {})
 def fetch_week52(market: str, code: str) -> Dict[str, Any]:
     """52 周最高/最低（**前复权口径，与现价可比**）。
 
@@ -430,6 +438,7 @@ def fetch_week52(market: str, code: str) -> Dict[str, Any]:
 # 4. 财务（F10）
 # ============================================================
 
+@source_gate("eastmoney", {})
 def fetch_fundamentals(market: str, code: str) -> Dict[str, Any]:
     """主要财务指标（最近报告期）。数据缺失返回 None，不填充。"""
     secucode = em_secucode(market, code)
@@ -472,6 +481,7 @@ def fetch_fundamentals(market: str, code: str) -> Dict[str, Any]:
 # 5. 消息面（7x24 快讯）
 # ============================================================
 
+@source_gate("eastmoney", [])
 def fetch_news(hours_back: int = 48, page_size: int = 100) -> List[dict]:
     """东财 7x24 快讯，按时间窗过滤。返回 [{time, title, summary, url, source, region}]"""
     url = (

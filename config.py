@@ -81,6 +81,19 @@ SESSION_LIFETIME_HOURS = 8
 LOGIN_MAX_ATTEMPTS = 5
 LOGIN_LOCK_SECONDS = 900
 
+# ---------- 反向代理信任（PRD §12.3：XFF 伪造可绕过登录锁定）----------
+# 逗号分隔的可信代理 IP/CIDR。**默认空 = 不信任任何 X-Forwarded-For**，
+# 客户端 IP 一律取 TCP 对端（request.remote_addr），伪造头无效。
+# 只有确认请求必经自己的反代时才配置，且只填**反代自身的地址**：
+#   - nginx 跑在宿主机、compose 端口映射 127.0.0.1:8501：填 docker 网关
+#     （`docker network inspect zstock_net` 的 Gateway，如 172.21.0.1；
+#     网段可能随重建变化，稳妥可填整个子网 172.21.0.0/16——该网段内只有自己的容器）
+#   - 反代与应用同机直连（无 docker）：填 127.0.0.1
+#   - 多层代理：把每一层自己的代理都列上；**不要**填 0.0.0.0/0 或公网 CDN 段
+# 配套要求：边缘 nginx 必须用覆盖式 `proxy_set_header X-Forwarded-For $remote_addr;`
+# （而非 $proxy_add_x_forwarded_for 追加式），否则客户端自带的伪造链会残留在头里。
+TRUSTED_PROXIES = os.environ.get("SF_TRUSTED_PROXIES", "")
+
 # ---------- 抓取 ----------
 HTTP_TIMEOUT = 15
 HTTP_RETRIES = 3
@@ -297,3 +310,139 @@ def save_llm_config(llm: dict) -> None:
         json.dumps(cfg, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
+
+
+# ---------- 系统配置（PRD §9.2，Web 可改，落盘 app_config.json 的 system 节） ----------
+# 与 llm 配置同一文件不同节，互不覆盖。
+#
+# **只收录真正可运行时生效的项**。cron 类时间（主数据同步 08:00 / pipeline 22:00）
+# 由宿主机 crontab 管理（install-docker.sh 写入），容器内改不了宿主机调度——
+# 做成"可编辑"就是假实现，故只在 GET 里作只读信息展示，不收进可写配置。
+
+DEFAULT_SYSTEM = {
+    "index_refresh_sec": 10,     # 指数栏交易时段刷新间隔（休市恒 0 不刷）
+    "watch_refresh_sec": 5,      # 自选池交易时段刷新间隔（休市自动 30s）
+    "news_interval_sec": 300,    # 新闻拉取间隔（调度线程 + 新鲜度判断）
+    "news_keep_days": 7,         # 新闻落库保留天数（每次采集后清理）
+    "bt_keep_runs": 500,         # 回测任务保留条数（worker 完成任务后修剪终态任务）
+    # 数据源开关：单源故障时手动摘除。摘除 = provider 出口短路返回空，
+    # 走既有降级链（备源/缓存/如实标缺口），**不是**绕过校验假装有数据。
+    "sources_enabled": {
+        "eastmoney": True,
+        "tencent": True,
+        "ths": True,
+        "rss": True,
+    },
+}
+
+# 数值项的合法区间（min, max）。下限保证轮询不至于打爆外网，上限防误填。
+SYSTEM_LIMITS = {
+    "index_refresh_sec": (5, 300),
+    "watch_refresh_sec": (3, 300),
+    "news_interval_sec": (60, 3600),
+    "news_keep_days": (1, 90),
+    "bt_keep_runs": (10, 10000),
+}
+
+# 只读调度信息（宿主机 crontab 管理，见 install-docker.sh；改时间要改 crontab）
+SYSTEM_SCHEDULE_INFO = [
+    {"name": "股票池全量同步", "schedule": "每日 08:00", "managed_by": "宿主机 crontab"},
+    {"name": "分析流水线 pipeline", "schedule": "每日 22:00", "managed_by": "宿主机 crontab"},
+    {"name": "交易日历同步", "schedule": "每周日 08:15", "managed_by": "宿主机 crontab"},
+]
+
+
+def _read_app_config() -> dict:
+    if APP_CONFIG_PATH.exists():
+        try:
+            data = json.loads(APP_CONFIG_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except (ValueError, OSError):
+            pass
+    return {}
+
+
+def load_system_config() -> dict:
+    """当前系统配置。缺失/非法值回落默认（坏配置不能让服务起不来）。
+
+    每次现读文件（与 load_llm_config 同模式）：Web 保存后调度线程/行情装配
+    下一轮即生效，不需要重启。文件极小，读开销可忽略。
+    """
+    cfg = copy.deepcopy(DEFAULT_SYSTEM)
+    saved = _read_app_config().get("system") or {}
+    if not isinstance(saved, dict):
+        saved = {}
+    for key, (lo, hi) in SYSTEM_LIMITS.items():
+        v = saved.get(key)
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi:
+            cfg[key] = int(v)
+    src = saved.get("sources_enabled")
+    if isinstance(src, dict):
+        for name in cfg["sources_enabled"]:
+            if isinstance(src.get(name), bool):
+                cfg["sources_enabled"][name] = src[name]
+    return cfg
+
+
+def validate_system_config(data: dict) -> list:
+    """校验入参，返回错误列表（空 = 合格）。部分保存语义：只校验出现的键。"""
+    errors = []
+    if not isinstance(data, dict):
+        return ["配置必须是对象"]
+    labels = {
+        "index_refresh_sec": "指数刷新间隔(秒)",
+        "watch_refresh_sec": "自选刷新间隔(秒)",
+        "news_interval_sec": "新闻拉取间隔(秒)",
+        "news_keep_days": "新闻保留天数",
+        "bt_keep_runs": "回测保留条数",
+    }
+    for key, (lo, hi) in SYSTEM_LIMITS.items():
+        if key not in data:
+            continue
+        v = data[key]
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            errors.append(f"{labels[key]}必须是整数")
+        elif v != int(v) or not (lo <= v <= hi):
+            errors.append(f"{labels[key]}须在 {lo}~{hi} 之间")
+    if "sources_enabled" in data:
+        src = data["sources_enabled"]
+        if not isinstance(src, dict):
+            errors.append("数据源开关必须是对象")
+        else:
+            unknown = set(src) - set(DEFAULT_SYSTEM["sources_enabled"])
+            if unknown:
+                errors.append(f"未知数据源：{', '.join(sorted(unknown))}")
+            for k, v in src.items():
+                if k in DEFAULT_SYSTEM["sources_enabled"] and not isinstance(v, bool):
+                    errors.append(f"数据源 {k} 开关必须是布尔值")
+    unknown_keys = set(data) - set(SYSTEM_LIMITS) - {"sources_enabled"}
+    if unknown_keys:
+        errors.append(f"未知配置项：{', '.join(sorted(unknown_keys))}")
+    return errors
+
+
+def save_system_config(data: dict) -> dict:
+    """校验并合并保存（部分更新），返回保存后的完整配置。校验失败抛 ValueError。"""
+    errors = validate_system_config(data)
+    if errors:
+        raise ValueError("；".join(errors))
+    cfg = load_system_config()
+    for key in SYSTEM_LIMITS:
+        if key in data:
+            cfg[key] = int(data[key])
+    if isinstance(data.get("sources_enabled"), dict):
+        cfg["sources_enabled"].update(
+            {k: bool(v) for k, v in data["sources_enabled"].items()
+             if k in DEFAULT_SYSTEM["sources_enabled"]})
+    full = _read_app_config()
+    full["system"] = cfg
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    APP_CONFIG_PATH.write_text(
+        json.dumps(full, ensure_ascii=False, indent=2), encoding="utf-8")
+    return cfg
+
+
+def source_enabled(name: str) -> bool:
+    """数据源是否启用（provider 出口短路用）。未知源名默认放行。"""
+    return bool(load_system_config()["sources_enabled"].get(name, True))

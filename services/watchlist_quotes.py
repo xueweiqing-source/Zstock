@@ -263,7 +263,11 @@ def get_watchlist_quotes(pairs: List[Tuple[str, str]]) -> Dict[str, Any]:
     """
     keys = _session_keys(pairs)
     trading = SS.any_trading(keys)
-    ttl = C.QUOTE_CACHE_TTL if trading else C.QUOTE_CACHE_TTL_IDLE
+    # PRD §9.2：刷新间隔可配（默认 5s）。TTL 必须小于前端轮询间隔，
+    # 否则每轮都命中旧缓存白拉；取 min(配置间隔-2, 默认 3s)。
+    # 下限 0：QUOTE_CACHE_TTL=0 是「禁用缓存」语义（验收/压测用），不能被钳成 1。
+    refresh = int(C.load_system_config()["watch_refresh_sec"])
+    ttl = max(0, min(C.QUOTE_CACHE_TTL, refresh - 2)) if trading else C.QUOTE_CACHE_TTL_IDLE
     key = _cache_key(pairs)
 
     def producer():
@@ -277,7 +281,7 @@ def get_watchlist_quotes(pairs: List[Tuple[str, str]]) -> Dict[str, Any]:
         val = {"quotes": {}, "fetched_at": None}
         stale = True
     return {"quotes": val["quotes"], "fetched_at": val.get("fetched_at"),
-            "is_stale": bool(stale), "next_refresh_sec": 5 if trading else 30,
+            "is_stale": bool(stale), "next_refresh_sec": refresh if trading else 30,
             "trading": trading}
 
 

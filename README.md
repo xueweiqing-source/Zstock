@@ -19,7 +19,8 @@
 | **股票池底座（2.0）** | `stock_master` 全量主数据：A 股 5935 / 港股 2932 每日 08:00 同步；支持代码 / 名称 / 拼音首字母 / 行业四路本地搜索（实测 46–85ms），新闻/停牌/退市状态如实区分 |
 | **自选池（2.0）** | 自选 + 自定义分组（D8 多对多，一个标的可属多组）；腾讯批量快照盘中 5s / 非盘中 30s 刷新，失败降级上一份快照；24 列行情（52 周高低为**前复权口径**，A 股取东财 f174/f175，缺口如实标 —）；行内备注 / 批量分组操作 / 预测联动 / K线抽屉 |
 | **异步回测（2.0）** | 建任务 → `worker` 消费 → 结果持久化（`bt_metrics`/`bt_equity`/`bt_trades`/`bt_per_stock`）→ 轮询 / 横向对比。参数快照与曲线留库可复现，进度真实回写（全池按标的推进），worker 崩溃启动自愈 |
-| **任务可观测（2.0）** | `GET /api/tasks` 汇总任务执行记录 + 回测队列；`POST /api/tasks/<name>/run` 白名单手动触发（固定 argv，5 分钟限流） |
+| **任务状态（2.0，M4）** | `#/settings/tasks` 页面：执行记录（任务名/开始时间/四态状态/耗时/错误摘要全文）+ 回测队列计数 + 白名单手动重跑（固定 argv，5 分钟限流、倒计时禁用、错误如实提示）。API `GET /api/tasks`、`POST /api/tasks/<name>/run` |
+| **系统配置（2.0，M4）** | 设置页可改：指数/自选刷新间隔、新闻拉取间隔与保留天数、回测任务保留条数、四路数据源开关（东财/腾讯/同花顺/国外 RSS）。**保存即时生效无需重启**；cron 类调度时间只读展示（宿主机 crontab 管理，不做假可写） |
 | **Web 平台** | 首页 / **股票池（热门·全部 TAB + 四路搜索 + 手动同步 + K线抽屉）** / 报告中心 / 个股工作台（K 线四面板：蜡烛+量+MACD·KDJ·RSI 可切换，日/周/月）/ **回测任务（新建·进度轮询·详情·2–5 组对比视图）** / 规则与研判；旧版同步回测保留在 `#/accuracy` |
 
 ## 快速开始
@@ -292,6 +293,52 @@ curl -b ck.txt localhost:8501/api/backtest/runs/12/equity # 曲线（含基准�
 **后续改参、回滚都不影响历史任务重跑结果**（验收脚本逐点比对 metrics+equity+trades）。
 规则权威源在库（`config.load_rules()` 优先读 active 版本），`data/rules_config.json` 仅作无库兜底镜像。
 
+### 系统配置（2.0，M4，PRD §9.2）
+
+入口：**侧栏「规则与研判」→ 系统配置卡片**（`#/settings`），API `GET/POST /api/settings/system`（POST 带 CSRF）。
+
+| 配置项 | 默认 | 合法区间 | 生效链路 |
+|---|---|---|---|
+| 指数刷新(秒) | 10 | 5–300 | `/api/market/indices` 的 `refresh_interval`（仅交易时段；全休市恒 0） |
+| 自选刷新(秒) | 5 | 3–300 | `/api/watchlist`、`/api/watchlist/quotes`、分组端点的 `next_refresh_sec`；行情缓存 TTL 联动 `min(3, 间隔-2)` |
+| 新闻拉取(秒) | 300 | 60–3600 | 调度线程 sleep、collect 新鲜度门槛、面板 `refetch_seconds`/`next_fetch_at` |
+| 新闻保留(天) | 7 | 1–90 | 每次采集后 `cleanup_bar_news` |
+| 回测保留(条) | 500 | 10–10000 | worker 完成任务后修剪**终态**任务（pending/running 永不删，子表 CASCADE） |
+| 数据源开关 | 四源全开 | 布尔 | provider 出口 `source_gate` 短路：摘除源不发外网、不重试、**不计熔断**，走既有降级链并如实标缺口 |
+
+- 存储：`data/app_config.json` 的 `system` 节（与 `llm` 节同文件互不覆盖）；每次现读文件，
+  **Web 保存后下一轮请求/调度即生效，无需重启**。坏文件/越界值回落默认，服务不因此起不来。
+- 校验：部分保存语义（只校验提交的键）；越界/类型错/未知源/未知配置项 → 422 + 逐项 errors。
+- **cron 类时间（主数据同步 08:00 / pipeline 22:00 / 日历周日 08:15）只读展示**：
+  由宿主机 crontab 管理（`install-docker.sh` 写入），容器内改不了宿主机调度，页面不提供编辑以免给出假能力。
+
+### 任务状态（2.0，M4，PRD §9.3）
+
+入口：**侧栏「规则与研判」→ 系统配置卡片 → 任务状态**（`#/settings/tasks`），
+API `GET /api/tasks`、`POST /api/tasks/<name>/run`（POST 带 CSRF）。
+
+- **执行记录**：任务名（中文标签 + 原始名）/ 开始时间 / 状态 / 耗时 / 结束时间 / 输出与错误摘要。
+  状态四态 `running`·`succeeded`·`failed`·`skipped`（跳过也如实展示原因，如「今日均休市」）；
+  摘要超 60 字截断，点击弹窗看完整输出（保留 1500 字）；耗时 ≥60s 换算分钟，执行中显示「进行中」。
+  支持按任务名筛选与 30/50/100/200 条数切换；有执行中任务时 5 秒自动刷新，否则停轮询。
+- **回测队列概览**：`bt_runs` 按状态的真实计数（排队/执行中/成功/失败），一键跳回测管理。
+- **手动重跑（白名单四项）**：
+
+| 任务 | 说明 | 执行方式 | 返回 |
+|---|---|---|---|
+| `run_pipeline` | 重跑当日三层分析与预测入库 | 后台子进程 | 202 + task_id |
+| `sync_calendar` | 同步 A 股 / 港股交易日历 | 后台子进程 | 202 + task_id |
+| `sync_stock_master` | 同步 A 股 / 港股代码表与热点标记 | 后台子进程 | 202 + task_id |
+| `requeue_backtests` | 把卡在 running 的回测重置为排队 | 直接调 DAO | 200 + 重排队条数 |
+
+- **安全与限流**：任务名走服务端固定 argv 白名单，**不接受自定义命令**（非白名单 400）；
+  同一任务 5 分钟内二次触发 429，页面按剩余秒数倒计时并禁用按钮。
+  限流**以 `task_logs` 落库时间判定**（`db.seconds_since_last_task`），
+  gunicorn `--max-requests` 触发的 worker 重启、以及多 worker 部署都不会绕过限流。
+- 记录来源 `task_logs` 表：`pipeline`（定时）/ `worker_heartbeat` / `backtest_run` /
+  `sync_stock_master` / `sync_calendar` / `manual_*`（手动触发）。
+  首次部署后未到调度点时列表为空属正常，页面有对应说明。
+
 ### 可调规则（43 项）
 
 三层权重、方向阈值、基本面分档、估值阈值、技术面权重、大盘广度线、回测震荡阈值等，
@@ -327,6 +374,10 @@ curl -b ck.txt localhost:8501/api/backtest/runs/12/equity # 曲线（含基准�
 
 - 口令以 **PBKDF2-SHA256**（每账号独立 salt）哈希存 `users` 表，服务端签名会话（HttpOnly + SameSite=Lax，8 小时）
 - 登录 CSRF、失败 5 次锁定 15 分钟、安全响应头（CSP / X-Frame-Options / nosniff）、路径穿越防护
+- **XFF 信任（§12.3 修复）**：客户端 IP 默认只认 TCP 对端，伪造 `X-Forwarded-For`
+  无法绕过登录锁定；经反代部署时配置 `SF_TRUSTED_PROXIES`（可信代理 IP/CIDR）+
+  nginx 覆盖式 XFF `$remote_addr`，应用从右往左剥可信跳取真实客户端。
+  详见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)「XFF 信任」节
 - **代码不包含任何真实凭据**；SECRET_KEY、LLM Key 走环境变量或 `data/`（已 gitignore）；
   登录口令只在首次建库时从环境变量读一次用于播种，之后**只存哈希**
 - 登录失败**不区分**"账号不存在"与"口令错误"（避免账号枚举）；账号禁用单独提示
@@ -397,12 +448,25 @@ docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_p0_1
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_session.py
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_p0_fixes.py
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_watchlist.py
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_xff.py
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_system_config.py
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_app_split.py
 
 # 自选池真实 HTTP 联调（打真实运行服务 + 生产库 + 真实腾讯/东财行情；
 # 自建联调数据，try/finally 清理并复核三表回到基线，不清空任何既有表）
 docker compose exec -T web python deploy/test/smoke_watchlist_http.py
+
+# 系统配置真实 HTTP 联调（只改 system 配置节并 finally 恢复原值，不删业务数据）
+docker compose exec -T web python deploy/test/smoke_system_config_http.py
+
+# 任务状态真实 HTTP 联调（§9.3：队列计数比对库内真值、真实起子进程跑完写回终态、
+# 限流按任务隔离；只触发 requeue_backtests 与 sync_calendar，不动预测/主数据）
+docker compose exec -T web python deploy/test/smoke_tasks_http.py
 ```
+
+> 三套真实 HTTP 联调**自建临时账号并在 finally 删除**，不依赖 `SF_ADMIN_PASSWORD`：
+> 生产 admin 口令可能已在页面内改过（库是唯一权威，环境变量不再匹配），
+> 脚本不会重置真实管理员口令。
 
 > 守卫规则：`DB_NAME` 名称里不含 `test` 时直接拒绝（`deploy/test/_guard.py`）。
 > 确实要在已确认可清空的库上跑，用 `SF_TEST_ALLOW_PROD=1` 显式放行，会先打印警告并倒计时 5 秒。

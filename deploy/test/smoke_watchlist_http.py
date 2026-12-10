@@ -125,9 +125,21 @@ def kline_truth(code: str, market: str) -> dict:
 
 def main() -> int:
     global CSRF
-    if not PWD:
-        print("[错误] 缺 SF_ADMIN_PASSWORD（容器内应已注入）")
-        return 2
+    # 自建临时账号：生产 admin 口令可能已在页面内改过（库是唯一权威，
+    # 环境变量不再匹配），不能靠 env 口令登录，更不该重置真实管理员口令。
+    import db as D  # noqa: E402
+    smoke_user, smoke_pw = "__smoke_watch__", "SmokeWatch_2026_pwd"
+
+    def drop_smoke_user():
+        try:
+            with D.get_conn() as conn:
+                D._exec(conn, "DELETE FROM users WHERE username=%s", (smoke_user,))
+        except Exception as e:  # noqa: BLE001
+            print(f"  [警告] 临时账号清理失败，请手工删除 {smoke_user}：{e}")
+
+    drop_smoke_user()
+    D.upsert_user(smoke_user, D._hash_password(smoke_pw),
+                  note="自选联调临时账号（脚本结束自动删除）", must_change=0)
 
     base = snapshot()
     print(f"基线：watchlist={len(base['watchlist'])} 条 / groups={len(base['groups'])} 个 "
@@ -140,8 +152,9 @@ def main() -> int:
         section("A. 登录 / 默认分组播种 / 空池")
         sc, d = call("GET", "/api/watchlist", csrf=False)
         check("未登录 GET /api/watchlist → 401", sc == 401, str(sc))
-        sc, d = call("POST", "/api/login", {"username": USER, "password": PWD}, csrf=False)
-        if not check("登录成功", sc == 200 and d.get("ok"), f"{sc} {msg(d)}"):
+        sc, d = call("POST", "/api/login",
+                     {"username": smoke_user, "password": smoke_pw}, csrf=False)
+        if not check("登录成功（临时账号）", sc == 200 and d.get("ok"), f"{sc} {msg(d)}"):
             return 1
         CSRF = d.get("csrf_token") or ""
         check("拿到 csrf_token", len(CSRF) == 32, f"len={len(CSRF)}")
@@ -456,6 +469,7 @@ def main() -> int:
             call("POST", "/api/logout", {})
         except Exception:  # noqa: BLE001
             pass
+        drop_smoke_user()
 
     print(f"\n{'=' * 60}\n真实 HTTP 联调：通过 {PASS} / 失败 {FAIL}")
     if FAILURES:

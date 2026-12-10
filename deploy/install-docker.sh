@@ -44,6 +44,13 @@ MYSQL_PASSWORD=${DB_PW}
 # 经 nginx 挂在 /forecast/ 时必须为 /forecast（session cookie path 依赖它）。
 # 想绕过 nginx 直连 127.0.0.1:8501 调试，把它改成空值 SF_URL_PREFIX=
 SF_URL_PREFIX=/forecast
+
+# ---- 可信反代（PRD §12.3：防 XFF 伪造绕过登录锁定）----
+# 默认空 = 不信任任何 X-Forwarded-For（直连调试保持空即可）。
+# 经宿主机 nginx 反代时填 docker 网关 IP（查法：docker network inspect zstock_net
+# 的 Gateway，如 172.21.0.1；网段随重建可能变化，可填整个子网 172.21.0.0/16）。
+# 同时把边缘 nginx 的 XFF 改为覆盖式：proxy_set_header X-Forwarded-For \$remote_addr;
+#SF_TRUSTED_PROXIES=172.21.0.0/16
 EOF
   echo "已生成 ${ENV_FILE}，登录口令如下（请妥善保存）："
   echo "  账号 admin"

@@ -18,7 +18,7 @@ import logging
 from typing import List
 
 import config as C
-from services.providers.base import http
+from services.providers.base import http, source_gate
 from services.providers.tencent import infer_a_market
 
 log = logging.getLogger("providers.ths")
@@ -43,6 +43,7 @@ def map_market(mkt_code, code: str, stock_type: str = "a") -> str:
     return mkt
 
 
+@source_gate("ths", [])
 def fetch_hot(stock_type: str = "a", page_size: int = 100) -> List[dict]:
     """同花顺热股榜。stock_type: a（实测仅 a 可用；hk 返回 status_code=-1）"""
     url = (

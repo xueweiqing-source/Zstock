@@ -23,6 +23,7 @@ from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional
 from zoneinfo import ZoneInfo
 
+import config as C
 from services import providers as S
 from services import session as SS
 
@@ -261,7 +262,8 @@ def index_cards(regions: Optional[Iterable[str]] = None,
         "turnover": (ov.get("a_shares") or {}).get("turnover") or {},
         "breadth": (ov.get("a_shares") or {}).get("breadth") or {},
         "any_trading": any_trading,
-        # PRD §5.1.1：交易中 10s 自动刷新；全休市不自动刷新（前端显示"最后更新"）
-        "refresh_interval": 10 if any_trading else 0,
+        # PRD §5.1.1 / §9.2：交易时段按系统配置间隔自动刷新（默认 10s）；
+        # 全休市不自动刷新（前端显示"最后更新"）
+        "refresh_interval": int(C.load_system_config()["index_refresh_sec"]) if any_trading else 0,
         "calendar_verified": all(verified_flags) if verified_flags else False,
     }

@@ -56,11 +56,82 @@ class PrefixMiddleware:
 # 登录限流
 # ============================================================
 
+def _parse_trusted_proxies(spec: str) -> list:
+    """解析 SF_TRUSTED_PROXIES（逗号分隔 IP/CIDR）为 ip_network 列表。
+
+    非法条目跳过并告警（宁可少信任，不可把坏配置当全信任）。
+    每次调用现解析：条目极少（个位数），开销可忽略，且测试/运维改环境变量即时生效。
+    """
+    import ipaddress
+    import logging
+    nets = []
+    for part in (spec or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            nets.append(ipaddress.ip_network(part, strict=False))
+        except ValueError:
+            logging.getLogger("security").warning(
+                "SF_TRUSTED_PROXIES 含非法条目 %r，已忽略", part)
+    return nets
+
+
+def _resolve_client_ip(remote_addr: str, fwd: str, trusted_spec: str) -> str:
+    """纯函数：由 TCP 对端 + XFF 头 + 可信代理配置解析真实客户端 IP。
+
+    规则（PRD §12.3 修复）：
+    1. TCP 对端不在可信代理列表 → **完全无视 XFF**，直接用对端地址。
+       这是默认行为（配置为空 = 谁都不信），伪造头无法绕过登录锁定。
+    2. 对端可信 → 从 XFF **最右往左**剥掉可信代理跳，取第一个不可信地址。
+       绝不取最左段——最左段是客户端自己写的，天然可伪造。
+    3. 非法 IP 段（垃圾/注入串）直接丢弃，继续向左找合法不可信地址；
+       整条链都不可解析时回退 TCP 对端。
+    4. XFF 为空或全为可信代理 → 回退 TCP 对端（代理没带头，说明配置不完整，
+       此时锁定按代理地址计，宁可误伤不可漏防）。
+    5. 链首仍是可信代理（如边缘 nginx 用追加式 $proxy_add_x_forwarded_for，
+       客户端把代理 IP 写进伪造链首）→ 同样回退 TCP 对端：真实客户端不可能
+       是可信代理地址，出现即说明链被污染，保守处理。
+    """
+    import ipaddress
+    remote = (remote_addr or "").strip()
+    trusted = _parse_trusted_proxies(trusted_spec)
+
+    def _is_trusted(ip_str: str) -> bool:
+        try:
+            addr = ipaddress.ip_address(ip_str)
+        except ValueError:
+            return False
+        return any(addr in net for net in trusted)
+
+    if not trusted or not remote or not _is_trusted(remote):
+        return remote or "unknown"
+
+    # 对端可信：从右往左剥可信跳。遇到非法段丢弃继续；
+    # 剥完仍是可信地址（链首污染）或链空 → 回退对端。
+    parts = [p.strip() for p in (fwd or "").split(",") if p.strip()]
+    for part in reversed(parts):
+        try:
+            ipaddress.ip_address(part)
+        except ValueError:
+            continue  # 垃圾段丢弃，不作为客户端身份
+        if not _is_trusted(part):
+            return part
+    return remote or "unknown"
+
+
 def client_ip() -> str:
-    fwd = request.headers.get("X-Forwarded-For", "")
-    if fwd:
-        return fwd.split(",")[0].strip()
-    return request.remote_addr or "unknown"
+    """真实客户端 IP（登录限流的 key）。
+
+    2.0 修复：旧实现无条件取 XFF 首段，攻击者每次请求换一个伪造 IP
+    即可无限试口令（登录锁定形同虚设）。现在默认只认 TCP 对端，
+    显式配置 SF_TRUSTED_PROXIES 后才解析 XFF，且从右往左剥可信跳。
+    """
+    return _resolve_client_ip(
+        request.remote_addr or "",
+        request.headers.get("X-Forwarded-For", ""),
+        C.TRUSTED_PROXIES,
+    )
 
 
 def is_locked(ip: str) -> bool:

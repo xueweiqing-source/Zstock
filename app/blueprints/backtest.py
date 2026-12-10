@@ -338,8 +338,32 @@ TASK_WHITELIST = {
     "sync_stock_master": ["deploy/sync_stock_master.py", "--markets", "A,HK"],
     "requeue_backtests": None,      # 特殊：直接调 DAO，不起子进程
 }
-_task_last_run: Dict[str, float] = {}
-TASK_COOLDOWN = 300                 # 手动触发限流：5 分钟
+TASK_COOLDOWN = 300                 # 手动触发限流：5 分钟（以 task_logs 落库时间判定）
+
+# 手动触发项的展示元信息（前端按此渲染按钮，不在前端硬编码任务名）
+# kind: subprocess=起子进程后台跑（202）；dao=直接调 DAO 同步返回（200）
+TASK_META = {
+    "run_pipeline": {"label": "分析流水线", "kind": "subprocess",
+                     "note": "重跑当日三层分析与预测入库（休市会自动 skipped）"},
+    "sync_calendar": {"label": "交易日历同步", "kind": "subprocess",
+                      "note": "同步 A 股 / 港股交易日历"},
+    "sync_stock_master": {"label": "股票主数据同步", "kind": "subprocess",
+                          "note": "同步 A 股 / 港股全量代码表与热点标记"},
+    "requeue_backtests": {"label": "回测重新排队", "kind": "dao",
+                          "note": "把卡在 running 的回测任务重置为排队（worker 重启后自救）"},
+}
+
+# 定时/常驻任务名的中文标签（task_logs 里实际写入的名字）
+TASK_LOG_LABELS = {
+    "pipeline": "分析流水线（定时）",
+    "worker_heartbeat": "回测 worker 心跳",
+    "backtest_run": "回测执行",
+    "sync_stock_master": "股票主数据同步（定时）",
+    "sync_calendar": "交易日历同步（定时）",
+    "manual_run_pipeline": "分析流水线（手动）",
+    "manual_sync_calendar": "交易日历同步（手动）",
+    "manual_sync_stock_master": "股票主数据同步（手动）",
+}
 
 
 @bp.route("/api/tasks")
@@ -356,8 +380,27 @@ def api_tasks():
     return jsonify({
         "logs": logs,
         "backtest_queue": queue,
-        "whitelist": sorted(k for k, v in TASK_WHITELIST.items() if v),
+        # 全部可手动触发的任务名（含 dao 类）。此前 `if v` 把 requeue_backtests
+        # 过滤掉了，前端按 whitelist 渲染会漏掉这个按钮。
+        "whitelist": sorted(TASK_WHITELIST),
+        "tasks": [{"name": k, **TASK_META[k]} for k in sorted(TASK_WHITELIST)],
+        "log_labels": TASK_LOG_LABELS,
+        "cooldown_sec": TASK_COOLDOWN,
+        # 距下次可触发的剩余秒数：**以库为准**，进程重启/多 worker 都不会丢
+        "cooldown_left": _cooldown_left(),
     })
+
+
+def _manual_log_name(name: str) -> str:
+    return f"manual_{name}"
+
+
+def _cooldown_left() -> Dict[str, int]:
+    """各手动任务距下次可触发的剩余秒数（落库判定，见 db.seconds_since_last_task）。"""
+    names = [_manual_log_name(k) for k in TASK_WHITELIST]
+    ages = D.seconds_since_last_task(names, TASK_COOLDOWN)
+    return {k: TASK_COOLDOWN - ages[_manual_log_name(k)]
+            for k in TASK_WHITELIST if _manual_log_name(k) in ages}
 
 
 @bp.route("/api/tasks/<name>/run", methods=["POST"])
@@ -366,28 +409,41 @@ def api_tasks():
 def api_task_run(name: str):
     if name not in TASK_WHITELIST:
         return _bad(f"不支持的任务：{name}（可选 {', '.join(sorted(TASK_WHITELIST))}）")
-    now = time.time()
-    last = _task_last_run.get(name, 0.0)
-    if now - last < TASK_COOLDOWN:
+    # 限流以 task_logs 落库时间为准：gunicorn --max-requests 10 会频繁重启 worker，
+    # 纯内存字典每十来个请求就清零，等于限流形同虚设。
+    left = _cooldown_left().get(name, 0)
+    if left > 0:
         return jsonify({"ok": False, "throttled": True,
-                        "message": f"请 {int(TASK_COOLDOWN - (now - last))}s 后再试"}), 429
-    _task_last_run[name] = now
+                        "message": f"请 {left}s 后再试"}), 429
 
-    if TASK_WHITELIST[name] is None:
-        n = D.requeue_stale_bt_runs(0)
-        return jsonify({"ok": True, "requeued": n,
+    cmd = None if TASK_WHITELIST[name] is None else [sys.executable] + TASK_WHITELIST[name]
+    # 先落 running 记录再执行：限流窗口从这一刻起算，dao 类同样留痕
+    task_id = D.log_task_start(
+        _manual_log_name(name),
+        {"cmd": " ".join(cmd)} if cmd else {"mode": "dao"})
+
+    if cmd is None:
+        try:
+            n = D.requeue_stale_bt_runs(0)
+        except Exception as e:  # noqa: BLE001
+            D.log_task_finish(task_id, "failed", str(e))
+            raise
+        D.log_task_finish(task_id, "succeeded", f"requeued={n}")
+        return jsonify({"ok": True, "requeued": n, "task_id": task_id,
                         "message": f"已把 {n} 个卡住的任务重新排队"})
-
-    cmd = [sys.executable] + TASK_WHITELIST[name]
-    task_id = D.log_task_start(f"manual_{name}", {"cmd": " ".join(cmd)})
 
     def _run():
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True,
                                   timeout=3600, cwd=os.getcwd())
             ok = proc.returncode == 0
+            # 摘要首行给 exit code，便于列表页一眼判成败；正文保留输出尾部。
+            # 失败时 stderr 优先（stdout 常常只有进度横幅，不含真因）。
+            body = ((proc.stderr or "") if not ok else "") or (proc.stdout or "")
+            if not ok and proc.stdout and proc.stderr:
+                body = proc.stdout + "\n--- stderr ---\n" + proc.stderr
             D.log_task_finish(task_id, "succeeded" if ok else "failed",
-                              (proc.stdout or proc.stderr or "")[-1500:])
+                              f"exit={proc.returncode}\n{body[-1400:]}")
         except Exception as e:  # noqa: BLE001
             D.log_task_finish(task_id, "failed", str(e))
 

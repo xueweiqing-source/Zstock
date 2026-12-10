@@ -24,6 +24,12 @@ services:
       # 浏览器登录后根本不会带上这个 cookie → 所有接口 401，一直停在登录页。
       # 用 `${VAR-default}`（单横线）而不是 `${VAR:-default}`，空值才能覆盖默认。
       SF_URL_PREFIX: "${SF_URL_PREFIX-/forecast}"
+      # 可信反代 IP/CIDR（PRD §12.3）。**默认空 = 不信任任何 X-Forwarded-For**，
+      # 登录锁定按 TCP 对端计，伪造头无法绕过。经 nginx 反代部署时在 .env 配置
+      # 反代自身地址（宿主机 nginx + 端口映射 → 填 docker 网关，如 172.21.0.1；
+      # 查法：docker network inspect zstock_net 的 Gateway）。
+      # 配套：边缘 nginx 用覆盖式 XFF $remote_addr（见 deploy/nginx-forecast.conf）。
+      SF_TRUSTED_PROXIES: "${SF_TRUSTED_PROXIES:-}"
       PYTHONUNBUFFERED: "1"
       # 时区：镜像默认 UTC。业务时间统一走 config.now_bj()，但容器 TZ 也钉住，
       # 免得日志时间戳、`docker compose exec date`、cron 调度和业务口径对不上。

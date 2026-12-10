@@ -179,8 +179,7 @@ def save_run(result: Dict[str, Any]) -> None:
             INSERT INTO runs (run_id, generated_at, weekday, news_window,
                               market_trend, market_score, market_factors, market_risks,
                               sentiment_score, sentiment_label, news_count, stock_count, notes,
-                              is_trading_day, skipped_reason)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+
             ON DUPLICATE KEY UPDATE
                 generated_at=VALUES(generated_at), weekday=VALUES(weekday),
                 news_window=VALUES(news_window), market_trend=VALUES(market_trend),
@@ -1219,6 +1218,34 @@ def recent_task_logs(task_name: str = "", limit: int = 50) -> List[Dict]:
         return _rows(_exec(conn, sql, tuple(params)))
 
 
+def seconds_since_last_task(task_names: List[str], within_sec: int) -> Dict[str, int]:
+    """各任务最近一次启动距今多少秒（只取 within_sec 窗口内的）。
+
+    手动重跑限流用它落库判定，**不能只靠进程内存**：gunicorn 配了
+    `--max-requests 10`，worker 每十来个请求就重启一次，内存字典随之清零，
+    「5 分钟限流」会被无声绕过（多 worker 部署时更是各算各的）。
+    task_logs 已有 (task_name, started_at) 索引，这里走索引取每个名字的 MAX。
+    """
+    if not task_names:
+        return {}
+    ph = ",".join(["%s"] * len(task_names))
+    sql = f"""SELECT task_name,
+                     TIMESTAMPDIFF(SECOND, MAX(started_at), NOW()) AS age
+                FROM task_logs
+               WHERE task_name IN ({ph})
+                 AND started_at IS NOT NULL
+                 AND started_at >= NOW() - INTERVAL %s SECOND
+               GROUP BY task_name"""
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, sql, tuple(task_names) + (int(within_sec),)))
+    out: Dict[str, int] = {}
+    for r in rows:
+        age = r.get("age")
+        if age is not None and 0 <= int(age) < int(within_sec):
+            out[r["task_name"]] = int(age)
+    return out
+
+
 # ============================================================
 # 预测栏：服务端分页 / 筛选 / 排序（PRD §5.3）
 # ============================================================
@@ -1714,6 +1741,28 @@ def delete_bt_run(run_id: int) -> bool:
     with get_conn() as conn:
         cur = _exec(conn, "DELETE FROM bt_runs WHERE id=%s", (run_id,))
         return bool(cur.rowcount)
+
+
+def prune_bt_runs(keep: int) -> int:
+    """回测保留策略（PRD §9.2）：只保留最近 keep 条**终态**任务，返回删除数。
+
+    - pending/running 永不删（正在跑/排队的任务删了就是事故）
+    - 终态按 finished_at（缺失回落 created_at）倒序保留，子表靠 CASCADE 清
+    - worker 每次完成任务后调用；keep 来自系统配置 bt_keep_runs
+    """
+    keep = max(1, int(keep))
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, """
+            SELECT id FROM bt_runs
+             WHERE status IN ('succeeded', 'failed')
+             ORDER BY COALESCE(finished_at, created_at) DESC, id DESC
+             LIMIT 18446744073709551615 OFFSET %s""", (keep,)))
+        ids = [int(r["id"]) for r in rows]
+        if not ids:
+            return 0
+        ph = ",".join(["%s"] * len(ids))
+        cur = _exec(conn, f"DELETE FROM bt_runs WHERE id IN ({ph})", tuple(ids))
+        return cur.rowcount or 0
 
 
 def requeue_stale_bt_runs(timeout_min: int = 30) -> int:

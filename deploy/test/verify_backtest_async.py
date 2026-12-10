@@ -134,6 +134,9 @@ def clean(D):
         cur.execute("DELETE FROM klines WHERE code IN (%s,%s)", (FIX[0][0], FIX[1][0]))
         cur.execute("DELETE FROM predictions WHERE run_id LIKE %s", (RUN_ID_PREFIX + "%",))
         cur.execute("DELETE FROM bt_runs")
+        # 手动重跑限流以 task_logs 落库时间判定（不再靠进程内存），
+        # 不清掉上轮的 manual_* 记录，本轮首次触发就会被 429。
+        cur.execute("DELETE FROM task_logs WHERE task_name LIKE %s", ("manual\\_%",))
 
 
 def main() -> int:  # noqa: PLR0915
@@ -518,6 +521,47 @@ def main() -> int:  # noqa: PLR0915
           all(k in tb for k in ("logs", "backtest_queue", "whitelist")), str(list(tb))[:140])
     check("一：白名单含 run_pipeline",
           "run_pipeline" in (tb.get("whitelist") or []), str(tb.get("whitelist")))
+    # §9.3 前端按 whitelist/tasks 渲染按钮：dao 类不能被过滤掉，否则漏按钮
+    check("白名单含 dao 类 requeue_backtests",
+          "requeue_backtests" in (tb.get("whitelist") or []), str(tb.get("whitelist")))
+    check("tasks 元信息覆盖全部白名单",
+          {x["name"] for x in (tb.get("tasks") or [])} == set(tb.get("whitelist") or []),
+          str(tb.get("tasks"))[:160])
+    check("tasks 每项带 label/kind/note",
+          all(all(k in x for k in ("label", "kind", "note"))
+              for x in (tb.get("tasks") or [])), str(tb.get("tasks"))[:160])
+    check("kind 区分子进程与 dao",
+          {x["name"]: x["kind"] for x in (tb.get("tasks") or [])}.get("requeue_backtests") == "dao"
+          and {x["name"]: x["kind"] for x in (tb.get("tasks") or [])}.get("run_pipeline") == "subprocess",
+          str(tb.get("tasks"))[:160])
+    check("下发 cooldown_sec 供前端如实标注",
+          tb.get("cooldown_sec") == 300, str(tb.get("cooldown_sec")))
+    check("log_labels 覆盖实际写入的任务名",
+          all(k in (tb.get("log_labels") or {})
+              for k in ("pipeline", "worker_heartbeat", "backtest_run",
+                        "sync_stock_master", "sync_calendar")),
+          str(list(tb.get("log_labels") or {})))
+    check("cooldown_left 为 dict", isinstance(tb.get("cooldown_left"), dict),
+          str(tb.get("cooldown_left")))
+    # 限流必须落库判定：gunicorn --max-requests 10 会频繁重启 worker，
+    # 纯内存字典会被清零 → 5 分钟限流形同虚设。
+    from app.blueprints import backtest as BT
+    check("不再有进程内存限流字典",
+          not hasattr(BT, "_task_last_run"), "发现 _task_last_run 残留")
+    check("db 提供落库限流查询", hasattr(D, "seconds_since_last_task"),
+          "缺 seconds_since_last_task")
+    ages = D.seconds_since_last_task(["__no_such_task__"], 300)
+    check("不存在的任务返回空 ages", ages == {}, str(ages))
+    _tid = D.log_task_start("manual___probe__", {})
+    D.log_task_finish(_tid, "succeeded", "probe")
+    ages2 = D.seconds_since_last_task(["manual___probe__"], 300)
+    check("刚落库的任务 age 在窗口内",
+          0 <= ages2.get("manual___probe__", -1) < 300, str(ages2))
+    check("窗口外查询返回空",
+          D.seconds_since_last_task(["manual___probe__"], 0) == {},
+          str(D.seconds_since_last_task(["manual___probe__"], 0)))
+    with D.get_conn() as _c:
+        D._exec(_c, "DELETE FROM task_logs WHERE task_name=%s", ("manual___probe__",))
 
     r = cli.post("/api/tasks/rm_-rf/run", headers=H, json={})
     check("非白名单任务 400", r.status_code == 400, str(r.status_code))
@@ -526,6 +570,22 @@ def main() -> int:  # noqa: PLR0915
     check("白名单任务触发 200", r.status_code == 200, str(r.status_code))
     r2 = cli.post("/api/tasks/requeue_backtests/run", headers=H, json={})
     check("同一任务 5 分钟内限流 429", r2.status_code == 429, str(r2.status_code))
+    b2 = r2.get_json() or {}
+    check("429 带 throttled 与剩余秒数文案",
+          b2.get("throttled") is True and "后再试" in (b2.get("message") or ""), str(b2))
+    # 限流是「按任务」而非全局：另一个任务此刻仍应可触发
+    tb2 = (cli.get("/api/tasks").get_json() or {})
+    check("cooldown_left 记下刚触发的任务",
+          (tb2.get("cooldown_left") or {}).get("requeue_backtests", 0) > 0,
+          str(tb2.get("cooldown_left")))
+    check("未触发过的任务不在 cooldown_left",
+          "sync_calendar" not in (tb2.get("cooldown_left") or {}),
+          str(tb2.get("cooldown_left")))
+    # 筛选参数真实生效
+    tb3 = (cli.get("/api/tasks?task_name=__no_such_task__").get_json() or {})
+    check("task_name 筛选无匹配返回空 logs", tb3.get("logs") == [], str(tb3.get("logs"))[:120])
+    tb4 = (cli.get("/api/tasks?limit=1").get_json() or {})
+    check("limit 参数生效", len(tb4.get("logs") or []) <= 1, str(len(tb4.get("logs") or [])))
 
     clean(D)
 

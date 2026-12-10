@@ -119,6 +119,13 @@ def run_one(run: dict) -> bool:
         log.info("任务 #%s 完成：%s", run_id, msg)
         if task_id:
             D.log_task_finish(task_id, "succeeded", msg)
+        # 保留策略（PRD §9.2）：完成任务后修剪超量终态任务；失败不拦主流程
+        try:
+            pruned = D.prune_bt_runs(int(C.load_system_config()["bt_keep_runs"]))
+            if pruned:
+                log.info("回测保留策略：已清理 %d 条超量历史任务", pruned)
+        except Exception as e:  # noqa: BLE001
+            log.warning("回测保留清理跳过: %s", e)
         return True
     except Exception as e:  # noqa: BLE001
         elapsed = time.time() - t0

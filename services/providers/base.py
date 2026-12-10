@@ -310,6 +310,30 @@ def first_ok(*fns: Callable[[], Any], non_empty: Optional[Callable[[Any], bool]]
 
 
 # ============================================================
+# 数据源开关（PRD §9.2：单源故障时手动摘除）
+# ============================================================
+
+def source_gate(name: str, empty: Any):
+    """装饰器：源被手动摘除时短路返回 empty，不发外网请求。
+
+    摘除 ≠ 故障：不重试、不计熔断，直接走调用方既有降级链
+    （备源 / 缓存 stale / 如实标缺口）。每次调用现读配置，
+    Web 保存后下一次请求即生效，无需重启。
+    """
+    def deco(fn):
+        import functools
+
+        @functools.wraps(fn)
+        def wrapped(*args, **kwargs):
+            if not C.source_enabled(name):
+                log.info("数据源 %s 已手动摘除，短路 %s", name, fn.__name__)
+                return empty() if callable(empty) else empty
+            return fn(*args, **kwargs)
+        return wrapped
+    return deco
+
+
+# ============================================================
 # 工具
 # ============================================================
 

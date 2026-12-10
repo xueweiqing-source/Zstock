@@ -24,7 +24,7 @@ from typing import Dict, List
 from xml.etree import ElementTree
 
 import config as C
-from services.providers.base import http, now_iso
+from services.providers.base import http, now_iso, source_gate
 
 log = logging.getLogger("providers.rss")
 
@@ -93,6 +93,7 @@ def _text(item, tag: str) -> str:
     return (el.text or "").strip()
 
 
+@source_gate("rss", [])
 def fetch_feed(source: str, url: str, limit: int = 20) -> List[dict]:
     """抓单个 RSS 源。失败返回 []（不抛异常，由调用方做源级隔离）"""
     text = http.get(url)
@@ -119,6 +120,8 @@ def _ts_key(item: dict) -> float:
     return 0.0
 
 
+@source_gate("rss", lambda: {"items": [], "failed_sources": ["国外 RSS（已手动摘除）"],
+                             "total_fetched": 0, "fetched_at": now_iso()})
 def fetch_foreign_news(per_source: int = 10, total: int = 10) -> Dict[str, object]:
     """国外 TOP N 新闻，源级隔离 + 多源互备。
 

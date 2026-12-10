@@ -1,10 +1,13 @@
-"""配置管理 API：规则阈值 + LLM 配置
+"""配置管理 API：规则阈值 + LLM 配置 + 系统配置
 
 2.0 已落地（PRD §8.1 / §9）：
 - 43 项规则阈值的权威源是 indicator_versions（rule 组），完整编辑/版本/回滚
   入口在「回测管理 → 指标管理」（/api/indicators）。
 - 本文件的 rules 读写经 config.load_rules/save_rules 间接走库：
   保存 = 生成新版本并激活（带校验），不再是无校验的文件覆盖。
+- 系统配置（§9.2）：GET/POST /api/settings/system。可写项全部真实生效
+  （刷新间隔下发前端 / 新闻调度现读 / 保留策略清理 / 数据源开关短路 provider）；
+  cron 类时间由宿主机 crontab 管理，只作只读信息展示，不做假可写。
 """
 from __future__ import annotations
 
@@ -77,6 +80,40 @@ def api_settings_save():
             "model": (llm_in.get("model") or "").strip() or "deepseek-chat",
         })
     return jsonify({"ok": True, "rules": C.load_rules()})
+
+
+# ============================================================
+# 系统配置（PRD §9.2）
+# ============================================================
+
+@bp.route("/api/settings/system", methods=["GET"])
+@login_required
+def api_system_get():
+    return jsonify({
+        "system": C.load_system_config(),
+        "defaults": C.DEFAULT_SYSTEM,
+        "limits": {k: list(v) for k, v in C.SYSTEM_LIMITS.items()},
+        # cron 类调度由宿主机 crontab 管理，只读展示（容器内改不了宿主机调度）
+        "schedules": C.SYSTEM_SCHEDULE_INFO,
+        "schedule_note": "以上定时任务由宿主机 crontab 管理（deploy/install-docker.sh 写入），"
+                         "修改时间需在服务器上调整 crontab；页面内不提供编辑以免给出假能力。",
+    })
+
+
+@bp.route("/api/settings/system", methods=["POST"])
+@login_required
+@csrf_required
+def api_system_save():
+    data = request.get_json(silent=True) or {}
+    try:
+        cfg = C.save_system_config(data)
+    except ValueError as e:
+        return jsonify({"error": "validation_failed", "message": str(e),
+                        "errors": C.validate_system_config(data)}), 422
+    except Exception as e:  # noqa: BLE001
+        return jsonify({"error": "save_failed", "message": str(e)}), 500
+    return jsonify({"ok": True, "system": cfg,
+                    "message": "系统配置已保存（刷新间隔/新闻调度/源开关即时生效，无需重启）"})
 
 
 def _test_llm_connection(cfg: dict):

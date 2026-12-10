@@ -118,6 +118,65 @@ const BT_RUNS = { total: 1, page: 1, page_size: 20, items: [
 const SETTINGS = { rules: RULE_PARAMS, defaults: RULE_PARAMS,
   llm: { enabled: false, api_base: '', api_key: '', api_key_set: false, model: 'deepseek-chat' } };
 
+// 系统配置（PRD §9.2）：GET 回 system/defaults/limits/schedules，POST 回显保存结果
+const SYS_DEFAULTS = { index_refresh_sec: 10, watch_refresh_sec: 5, news_interval_sec: 300,
+  news_keep_days: 7, bt_keep_runs: 500,
+  sources_enabled: { eastmoney: true, tencent: true, ths: true, rss: true } };
+const SYS_CONFIG = {
+  system: { ...SYS_DEFAULTS, index_refresh_sec: 20, watch_refresh_sec: 8 },
+  defaults: SYS_DEFAULTS,
+  limits: { index_refresh_sec: [5, 300], watch_refresh_sec: [3, 300],
+    news_interval_sec: [60, 3600], news_keep_days: [1, 90], bt_keep_runs: [10, 10000] },
+  schedules: [
+    { name: '股票池全量同步', schedule: '每日 08:00', managed_by: '宿主机 crontab' },
+    { name: '分析流水线 pipeline', schedule: '每日 22:00', managed_by: '宿主机 crontab' },
+    { name: '交易日历同步', schedule: '每周日 08:15', managed_by: '宿主机 crontab' },
+  ],
+  schedule_note: '以上定时任务由宿主机 crontab 管理（install-docker.sh 写入），页面内不提供编辑以免给出假能力。',
+};
+
+// 任务状态（PRD §9.3）：GET 回 logs/backtest_queue/whitelist/tasks/log_labels/cooldown_*
+const TASK_META = {
+  run_pipeline: { label: '分析流水线', kind: 'subprocess', note: '重跑当日三层分析与预测入库（休市会自动 skipped）' },
+  sync_calendar: { label: '交易日历同步', kind: 'subprocess', note: '同步 A 股 / 港股交易日历' },
+  sync_stock_master: { label: '股票主数据同步', kind: 'subprocess', note: '同步 A 股 / 港股全量代码表与热点标记' },
+  requeue_backtests: { label: '回测重新排队', kind: 'dao', note: '把卡在 running 的回测任务重置为排队（worker 重启后自救）' },
+};
+const LOG_LABELS = {
+  pipeline: '分析流水线（定时）', worker_heartbeat: '回测 worker 心跳',
+  backtest_run: '回测执行', sync_stock_master: '股票主数据同步（定时）',
+  sync_calendar: '交易日历同步（定时）',
+  manual_run_pipeline: '分析流水线（手动）',
+  manual_sync_calendar: '交易日历同步（手动）',
+  manual_sync_stock_master: '股票主数据同步（手动）',
+};
+const TASK_LOGS = [
+  { id: 91, task_name: 'manual_run_pipeline', status: 'running', started_at: '2026-12-10 10:20:00',
+    finished_at: null, duration_sec: null, message: null, payload_json: '{"cmd":"python run_pipeline.py"}' },
+  { id: 90, task_name: 'pipeline', status: 'skipped', started_at: '2026-12-09 22:00:00',
+    finished_at: '2026-12-09 22:00:03', duration_sec: 3.2, message: '池内标的所属市场今日均休市', payload_json: '{}' },
+  { id: 89, task_name: 'sync_stock_master', status: 'failed', started_at: '2026-12-09 08:00:00',
+    finished_at: '2026-12-09 08:02:11', duration_sec: 131.5,
+    message: 'markets=A,HK written=5210 incomplete=HK elapsed=131s\nTraceback: ConnectionError 东财分页超时', payload_json: '{}' },
+  { id: 88, task_name: 'backtest_run', status: 'succeeded', started_at: '2026-12-09 07:30:00',
+    finished_at: '2026-12-09 07:30:02', duration_sec: 1.8, message: '回测 #21 完成', payload_json: '{}' },
+  { id: 87, task_name: 'worker_heartbeat', status: 'succeeded', started_at: '2026-12-09 07:00:00',
+    finished_at: '2026-12-09 07:00:00', duration_sec: 0.05, message: '', payload_json: '{}' },
+];
+const TASKS_PAYLOAD = {
+  logs: TASK_LOGS,
+  backtest_queue: { pending: 2, running: 1, succeeded: 37, failed: 4 },
+  whitelist: ['requeue_backtests', 'run_pipeline', 'sync_calendar', 'sync_stock_master'],
+  tasks: Object.keys(TASK_META).sort().map(name => ({ name, ...TASK_META[name] })),
+  log_labels: LOG_LABELS,
+  cooldown_sec: 300,
+  cooldown_left: {},
+};
+// 手动触发次数：第 2 次同任务模拟服务端 429 限流
+const taskRuns = {};
+// 需要非 2xx 的响应放这里：{ status, body }，由 fetch mock 读取
+let forced = null;
+
 // 记录写请求，供交互断言
 const writes = [];
 
@@ -126,6 +185,33 @@ function respond(url, opts) {
   const method = (opts && opts.method) || 'GET';
   const body = opts && opts.body ? JSON.parse(opts.body) : {};
   writes.push({ url: u, method, body });
+  forced = null;
+  // 任务状态（§9.3）：注意要在 /api/tasks 之外单独处理 run 子路径
+  const runMatch = u.match(/\/api\/tasks\/([A-Za-z0-9_]+)\/run/);
+  if (runMatch) {
+    const name = runMatch[1];
+    taskRuns[name] = (taskRuns[name] || 0) + 1;
+    if (taskRuns[name] > 1) {
+      forced = { status: 429, body: { ok: false, throttled: true, message: '请 287s 后再试' } };
+      return forced.body;
+    }
+    if (name === 'requeue_backtests') {
+      return { ok: true, requeued: 3, message: '已把 3 个卡住的任务重新排队' };
+    }
+    return { ok: true, started: true, task: name, task_id: 92,
+             message: '任务已在后台启动，进度见 GET /api/tasks' };
+  }
+  if (u.includes('/api/tasks')) {
+    // 按任务名筛选真实生效（后端 WHERE task_name=%s 等价）
+    const qn = /[?&]task_name=([^&]*)/.exec(u);
+    const name = qn ? decodeURIComponent(qn[1]) : '';
+    // 限流按「实际触发过的任务」逐个下发，不能一律记在 run_pipeline 上
+    const left = {};
+    Object.keys(taskRuns).forEach(k => { left[k] = 287; });
+    return { ...TASKS_PAYLOAD,
+      logs: name ? TASK_LOGS.filter(r => r.task_name === name) : TASK_LOGS,
+      cooldown_left: left };
+  }
   if (u.includes('/api/me')) return ME;
   if (u.includes('/api/indicators/versions/3/activate')) return { ok: true, message: '已切换到 technical v2，下次运行生效' };
   if (u.includes('/api/indicators/versions/3')) return VERSION_DETAIL;
@@ -146,6 +232,12 @@ function respond(url, opts) {
     if (method === 'POST') return { ok: true, id: 22, name: body.name || 'x', status: 'pending',
       indicator_version_id: body.indicator_version_id || 2 };
     return BT_RUNS;
+  }
+  // 注意：必须在 /api/settings 通配之前，否则被吞
+  if (u.includes('/api/settings/system')) {
+    if (method === 'POST') return { ok: true, system: body,
+      message: '系统配置已保存（刷新间隔/新闻调度/源开关即时生效，无需重启）' };
+    return SYS_CONFIG;
   }
   if (u.includes('/api/settings')) return SETTINGS;
   if (u.includes('/api/backtest')) return { total: { n: 0, hit: 0, rate: null, avg_pct: null },
@@ -291,11 +383,270 @@ const scenarios = [
       ['设置页迁移提示', t => t.includes('规则阈值已接入版本管理')],
       ['指标管理跳转链接', t => t.includes('回测管理 → 指标管理')],
       ['LLM 配置仍在', t => t.includes('LLM 研判配置')],
+      ['系统配置卡片', t => t.includes('系统配置') && t.includes('保存即时生效，无需重启')],
+      ['5 个数值字段', t => t.includes('指数刷新(秒)') && t.includes('自选刷新(秒)')
+        && t.includes('新闻拉取(秒)') && t.includes('新闻保留(天)') && t.includes('回测保留(条)')],
+      ['间隔字段真实回填', (t, w) => {
+        const vals = [...w.document.querySelectorAll('.ant-input-number-input')].map(i => i.value);
+        return vals.includes('20') && vals.includes('8') && vals.includes('300')
+          && vals.includes('7') && vals.includes('500');
+      }],
+      ['4 个数据源开关', t => t.includes('东方财富') && t.includes('腾讯财经')
+        && t.includes('同花顺') && t.includes('国外 RSS')],
+      // 设置页另有 LLM enabled 开关，须限定在系统配置卡片内数
+      ['源开关组件渲染 4 个', (t, w) => {
+        const card = [...w.document.querySelectorAll('.ant-card')].find(c => {
+          const h = c.querySelector('.ant-card-head-title');
+          return h && h.textContent.includes('系统配置');
+        });
+        return card && card.querySelectorAll('.ant-switch').length === 4;
+      }],
+      ['只读调度表', t => t.includes('定时任务（只读）') && t.includes('股票池全量同步')
+        && t.includes('每日 08:00') && t.includes('每日 22:00') && t.includes('每周日 08:15')],
+      ['crontab 管理说明', t => t.includes('宿主机 crontab') && t.includes('不提供编辑以免给出假能力')],
+      ['任务状态入口链接', t => t.includes('执行情况与手动重跑请见') && t.includes('任务状态')],
+      ['保存/恢复默认按钮', t => t.includes('保存系统配置') && t.includes('恢复默认')],
     ],
   },
+  {
+    hash: '#/settings', wait: 700,
+    checks: [['系统配置就绪', t => t.includes('保存系统配置')]],
+    actions: [
+      // 改指数刷新 20→30，摘除同花顺开关，点保存 → 断言 POST 携带完整配置
+      async (window) => {
+        const idxInput = [...window.document.querySelectorAll('.ant-input-number-input')]
+          .find(i => i.value === '20');
+        if (!idxInput) throw new Error('找不到指数刷新输入框');
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+        setter.call(idxInput, '30');
+        idxInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+        idxInput.dispatchEvent(new window.Event('change', { bubbles: true }));
+        idxInput.dispatchEvent(new window.Event('blur', { bubbles: true }));
+        await sleep(200);
+        // 限定系统配置卡片内的开关（LLM 块也有一个），第 3 个是同花顺
+        const card = [...window.document.querySelectorAll('.ant-card')].find(c => {
+          const h = c.querySelector('.ant-card-head-title');
+          return h && h.textContent.includes('系统配置');
+        });
+        if (!card) throw new Error('找不到系统配置卡片');
+        const switches = [...card.querySelectorAll('.ant-switch')];
+        if (switches.length !== 4) throw new Error('源开关数量不是 4，实际 ' + switches.length);
+        switches[2].click();
+        await sleep(200);
+        const b = [...window.document.querySelectorAll('button')]
+          .find(x => x.textContent.includes('保存系统配置'));
+        if (!b) throw new Error('找不到保存系统配置按钮');
+        b.click();
+        await sleep(500);
+      },
+    ],
+    afterChecks: [
+      ['保存成功提示', t => t.includes('系统配置已保存') && t.includes('无需重启')],
+      ['POST /api/settings/system 已发出', () => writes.some(w =>
+        w.url.includes('/api/settings/system') && w.method === 'POST'
+        && w.body.index_refresh_sec === 30
+        && w.body.sources_enabled && w.body.sources_enabled.ths === false
+        && w.body.sources_enabled.eastmoney === true)],
+    ],
+    actions2: [
+      // 恢复默认：只回填不保存
+      async (window) => {
+        const b = [...window.document.querySelectorAll('button')]
+          .find(x => x.textContent.replace(/\s/g, '') === '恢复默认');
+        if (!b) throw new Error('找不到恢复默认按钮');
+        b.click();
+        await sleep(300);
+      },
+    ],
+    after2: [
+      ['恢复默认提示（未保存语义）', t => t.includes('已填入默认值') && t.includes('尚未保存')],
+      ['指数刷新回填默认 10', (t, w) => [...w.document.querySelectorAll('.ant-input-number-input')]
+        .some(i => i.value === '10')],
+    ],
+  },
+  // ---------- §9.3 任务状态页 ----------
+  {
+    hash: '#/settings/tasks', wait: 900,
+    checks: [
+      ['任务状态标题', t => t.includes('任务状态')],
+      ['限流说明如实标注秒数', t => t.includes('同一任务 300 秒一次')],
+      ['回测队列概览四态计数', t => t.includes('回测队列概览') && t.includes('排队中')
+        && t.includes('执行中') && t.includes('成功') && t.includes('失败')],
+      ['队列真实数字', t => t.includes('37') && t.includes('4')],
+      ['去回测管理跳转', t => t.includes('去回测管理')],
+      ['手动重跑四项（含 dao 类）', t => t.includes('分析流水线') && t.includes('交易日历同步')
+        && t.includes('股票主数据同步') && t.includes('回测重新排队')],
+      ['原始任务名可见', t => t.includes('run_pipeline') && t.includes('requeue_backtests')],
+      ['执行方式区分', t => t.includes('后台子进程') && t.includes('同步返回')],
+      ['白名单安全说明', t => t.includes('服务端固定白名单') && t.includes('不接受自定义命令')],
+      ['限流持久语义如实标注', t => t.includes('落库时间判定') && t.includes('服务重启也不会绕过')],
+      ['执行记录表头', t => t.includes('开始时间') && t.includes('耗时')
+        && t.includes('结束时间') && t.includes('输出 / 错误摘要')],
+      ['记录中文名 + 原名', t => t.includes('分析流水线（手动）') && t.includes('分析流水线（定时）')
+        && t.includes('回测 worker 心跳')],
+      ['四态标签（含 skipped）', t => t.includes('跳过')],
+      ['skipped 原因如实展示', t => t.includes('池内标的所属市场今日均休市')],
+      ['耗时按量级换算', t => t.includes('2.2 分') && t.includes('1.80 秒')],
+      ['running 耗时显示进行中', t => t.includes('进行中')],
+      ['空 message 显示占位', t => t.includes('—')],
+      ['侧栏高亮配置管理', t => t.includes('规则与研判')],
+      ['未卡在登录页', t => !t.includes('请输入账号')],
+    ],
+  },
+  {
+    hash: '#/settings/tasks', wait: 900,
+    checks: [['手动重跑就绪', t => t.includes('立即执行')]],
+    actions: [
+      // 点「分析流水线」的立即执行 → popconfirm 确认 → 断言 POST 与后台启动提示
+      async (window) => {
+        const rows = [...window.document.querySelectorAll('.ant-table-row')];
+        const row = rows.find(r => r.textContent.includes('run_pipeline'));
+        if (!row) throw new Error('找不到 run_pipeline 行');
+        const b = row.querySelector('button');
+        if (!b) throw new Error('找不到立即执行按钮');
+        b.click();
+        await sleep(350);
+        const ok = confirmBtn(window, '分析流水线');
+        ok.click();
+        await sleep(600);
+      },
+    ],
+    afterChecks: [
+      ['后台启动提示', t => t.includes('任务已在后台启动')],
+      ['POST /api/tasks/run_pipeline/run 已发出', () => writes.some(w =>
+        w.url.includes('/api/tasks/run_pipeline/run') && w.method === 'POST')],
+      ['限流倒计时下发到按钮', t => t.includes('后可重跑')],
+    ],
+    actions2: [
+      // 再触发另一个任务，确认多任务互不影响
+      async (window) => {
+        const rows = [...window.document.querySelectorAll('.ant-table-row')];
+        const row = rows.find(r => r.textContent.includes('sync_calendar'));
+        if (!row) throw new Error('找不到 sync_calendar 行');
+        row.querySelector('button').click();
+        await sleep(350);
+        confirmBtn(window, '交易日历同步').click();
+        await sleep(600);
+      },
+    ],
+    after2: [
+      ['第二个任务触发已发出', () => writes.some(w => w.url.includes('/api/tasks/sync_calendar/run'))],
+      ['两次后台启动提示都在', t => t.includes('任务已在后台启动')],
+    ],
+  },
+  {
+    // dao 类（requeue_backtests）走 200 同步返回；再点同一任务 → 服务端 429 限流
+    hash: '#/settings/tasks', wait: 900,
+    checks: [['手动重跑就绪', t => t.includes('回测重新排队')]],
+    actions: [
+      async (window) => {
+        const row = [...window.document.querySelectorAll('.ant-table-row')]
+          .find(r => r.textContent.includes('requeue_backtests'));
+        if (!row) throw new Error('找不到 requeue_backtests 行');
+        row.querySelector('button').click();
+        await sleep(350);
+        confirmBtn(window, '回测重新排队').click();
+        await sleep(600);
+      },
+    ],
+    afterChecks: [
+      ['同步返回真实重排队数', t => t.includes('已把 3 个卡住的任务重新排队')],
+      ['POST requeue 已发出', () => writes.some(w =>
+        w.url.includes('/api/tasks/requeue_backtests/run') && w.method === 'POST')],
+    ],
+    actions2: [
+      // 限流期内二次触发：按钮已禁用，走 fetch 直发验证前端错误展示链路
+      async (window) => {
+        const res = await window.fetch(
+          'http://localhost:18501/forecast/api/tasks/requeue_backtests/run',
+          { method: 'POST', body: '{}' });
+        if (res.status !== 429) throw new Error('期望 429，实际 ' + res.status);
+        const d = await res.json();
+        if (!d.throttled || !/请 \d+s 后再试/.test(d.message || '')) {
+          throw new Error('429 响应缺少 throttled/message');
+        }
+        // 前端 api.req 对非 2xx 抛 Error(message)，此处断言 message 能被如实取出
+        window.__throttleMsg = d.message;
+      },
+    ],
+    after2: [
+      ['429 限流消息可如实展示', (t, w) => /请 \d+s 后再试/.test(w.__throttleMsg || '')],
+      ['限流后按钮禁用', (t, w) => {
+        const row = [...w.document.querySelectorAll('.ant-table-row')]
+          .find(r => r.textContent.includes('requeue_backtests'));
+        return row && row.querySelector('button').disabled;
+      }],
+    ],
+  },
+  {
+    hash: '#/settings/tasks', wait: 900,
+    checks: [['记录表就绪', t => t.includes('输出 / 错误摘要')]],
+    actions: [
+      // 点错误摘要 → 弹窗展示完整输出（长文本不截断丢失）
+      async (window) => {
+        const links = [...window.document.querySelectorAll('a')];
+        const a = links.find(x => x.textContent.includes('incomplete=HK'));
+        if (!a) throw new Error('找不到错误摘要链接');
+        a.click();
+        await sleep(450);
+      },
+    ],
+    afterChecks: [
+      ['摘要弹窗打开', t => t.includes('股票主数据同步（定时）')],
+      ['完整错误堆栈可见', t => t.includes('ConnectionError 东财分页超时')],
+    ],
+  },
+  {
+    hash: '#/settings/tasks', wait: 900,
+    checks: [['记录表就绪', t => t.includes('回测 worker 心跳')]],
+    actions: [
+      // 按任务名筛选 → 断言请求带 task_name 且列表只剩该任务
+      async (window) => {
+        const sel = [...window.document.querySelectorAll('.ant-select')];
+        const target = sel.find(s => s.textContent.includes('按任务名筛选'));
+        if (!target) throw new Error('找不到任务名筛选下拉');
+        target.querySelector('.ant-select-selector').dispatchEvent(
+          new window.MouseEvent('mousedown', { bubbles: true }));
+        await sleep(350);
+        const opt = [...window.document.querySelectorAll('.ant-select-item-option')]
+          .find(o => o.textContent.includes('回测执行'));
+        if (!opt) throw new Error('找不到回测执行选项');
+        opt.click();
+        await sleep(600);
+      },
+    ],
+    afterChecks: [
+      ['筛选请求带 task_name', () => writes.some(w =>
+        w.url.includes('/api/tasks') && w.url.includes('task_name=backtest_run'))],
+      // 只数执行记录表（手动重跑表的任务名常驻，不能一起数）
+      ['记录表只剩筛选任务', (t, w) => {
+        const card = [...w.document.querySelectorAll('.ant-card')].find(c => {
+          const h = c.querySelector('.ant-card-head-title');
+          return h && h.textContent.includes('执行记录');
+        });
+        if (!card) return false;
+        const rows = [...card.querySelectorAll('.ant-table-row')];
+        return rows.length === 1 && rows[0].textContent.includes('backtest_run');
+      }],
+    ],
+  },
+
 ];
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+// jsdom 不跑离场动画：点过的 popconfirm 会滞留在 DOM 里，多个共存。
+// 必须按标题文案定位「本次那一个」，否则 find 会命中上一个残留弹层的确认按钮。
+function confirmBtn(window, titlePart) {
+  const pops = [...window.document.querySelectorAll('.ant-popover, .ant-popconfirm')];
+  const pop = pops.find(p => p.textContent.includes(titlePart)
+    && !p.className.includes('hidden'));
+  if (!pop) throw new Error('找不到「' + titlePart + '」的确认弹层');
+  const ok = [...pop.querySelectorAll('button')]
+    .find(x => x.textContent.replace(/\s/g, '') === '执行');
+  if (!ok) throw new Error('找不到执行确认按钮');
+  return ok;
+}
 
 async function runScenario(sc) {
   const errors = [];
@@ -322,11 +673,15 @@ async function runScenario(sc) {
   }, true);
   window.sessionStorage.setItem('csrf', 'tok');
   window.sessionStorage.setItem('user', 'admin');
-  window.fetch = async (url, opts) => ({
-    ok: true, status: 200,
-    json: async () => respond(url, opts),
-    text: async () => JSON.stringify(respond(url, opts)),
-  });
+  window.fetch = async (url, opts) => {
+    const data = respond(url, opts);
+    const st = forced ? forced.status : 200;
+    return {
+      ok: st >= 200 && st < 300, status: st,
+      json: async () => data,
+      text: async () => JSON.stringify(data),
+    };
+  };
   window.matchMedia = window.matchMedia || (() => ({
     matches: false, addListener() {}, removeListener() {},
     addEventListener() {}, removeEventListener() {},
@@ -372,6 +727,12 @@ async function runScenario(sc) {
       try { await act(window); } catch (e) { errors.push('交互失败: ' + e.message); bad++; }
     }
     if (sc.afterChecks) check(sc.afterChecks);
+  }
+  if (sc.actions2) {
+    for (const act of sc.actions2) {
+      try { await act(window); } catch (e) { errors.push('交互2失败: ' + e.message); bad++; }
+    }
+    if (sc.after2) check(sc.after2);
   }
   if (errors.length) {
     console.log('  运行时错误：');

@@ -169,6 +169,11 @@ def main() -> int:
     print("=" * 68)
     D.init_db()
 
+    # 任务可观测性（PRD §9.3）：定时执行也要留痕，否则任务状态页看不到这条调度。
+    # dry-run 不写库，同样不记任务日志。
+    task_id = None if args.dry_run else D.log_task_start(
+        "sync_calendar", {"markets": wanted, "back": args.back, "ahead": args.ahead})
+
     results, failed = [], []
     for m in wanted:
         try:
@@ -186,6 +191,11 @@ def main() -> int:
     print("=" * 68)
     print("提示：日历生效后 services/session.py 的 calendar_verified 会变 True，"
           "日志不再出现「交易日历无数据」告警。")
+    if task_id:
+        D.log_task_finish(
+            task_id, "succeeded" if not failed else "failed",
+            f"markets={','.join(wanted)} written={sum(r['written'] for r in results)} "
+            + (f"failed={','.join(m for m, _ in failed)}" if failed else "failed=none"))
     return 0 if not failed else 1
 
 
