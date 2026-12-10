@@ -128,7 +128,7 @@ Zstock 1.x 是「每日一期预测报告」系统：22:00 定时跑 pipeline（
 | `/`（无 hash） | 首页 | 前端 `location.hash` 为空时默认 `#/home`；后端 catch-all 保持返回 SPA |
 | `#/home` | 首页 | 替代原 `#/dashboard` |
 | `#/pool` | 股票池 | Tab 状态用 query/hash 参数保持可分享（如 `#/pool?tab=watch`） |
-| `#/reports`、`#/reports/<run_id>` | 报告池 / 报告详情 | 沿用现有 `/api/report/<run_id>` |
+| `#/reports`、`#/reports/<run_id>` | 报告池 / 报告详情 | `/api/runs`（含按期命中率）+ `/api/report/<run_id>`；`#/runs`、`#/report/<id>` 保留兼容别名 |
 | `#/backtest/indicators` | 指标管理 | 原「规则与研判」的规则部分迁入 |
 | `#/backtest/runs` | 回测管理 | 原「回测与准确率」升级 |
 | `#/settings` | 配置管理 | 原 LLM 配置迁入 |
@@ -140,12 +140,15 @@ Zstock 1.x 是「每日一期预测报告」系统：22:00 定时跑 pipeline（
 `#/pool`（M2）、`#/backtest/indicators|runs`（M3）、`#/settings` 子项（M4）随各里程碑落地，
 当前侧栏仍为「首页 / 报告中心 / 回测与准确率 / 规则与研判」，不做超前改名以免给出不存在的能力。
 
+**状态：报告池路由已实现（2026-12-10）** —— `#/reports` / `#/reports/<run_id>` 上线，
+`#/runs` / `#/report/<id>` 保留兼容别名，与首页预测栏双向期号联动（详见 §7）。
+
 ### 4.3 现有页面迁移映射
 
 | 1.x | 2.0 | 处理 |
 |---|---|---|
 | 仪表盘 | 首页 | 拆为指数栏/消息栏/预测栏；原"方向分布/置信度分布/大盘判断"卡片合并进预测栏顶部概览 |
-| 报告中心 | 报告池 | 原样迁移 |
+| 报告中心 | 报告池 | 逻辑原样迁移；补样本数/命中率/大盘判断列 + 期号联动（§7，已完成） |
 | 回测与准确率 | 回测管理（回测管理 + 预测对账） | 命中率对账保留为页签；新增持久化与横向对比 |
 | 规则与研判 | 指标管理（规则部分）+ 配置管理（模型部分） | 拆分 |
 | 个股工作台 | 保留 | K 线组件升级为同花顺风格后复用 |
@@ -467,6 +470,25 @@ stock_master(code, market, name, name_pinyin, name_en, currency, lot_size,
 - 报告内容优化项由用户后续提出（§14 Q8）
 
 接口沿用：`GET /api/runs`、`GET /api/report/<run_id>`、`GET /api/report/<run_id>/html`
+
+**状态：已实现（2026-12-10）**
+
+- **路由**：`#/reports` 为报告池、`#/reports/<run_id>` 直达详情；`#/runs`、`#/report/<id>`
+  保留为兼容别名（旧书签不失效），侧栏经 `menuAlias` 统一高亮「报告中心」
+- **列表列**：期号（非交易日打标）/ 生成时间 / 执行日 / **大盘判断**（无则「未研判」）/
+  综合分 / **样本数**（副行消息数）/ **命中率** / 操作（明细·预测栏·原始报告）。
+  顶部四项概览 + 「仅看已对账」筛选 + limit 30/50/100/200
+- **期号联动（双向）**：列表「预测栏」→ `#/home?run_id=<id>`，首页加载后自动选中该期；
+  首页预测栏「报告明细」→ `#/reports/<当前期>`；详情页「在首页预测栏看本期 / 回报告池」
+- **命中率口径（关键，不可含糊）**：新增 `db.run_hit_stats()` / `list_runs_with_hits()`，
+  一次 `GROUP BY` 聚合避免 N+1。三态严格区分——
+  `hit IS NULL` = **未对账** → `rate=null`，前端显示「未对账」；
+  `hit=0` = 对账了没中 → 真 `0.0%`。**分母是已对账数，不是预测总数**；
+  整体命中率**按条加权**（Σhits/Σsettled），不是各期百分比简单平均。
+  `/api/runs` 随列表下发 `hit_note` 口径说明，`/api/report/<id>` 的 `hit_stats` 与列表同源同值
+- **验收**：`deploy/test/verify_reports.py` 56/56（造数覆盖三态全形态）+
+  `deploy/test/smoke_reports_http.py` 59/59（生产库逐值对账）+
+  前端 `render-smoke-indicators.js` 新增 5 个报告池场景
 
 ---
 

@@ -29,11 +29,16 @@ def api_report(run_id: str):
     run = D.get_run(run_id)
     if not run:
         return jsonify({"error": "not_found", "message": "期号不存在"}), 404
+    # §7：详情页命中率与列表同源同口径（未对账为 None，不假报 0%）
+    hit = D.run_hit_stats([run_id]).get(run_id) or {
+        "n_pred": 0, "settled": 0, "hits": 0, "pending": 0,
+        "rate": None, "avg_pct": None}
     return jsonify({
         "run": run,
         "stocks": D.get_run_predictions(run_id),
         "market_factors": _safe_json(run.get("market_factors")),
         "market_risks": _safe_json(run.get("market_risks")),
+        "hit_stats": hit,
     })
 
 

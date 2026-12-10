@@ -235,6 +235,40 @@ const HOME_PRED = {
 const HOME_INDEX = { items: [], meta: { market_state: 'closed', label: '已收盘' } };
 const HOME_NEWS = { items: [], meta: { count: 0 } };
 
+// ---------- 报告池（§7）----------
+// 四期覆盖命中率全部真实形态：部分对账 / 全未对账 / 全对账全错(真0%) / 非交易日无预测。
+// 关键：未对账必须是 null，前端显示「未对账」；真 0% 才显示 0.0%。
+const REPORT_RUNS = [
+  { run_id: '20261210_073000', generated_at: '2026-12-10 07:30:00', weekday: '周四',
+    news_window: '当日 00:00 至 07:30', market_trend: '偏多', market_score: 66.5,
+    stock_count: 280, news_count: 12, is_trading_day: 1,
+    hit_rate: 62.5, hit_settled: 8, hit_total: 280,
+    hit_stats: { n_pred: 280, settled: 8, hits: 5, pending: 272, rate: 62.5, avg_pct: 1.82 } },
+  { run_id: '20261209_073000', generated_at: '2026-12-09 07:30:00', weekday: '周三',
+    news_window: '当日 00:00 至 07:30', market_trend: '震荡', market_score: 51.0,
+    stock_count: 279, news_count: 9, is_trading_day: 1,
+    hit_rate: null, hit_settled: 0, hit_total: 279,
+    hit_stats: { n_pred: 279, settled: 0, hits: 0, pending: 279, rate: null, avg_pct: null } },
+  { run_id: '20261208_073000', generated_at: '2026-12-08 07:30:00', weekday: '周二',
+    news_window: '当日 00:00 至 07:30', market_trend: '偏空', market_score: 38.2,
+    stock_count: 132, news_count: 7, is_trading_day: 1,
+    hit_rate: 0.0, hit_settled: 4, hit_total: 132,
+    hit_stats: { n_pred: 132, settled: 4, hits: 0, pending: 128, rate: 0.0, avg_pct: -2.5 } },
+  { run_id: '20261207_073000', generated_at: '2026-12-07 07:30:00', weekday: '周日',
+    news_window: '—（非交易日，未采集）', market_trend: null, market_score: null,
+    stock_count: 0, news_count: 0, is_trading_day: 0,
+    hit_rate: null, hit_settled: 0, hit_total: 0,
+    hit_stats: { n_pred: 0, settled: 0, hits: 0, pending: 0, rate: null, avg_pct: null } },
+];
+const HIT_NOTE = '命中率 = 已对账预测中方向命中的占比，分母是已对账数（非预测总数）。'
+  + 't+1 尚未到达或目标日无行情时为「未对账」，不计 0%。';
+function reportsPayload(u) {
+  const m = /[?&]limit=(\d+)/.exec(u);
+  const n = m ? parseInt(m[1], 10) : 50;
+  return { runs: REPORT_RUNS.slice(0, Math.max(1, Math.min(n, REPORT_RUNS.length))),
+           hit_note: HIT_NOTE };
+}
+
 // 手动触发次数：第 2 次同任务模拟服务端 429 限流
 const taskRuns = {};
 // 需要非 2xx 的响应放这里：{ status, body }，由 fetch mock 读取
@@ -300,7 +334,14 @@ function respond(url, opts) {
   if (u.includes('/api/predictions')) {
     return { ...HOME_PRED, run: { ...HOME_PRED.run, ...ENGINE_RUNS[engineMode] } };
   }
-  if (u.includes('/api/runs')) return { runs: [{ run_id: '20261210_073000', generated_at: '2026-12-10 07:30:00' }] };
+  if (u.includes('/api/report/') && !u.includes('/html')) {
+    const id = /\/api\/report\/([0-9_]+)/.exec(u);
+    const rid = id ? id[1] : '20261210_073000';
+    const row = REPORT_RUNS.find(r => r.run_id === rid) || REPORT_RUNS[0];
+    return { run: row, stocks: [], market_factors: ['测试因素'], market_risks: ['测试风险'],
+             hit_stats: row.hit_stats };
+  }
+  if (u.includes('/api/runs')) return reportsPayload(u);
   if (u.includes('/api/market/indices')) return HOME_INDEX;
   if (u.includes('/api/news')) return HOME_NEWS;
   // 注意：必须在 /api/settings 通配之前，否则被吞
@@ -810,6 +851,186 @@ const scenarios = [
       }],
     ],
     after: () => { engineMode = 'llm'; },
+  },
+
+  // ---------- §7 报告池 #/reports ----------
+  {
+    hash: '#/reports', wait: 900,
+    checks: [
+      ['报告中心标题', t => t.includes('报告中心')],
+      ['口径说明写明分母', t => t.includes('分母是已对账数')],
+      ['口径说明写明未对账不计 0%', t => t.includes('不计 0%')],
+      ['四项概览标签', t => t.includes('报告期的数') && t.includes('已对账期')
+        && t.includes('整体命中率') && t.includes('待对账')],
+      ['概览：4 期 2 期已对账', (t, w) => {
+        const items = [...w.document.querySelectorAll('.stat-item')].map(x => x.textContent);
+        return items.some(x => x.includes('报告期的数') && x.includes('4'))
+          && items.some(x => x.includes('已对账期') && x.includes('2'));
+      }],
+      // 整体命中率按条加权：(5+0)/(8+4)=41.7%，不是 (62.5+0)/2=31.3%
+      ['整体命中率按条加权 41.7%', t => t.includes('41.7%')],
+      ['不采用简单平均 31.3%', t => !t.includes('31.3%')],
+      // pending 合计 = 272 + 279 + 128 + 0 = 679，按概览卡片定位而非全页文本
+      ['待对账合计 679 条', (t, w) => {
+        const items = [...w.document.querySelectorAll('.stat-item')];
+        const it = items.find(x => {
+          const l = x.querySelector('.label');
+          return l && l.textContent.trim() === '待对账';
+        });
+        return !!it && it.querySelector('.value').textContent.trim() === '679';
+      }],
+      ['列表含命中率列', t => t.includes('命中率')],
+      ['样本数与大盘判断列', t => t.includes('样本数') && t.includes('大盘判断')],
+      ['部分对账显示 62.5%', t => t.includes('62.5%')],
+      ['未对账显示标签而非 0%', t => t.includes('未对账')],
+      ['真 0% 如实显示 0.0%', t => t.includes('0.0%')],
+      ['非交易日期标记', t => t.includes('非交易日')],
+      ['非交易日大盘显示未研判', t => t.includes('未研判')],
+      ['待结算条数副文案', t => t.includes('279 条待结算')],
+      ['三个操作入口', t => t.includes('明细') && t.includes('预测栏') && t.includes('原始报告')],
+      ['侧栏高亮报告中心', (t, w) => {
+        const sel = w.document.querySelector('.ant-menu-item-selected');
+        return !!sel && sel.textContent.includes('报告中心');
+      }],
+      ['未卡在登录页', t => !t.includes('请输入账号')],
+    ],
+    actions: [
+      async (window) => {
+        const cb = [...window.document.querySelectorAll('.ant-checkbox-wrapper')]
+          .find(x => x.textContent.includes('仅看已对账'));
+        if (!cb) throw new Error('找不到「仅看已对账」勾选框');
+        cb.querySelector('input').click();
+        await sleep(350);
+      },
+    ],
+    afterChecks: [
+      ['筛选后只剩 2 期已对账', (t, w) => {
+        const card = [...w.document.querySelectorAll('.ant-card')].find(c => {
+          const h = c.querySelector('.ant-card-head-title');
+          return h && h.textContent.includes('报告列表');
+        });
+        if (!card) return false;
+        return card.querySelectorAll('.ant-table-row').length === 2;
+      }],
+      ['筛选后无未对账行', (t, w) => {
+        const card = [...w.document.querySelectorAll('.ant-card')].find(c => {
+          const h = c.querySelector('.ant-card-head-title');
+          return h && h.textContent.includes('报告列表');
+        });
+        return !!card && !card.textContent.includes('20261209_073000');
+      }],
+    ],
+    actions2: [
+      // 点「预测栏」应带 run_id 跳首页
+      async (window) => {
+        const cb = [...window.document.querySelectorAll('.ant-checkbox-wrapper')]
+          .find(x => x.textContent.includes('仅看已对账'));
+        cb.querySelector('input').click();      // 取消筛选，恢复四期
+        await sleep(300);
+        const card = [...window.document.querySelectorAll('.ant-card')].find(c => {
+          const h = c.querySelector('.ant-card-head-title');
+          return h && h.textContent.includes('报告列表');
+        });
+        const row = [...card.querySelectorAll('.ant-table-row')]
+          .find(r => r.textContent.includes('20261209_073000'));
+        if (!row) throw new Error('找不到目标期行');
+        const link = [...row.querySelectorAll('a')].find(a => a.textContent.trim() === '预测栏');
+        if (!link) throw new Error('找不到预测栏链接');
+        link.click();
+        await sleep(600);
+      },
+    ],
+    after2: [
+      ['跳首页带 run_id', (t, w) => w.location.hash.includes('#/home')
+        && w.location.hash.includes('run_id=20261209_073000')],
+      ['首页正常渲染预测栏', t => t.includes('预测栏')],
+      ['首页选中该期', (t, w) => {
+        const sel = [...w.document.querySelectorAll('.ant-select-selection-item')]
+          .map(x => x.textContent);
+        return sel.some(x => x.includes('20261209_073000'));
+      }],
+    ],
+  },
+  {
+    // 旧路由兼容：#/runs 仍可用（旧书签不失效）
+    hash: '#/runs', wait: 900,
+    checks: [
+      ['旧 #/runs 仍渲染报告中心', t => t.includes('报告中心') && t.includes('命中率')],
+      ['旧路由侧栏仍高亮报告中心', (t, w) => {
+        const sel = w.document.querySelector('.ant-menu-item-selected');
+        return !!sel && sel.textContent.includes('报告中心');
+      }],
+    ],
+  },
+  {
+    // #/reports/<id> 直达详情 + 详情命中率与联动
+    hash: '#/reports/20261210_073000', wait: 900,
+    checks: [
+      ['直达报告详情', t => t.includes('报告详情') && t.includes('20261210_073000')],
+      ['详情含预测命中率项', t => t.includes('预测命中率')],
+      ['详情命中率与列表同值 62.5%', (t, w) => {
+        const th = [...w.document.querySelectorAll('th.ant-descriptions-item-label')]
+          .find(x => x.textContent.trim() === '预测命中率');
+        const td = th && th.nextElementSibling;
+        return !!td && td.textContent.includes('62.5%');
+      }],
+      ['详情命中分子分母', (t, w) => {
+        const th = [...w.document.querySelectorAll('th.ant-descriptions-item-label')]
+          .find(x => x.textContent.trim() === '预测命中率');
+        const td = th && th.nextElementSibling;
+        return !!td && td.textContent.includes('5/8 条');
+      }],
+      ['详情有跳首页预测栏入口', t => t.includes('在首页预测栏看本期')],
+      ['详情有回报告池入口', t => t.includes('回报告池')],
+      ['侧栏高亮报告中心', (t, w) => {
+        const sel = w.document.querySelector('.ant-menu-item-selected');
+        return !!sel && sel.textContent.includes('报告中心');
+      }],
+    ],
+  },
+  {
+    hash: '#/reports/20261209_073000', wait: 900,
+    checks: [
+      ['未对账期详情显示未对账', t => t.includes('预测命中率') && t.includes('未对账')],
+      // antd bordered descriptions 渲染为 table：th.ant-descriptions-item-label +
+      // td.ant-descriptions-item-content，没有 .ant-descriptions-item 包装元素。
+      // 必须按 label 取相邻 content，不能全页搜文本（其他单元格可能含 0.0%）。
+      ['未对账期详情不假报 0%', (t, w) => {
+        const th = [...w.document.querySelectorAll('th.ant-descriptions-item-label')]
+          .find(x => x.textContent.trim() === '预测命中率');
+        if (!th) return false;
+        const td = th.nextElementSibling;
+        if (!td || !td.classList.contains('ant-descriptions-item-content')) return false;
+        const v = td.textContent;
+        return v.includes('未对账') && !v.includes('0.0%') && !v.includes('%');
+      }],
+      ['未对账期不显示分子分母', (t, w) => {
+        const th = [...w.document.querySelectorAll('th.ant-descriptions-item-label')]
+          .find(x => x.textContent.trim() === '预测命中率');
+        const td = th && th.nextElementSibling;
+        return !!td && !td.textContent.includes('条');
+      }],
+    ],
+  },
+  {
+    // 首页反向联动：预测栏「报告明细」带当前期跳详情
+    hash: '#/home', wait: 900,
+    checks: [
+      ['首页预测栏有报告明细入口', t => t.includes('报告明细')],
+    ],
+    actions: [
+      async (window) => {
+        const b = [...window.document.querySelectorAll('button')]
+          .find(x => x.textContent.replace(/\s/g, '') === '报告明细');
+        if (!b) throw new Error('找不到报告明细按钮');
+        b.click();
+        await sleep(600);
+      },
+    ],
+    afterChecks: [
+      ['跳报告详情带当前期', (t, w) => /#\/reports\/\d{8}_\d{6}/.test(w.location.hash)],
+      ['落到详情页', t => t.includes('报告详情')],
+    ],
   },
 ];
 

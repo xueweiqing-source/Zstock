@@ -458,6 +458,67 @@ def get_run(run_id: str) -> Optional[Dict]:
         return rs[0] if rs else None
 
 
+def run_hit_stats(run_ids: Optional[List[str]] = None) -> Dict[str, Dict[str, Any]]:
+    """按期的预测对账命中率（PRD §7 报告池列表列）。
+
+    **三态必须分清，不能混成一个百分比**：
+    - `settled=0`：本期一条都没对账（t+1 还没到、或目标日无行情）→ rate=None，
+      前端显示「未对账」。这时报 0% 是假数据——没结算不等于全错。
+    - `settled>0`：rate = hit/settled，分母是**已对账数**而非预测总数，
+      否则部分对账的期会被未结算的那部分稀释。
+    - 非交易日跳过期的 predictions 本就为空 → n_pred=0，同样 rate=None。
+
+    另给 `avg_pct`（已对账标的的平均实际涨跌幅）与 `pending`（未对账条数），
+    让「为什么还没命中率」在页面上说得清。
+    """
+    sql = """SELECT run_id,
+                    COUNT(*)                  AS n_pred,
+                    SUM(hit IS NOT NULL)      AS settled,
+                    SUM(hit = 1)              AS hits,
+                    AVG(result_pct)           AS avg_pct
+               FROM predictions"""
+    params: List[Any] = []
+    if run_ids:
+        sql += " WHERE run_id IN (" + ",".join(["%s"] * len(run_ids)) + ")"
+        params = list(run_ids)
+    sql += " GROUP BY run_id"
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, sql, tuple(params)))
+    out: Dict[str, Dict[str, Any]] = {}
+    for r in rows:
+        n = int(r["n_pred"] or 0)
+        st = int(r["settled"] or 0)
+        hi = int(r["hits"] or 0)
+        avg = r["avg_pct"]
+        out[r["run_id"]] = {
+            "n_pred": n,
+            "settled": st,
+            "hits": hi,
+            "pending": n - st,
+            "rate": round(hi * 100.0 / st, 1) if st else None,
+            "avg_pct": None if avg is None else round(float(avg), 2),
+        }
+    return out
+
+
+def list_runs_with_hits(limit: int = 30) -> List[Dict]:
+    """报告池列表：runs 各期 + 按期命中率（一次聚合，不做 N+1 查询）。"""
+    runs = list_runs(limit)
+    if not runs:
+        return []
+    stats = run_hit_stats([r["run_id"] for r in runs])
+    empty = {"n_pred": 0, "settled": 0, "hits": 0, "pending": 0,
+             "rate": None, "avg_pct": None}
+    for r in runs:
+        s = stats.get(r["run_id"]) or empty
+        r["hit_stats"] = s
+        # 平铺常用字段，前端表格直接取；未对账一律 None，不填 0
+        r["hit_rate"] = s["rate"]
+        r["hit_settled"] = s["settled"]
+        r["hit_total"] = s["n_pred"]
+    return runs
+
+
 def get_report_html(run_id: str) -> Optional[str]:
     with get_conn() as conn:
         cur = _exec(conn, "SELECT html FROM reports WHERE run_id=%s", (run_id,))

@@ -21,6 +21,7 @@
 | **异步回测（2.0）** | 建任务 → `worker` 消费 → 结果持久化（`bt_metrics`/`bt_equity`/`bt_trades`/`bt_per_stock`）→ 轮询 / 横向对比。参数快照与曲线留库可复现，进度真实回写（全池按标的推进），worker 崩溃启动自愈 |
 | **任务状态（2.0，M4）** | `#/settings/tasks` 页面：执行记录（任务名/开始时间/四态状态/耗时/错误摘要全文）+ 回测队列计数 + 白名单手动重跑（固定 argv，5 分钟限流、倒计时禁用、错误如实提示）。API `GET /api/tasks`、`POST /api/tasks/<name>/run` |
 | **系统配置（2.0，M4）** | 设置页可改：指数/自选刷新间隔、新闻拉取间隔与保留天数、回测任务保留条数、四路数据源开关（东财/腾讯/同花顺/国外 RSS）。**保存即时生效无需重启**；cron 类调度时间只读展示（宿主机 crontab 管理，不做假可写） |
+| **报告池（2.0，M4）** | `#/reports`（旧 `#/runs` 兼容）：列表补样本数 / **命中率** / 大盘判断列，四项概览 + 「仅看已对账」筛选；**未对账显示「未对账」不假报 0%，分母是已对账数，整体命中率按条加权**；与首页预测栏双向期号联动 |
 | **Web 平台** | 首页 / **股票池（热门·全部 TAB + 四路搜索 + 手动同步 + K线抽屉）** / 报告中心 / 个股工作台（K 线四面板：蜡烛+量+MACD·KDJ·RSI 可切换，日/周/月）/ **回测任务（新建·进度轮询·详情·2–5 组对比视图）** / 规则与研判；旧版同步回测保留在 `#/accuracy` |
 
 ## 快速开始
@@ -371,6 +372,32 @@ API `GET /api/tasks`、`POST /api/tasks/<name>/run`（POST 带 CSRF）。
   **历史期与非交易日一律留 NULL，不回填成 `rule`** —— 那等于替库编数据。
 - 点「测试 LLM 连接」后统计自动刷新（那次测试已落库，可立刻看到耗时与结果）。
 
+### 报告池与命中率（2.0，M4，PRD §7）
+
+入口：**侧栏「报告中心」**，路由 `#/reports`；详情 `#/reports/<run_id>`。
+旧路由 `#/runs`、`#/report/<id>` **保留兼容别名**，旧书签不失效。
+API：`GET /api/runs?limit=30|50|100|200`、`GET /api/report/<run_id>`、`GET /api/report/<run_id>/html`。
+
+- **列表八列**：期号（非交易日打标）/ 生成时间 / 执行日 / 大盘判断 / 综合分 /
+  样本数（副行消息数）/ **命中率** / 操作（明细·预测栏·原始报告）。
+  顶部四项概览 + 「仅看已对账」筛选。
+- **命中率口径（关键，别读错）**：
+
+| 状态 | 库内条件 | 页面显示 | 含义 |
+|---|---|---|---|
+| 未对账 | `hit IS NULL`（settled=0） | 灰字「未对账」 | t+1 还没到 / 目标日无行情 |
+| 真 0% | 已对账但 `hits=0` | `0.0%` | 结算过了，方向全错 |
+| 部分/全部对账 | `settled>0` | `hits/settled` 百分比 | **分母是已对账数，不是预测总数** |
+
+  **没结算不等于全错**，把未对账报成 0% 就是编数据。列表同时给 `pending`（待对账条数）自证口径，
+  `/api/runs` 随响应下发 `hit_note` 说明，换个消费方也不会误读。
+- **整体命中率按「条」加权**（Σhits / Σsettled），**不是各期百分比简单平均** ——
+  各期样本量差几十倍时简单平均会严重失真。
+- **期号双向联动**：列表「预测栏」→ `#/home?run_id=<id>`（首页自动选中该期）；
+  首页预测栏「报告明细」→ `#/reports/<当前期>`；详情页另有「回报告池」入口。
+- 详情页命中率与列表**同源同值**（同一个 DAO，不另算一套）。
+- 命中率依赖 `predictions.hit` 的对账写入，**对账链路本身未改动**。
+
 ### 可调规则（43 项）
 
 三层权重、方向阈值、基本面分档、估值阈值、技术面权重、大盘广度线、回测震荡阈值等，
@@ -488,6 +515,10 @@ docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_app_
 # 统计口径/采用标记/runs 引擎四态落库/API 契约）
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_llm_stats.py
 
+# 报告池命中率（§7：造数覆盖三态全形态——未对账 null / 部分对账分母取已对账数 /
+# 全中 100% / 全错真 0.0 / 非交易日无预测；hit=0 与 NULL 严格区分）
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_reports.py
+
 # 自选池真实 HTTP 联调（打真实运行服务 + 生产库 + 真实腾讯/东财行情；
 # 自建联调数据，try/finally 清理并复核三表回到基线，不清空任何既有表）
 docker compose exec -T web python deploy/test/smoke_watchlist_http.py
@@ -503,9 +534,14 @@ docker compose exec -T web python deploy/test/smoke_tasks_http.py
 # 连通性测试用必然连不上的 127.0.0.1:9 验证失败留痕，不打外网、不产生费用、
 # 不改生产 LLM 配置；只删本轮自己写入的 llm_calls 记录）
 docker compose exec -T web python deploy/test/smoke_llm_stats_http.py
+
+# 报告池真实 HTTP 联调（§7：/api/runs 与 /api/report/<id> 的命中率与库内 GROUP BY
+# 逐值对账；全程只读业务数据，不写 runs/predictions、不触发流水线、不改配置。
+# 生产库暂无「真 0%」「部分对账」样本时如实 SKIP 并标注由造数脚本覆盖）
+docker compose exec -T web python deploy/test/smoke_reports_http.py
 ```
 
-> 四套真实 HTTP 联调**自建临时账号并在 finally 删除**，不依赖 `SF_ADMIN_PASSWORD`：
+> 五套真实 HTTP 联调**自建临时账号并在 finally 删除**，不依赖 `SF_ADMIN_PASSWORD`：
 > 生产 admin 口令可能已在页面内改过（库是唯一权威，环境变量不再匹配），
 > 脚本不会重置真实管理员口令。
 

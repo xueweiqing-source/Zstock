@@ -30,8 +30,22 @@ _RUN_FIELDS = ("run_id", "generated_at", "weekday", "market_trend", "market_scor
 @bp.route("/api/runs")
 @login_required
 def api_runs():
+    """报告池列表（PRD §7）。
+
+    带按期命中率：未对账的期 hit_rate=None（前端显示「未对账」），
+    **不返回 0** —— 没结算不等于全错。
+    """
     D.init_db()
-    return jsonify({"runs": D.list_runs(50)})
+    try:
+        limit = int(request.args.get("limit", "50"))
+    except (TypeError, ValueError):
+        limit = 50
+    limit = max(1, min(limit, 200))
+    return jsonify({
+        "runs": D.list_runs_with_hits(limit),
+        "hit_note": "命中率 = 已对账预测中方向命中的占比，分母是已对账数（非预测总数）。"
+                    "t+1 尚未到达或目标日无行情时为「未对账」，不计 0%。",
+    })
 
 
 @bp.route("/api/predictions")
