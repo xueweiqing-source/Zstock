@@ -14,6 +14,8 @@ from __future__ import annotations
 from flask import Blueprint, jsonify, request
 
 import config as C
+import db as D
+import llm as L
 from app.security import csrf_required, login_required
 
 bp = Blueprint("settings", __name__)
@@ -53,7 +55,15 @@ def api_settings_save():
             "api_key": data.get("llm_api_key") or cur.get("api_key") or "",
             "model": (data.get("llm_model") or "").strip() or "deepseek-chat",
         }
-        ok, msg = _test_llm_connection(cfg)
+        ok, msg, dur = _test_llm_connection(cfg)
+        # 连通性测试也留痕，但 kind 独立，不混进研判成功率（§9.1）
+        if cfg.get("api_base") and cfg.get("api_key"):
+            try:
+                D.log_llm_call(kind="connectivity_test", model=cfg.get("model") or "",
+                               ok=ok, used=ok, duration_sec=dur,
+                               error="" if ok else msg)
+            except Exception:  # noqa: BLE001
+                pass      # 统计写不进去不该让连通性测试结果失真
         return jsonify({"ok": ok, "message": msg})
 
     rules_in = data.get("rules") or {}
@@ -80,6 +90,42 @@ def api_settings_save():
             "model": (llm_in.get("model") or "").strip() or "deepseek-chat",
         })
     return jsonify({"ok": True, "rules": C.load_rules()})
+
+
+# ============================================================
+# LLM 调用统计（PRD §9.1）
+# ============================================================
+
+@bp.route("/api/settings/llm/stats", methods=["GET"])
+@login_required
+def api_llm_stats():
+    """最近调用时间 / 成功率 / 平均耗时 —— 判断 LLM 是否值得开。
+
+    统计全部来自 llm_calls 落库记录，**没有任何估算或补数**：
+    没调用过就是 total=0、success_rate=None，前端显示「暂无调用记录」。
+    """
+    try:
+        days = int(request.args.get("days", "30"))
+    except (TypeError, ValueError):
+        days = 30
+    days = max(0, min(days, 365))
+    stats = D.llm_call_stats(days)
+    cfg = C.load_llm_config()
+    enabled = L.llm_enabled()
+    if enabled:
+        state, note = "enabled", "已启用：流水线大盘研判会尝试调用 LLM，失败自动降级为规则叙事"
+    elif not cfg.get("enabled"):
+        state, note = "disabled", "开关未打开：全部走确定性规则叙事"
+    else:
+        state, note = "incomplete", "开关已开但 API Base / API Key 不全：实际仍走规则叙事"
+    return jsonify({
+        **stats,
+        "state": state,
+        "state_note": note,
+        "model": cfg.get("model") or "",
+        "fallback_note": "未配置或调用失败时自动降级为确定性规则叙事，"
+                         "报告与首页均标注本期真实引擎来源。",
+    })
 
 
 # ============================================================
@@ -117,8 +163,11 @@ def api_system_save():
 
 
 def _test_llm_connection(cfg: dict):
+    """返回 (ok, message, duration_sec)。未填参数时耗时为 None（没真发请求）。"""
     if not cfg.get("api_base") or not cfg.get("api_key"):
-        return False, "未填写 API Base 或 API Key，无法测试"
+        return False, "未填写 API Base 或 API Key，无法测试", None
+    import time
+    t0 = time.perf_counter()
     try:
         import requests
         resp = requests.post(
@@ -130,9 +179,10 @@ def _test_llm_connection(cfg: dict):
                   "max_tokens": 5},
             timeout=30,
         )
+        dur = time.perf_counter() - t0
         if resp.status_code == 200:
             model = (resp.json().get("model") or cfg.get("model"))
-            return True, f"LLM 连接成功（{model}）"
-        return False, f"LLM 返回错误：HTTP {resp.status_code} — {resp.text[:160]}"
+            return True, f"LLM 连接成功（{model}，耗时 {dur:.2f}s）", dur
+        return False, f"LLM 返回错误：HTTP {resp.status_code} — {resp.text[:160]}", dur
     except Exception as e:  # noqa: BLE001
-        return False, f"LLM 连接失败：{e}"
+        return False, f"LLM 连接失败：{e}", time.perf_counter() - t0

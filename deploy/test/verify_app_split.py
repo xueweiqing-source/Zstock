@@ -67,11 +67,13 @@ EXPECTED = {
     "/api/groups", "/api/groups/<int:group_id>", "/api/groups/<int:group_id>/stocks",
     # 2.0 M4 系统配置（PRD §9.2）：GET/POST 同路径
     "/api/settings/system",
+    # 2.0 M4 LLM 调用统计（PRD §9.1）：只读
+    "/api/settings/llm/stats",
 }
 actual = {r.rule for r in app.url_map.iter_rules()} - {"/static/<path:filename>"}
 missing = EXPECTED - actual
 extra = actual - EXPECTED
-check(f"路由总数 {len(actual)}/48", len(actual) == 48, f"实际 {len(actual)}")
+check(f"路由总数 {len(actual)}/49", len(actual) == 49, f"实际 {len(actual)}")
 check("无缺失路由", not missing, f"缺失 {missing}" if missing else "")
 check("无多余路由", not extra, f"多余 {extra}" if extra else "")
 

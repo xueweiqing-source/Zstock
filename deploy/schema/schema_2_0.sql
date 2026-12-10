@@ -46,6 +46,10 @@ CREATE TABLE IF NOT EXISTS runs (
     -- 2.0 新增：P0-1 交易日守卫
     is_trading_day  TINYINT(1)   DEFAULT NULL COMMENT '本期是否为交易日；周末/节假日跑出的预测置 0',
     skipped_reason  VARCHAR(255) DEFAULT NULL COMMENT '非交易日跳过原因，如 "周末" / "节假日: 国庆"',
+    -- 2.0 新增：§9.1 引擎来源标注（原先 engine 只活在报告 HTML 里，首页无从取值）
+    engine          VARCHAR(64)  DEFAULT NULL COMMENT '本期大盘研判引擎：rule / llm:<model>；NULL=历史期未记录或非交易日未研判',
+    llm_used        TINYINT(1)   DEFAULT NULL COMMENT '本期是否真的采用了 LLM 结论；NULL=未记录/未研判，不等于 0',
+    engine_note     VARCHAR(255) DEFAULT NULL COMMENT '降级原因如实记录：未配置 / 调用失败 / 输出不合规 / 非交易日未研判',
     KEY idx_runs_time (generated_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -416,6 +420,28 @@ CREATE TABLE IF NOT EXISTS task_logs (
 
 
 -- ---------------------------------------------------------------------------
+-- LLM 调用记录（PRD §9.1 调用统计：最近调用时间 / 成功率 / 平均耗时）
+-- ---------------------------------------------------------------------------
+-- 为什么不复用 task_logs：那里的 status 是任务级四态、粒度是"一次流水线跑"，
+-- 一期流水线里可能有 1 次大盘研判 + N 次连通性测试，混在一起算成功率会把
+-- "测试连通"和"真实研判"搅成一个口径。这里一行 = 一次真实 HTTP 调用。
+-- ok=1 只代表 HTTP 拿到内容，是否被采用另由 used 表示（模型输出不合规也算失败降级）。
+CREATE TABLE IF NOT EXISTS llm_calls (
+    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+    kind         VARCHAR(32)  NOT NULL COMMENT 'market_narrative=大盘研判 / stock_narratives=个股观点 / connectivity_test=连通性测试',
+    model        VARCHAR(64)  DEFAULT NULL COMMENT '本次请求的模型名（配置值，非服务端回显）',
+    ok           TINYINT(1)   NOT NULL DEFAULT 0 COMMENT 'HTTP 调用是否成功拿到内容',
+    used         TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '结果是否被业务采用（输出不合规时为 0）',
+    duration_sec DOUBLE       DEFAULT NULL COMMENT '实测耗时（秒），含网络往返',
+    http_status  INT          DEFAULT NULL COMMENT 'HTTP 状态码；连接异常时为 NULL',
+    error        VARCHAR(500) DEFAULT NULL COMMENT '失败原因摘要（截断，不含密钥）',
+    created_at   DATETIME     DEFAULT NULL COMMENT '调用发起时间',
+    KEY idx_lc_kind_time (kind, created_at),
+    KEY idx_lc_time (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- ---------------------------------------------------------------------------
 -- 六、登录账号（2.0：口令从环境变量改为数据库持久化）
 -- ---------------------------------------------------------------------------
 -- 为什么落库：口令只在环境变量里时，改密码要改 .env + 重启容器，而且
@@ -448,6 +474,13 @@ ALTER TABLE runs ADD COLUMN is_trading_day TINYINT(1) DEFAULT NULL
     COMMENT '本期是否为交易日；周末/节假日跑出的预测置 0';
 ALTER TABLE runs ADD COLUMN skipped_reason VARCHAR(255) DEFAULT NULL
     COMMENT '非交易日跳过原因，如 "周末" / "节假日: 国庆"';
+-- §9.1 引擎来源：历史期一律留 NULL（未记录），**不回填猜测**
+ALTER TABLE runs ADD COLUMN engine VARCHAR(64) DEFAULT NULL
+    COMMENT '本期大盘研判引擎：rule / llm:<model>；NULL=历史期未记录或非交易日未研判';
+ALTER TABLE runs ADD COLUMN llm_used TINYINT(1) DEFAULT NULL
+    COMMENT '本期是否真的采用了 LLM 结论；NULL=未记录/未研判，不等于 0';
+ALTER TABLE runs ADD COLUMN engine_note VARCHAR(255) DEFAULT NULL
+    COMMENT '降级原因如实记录：未配置 / 调用失败 / 输出不合规 / 非交易日未研判';
 
 ALTER TABLE predictions ADD COLUMN target_date DATE DEFAULT NULL
     COMMENT 'P0-1：预测目标交易日（t+1）。回测按此列对账，不再用实时价';

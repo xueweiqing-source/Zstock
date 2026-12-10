@@ -14,7 +14,7 @@
 | **个股预测** | 三层框架逐级交叉验证：基本面（值不值得买）→ 估值（贵不贵）→ 技术面（相对时机）。输出方向、置信度、依据；数据缺失只标缺口，**不估算填充** |
 | **回测对账** | 预测结果落库，下次运行自动回填实际涨跌与命中率（按方向 / 置信度 / 市场统计） |
 | **规则配置** | 43 项阈值可视化可调，Web 保存即生效（历史报告不变） |
-| **LLM 研判** | 可插拔（OpenAI 兼容：DeepSeek / Mimo 等），未配置自动降级为规则叙事 |
+| **LLM 研判** | 可插拔（OpenAI 兼容：DeepSeek / Mimo 等），未配置自动降级为规则叙事；**调用统计**（最近调用/成功率/采用率/平均耗时，真实埋点落库）+ **首页与报告标注本期引擎来源**（LLM·模型名 / 确定性规则+降级原因 / 未记录） |
 | **首页（2.0）** | 指数栏（19 个全球指数，含市场状态/今开/昨收/行情时点，交易中 10s 自动刷新）/ 消息栏（国内 · 国外 TOP10，5 分钟拉取 + 标题归一化去重）/ 预测栏（服务端分页 + 筛选排序 + K 线抽屉） |
 | **股票池底座（2.0）** | `stock_master` 全量主数据：A 股 5935 / 港股 2932 每日 08:00 同步；支持代码 / 名称 / 拼音首字母 / 行业四路本地搜索（实测 46–85ms），新闻/停牌/退市状态如实区分 |
 | **自选池（2.0）** | 自选 + 自定义分组（D8 多对多，一个标的可属多组）；腾讯批量快照盘中 5s / 非盘中 30s 刷新，失败降级上一份快照；24 列行情（52 周高低为**前复权口径**，A 股取东财 f174/f175，缺口如实标 —）；行内备注 / 批量分组操作 / 预测联动 / K线抽屉 |
@@ -339,6 +339,38 @@ API `GET /api/tasks`、`POST /api/tasks/<name>/run`（POST 带 CSRF）。
   `sync_stock_master` / `sync_calendar` / `manual_*`（手动触发）。
   首次部署后未到调度点时列表为空属正常，页面有对应说明。
 
+### LLM 调用统计与引擎来源标注（2.0，M4，PRD §9.1）
+
+入口：**侧栏「规则与研判」→ LLM 调用统计卡片**；API `GET /api/settings/llm/stats?days=7|30|90|0`
+（0 = 全量，上限 365）。首页引擎标签在预测栏标题旁。
+
+- **统计口径（全部来自 `llm_calls` 表的真实埋点，无估算无补数）**：
+
+| 指标 | 含义 |
+|---|---|
+| 最近调用 | 研判口径最后一次调用时间（不含连通性测试） |
+| 调用成功率 | `ok=1` 占比 —— HTTP 拿到响应 |
+| 结论采用率 | `used=1` 占比 —— 输出通过 JSON 与枚举校验、真正写进本期结论 |
+| 平均耗时 | 单次请求实测（`perf_counter`），含网络往返 |
+
+  **成功率与采用率的差距，就是「接通了但输出不合规」的比例**，这部分同样降级为规则叙事。
+  另给分组明细（大盘研判 / 个股观点 / 连通性测试）、失败原因 TOP5、最近 10 次调用明细。
+
+- **不污染口径的三条约束**：未配置/未启用**不记调用**（否则成功率被空跑稀释）；
+  连通性测试 `kind=connectivity_test` 单独成组，`business` 段排除它；
+  无记录时成功率/耗时返回 `null`，页面显示「—」，**不假报 0%**。
+- **首页引擎来源三态**（取自 `runs.engine` / `llm_used` / `engine_note`）：
+
+| 标签 | 触发条件 |
+|---|---|
+| `LLM 研判 · <model>`（紫） | 本期确实采用了 LLM 结论 |
+| `确定性规则`（蓝）+ 降级原因提示条 | 未配置 / 调用失败 / 输出不合规，原因如实展示 |
+| `引擎未记录`（灰） | 2.0 之前的历史期，入库时没记过引擎 |
+| `未研判`（灰） | 非交易日跳过，本期压根没做研判 |
+
+  **历史期与非交易日一律留 NULL，不回填成 `rule`** —— 那等于替库编数据。
+- 点「测试 LLM 连接」后统计自动刷新（那次测试已落库，可立刻看到耗时与结果）。
+
 ### 可调规则（43 项）
 
 三层权重、方向阈值、基本面分档、估值阈值、技术面权重、大盘广度线、回测震荡阈值等，
@@ -452,6 +484,10 @@ docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_xff.
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_system_config.py
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_app_split.py
 
+# LLM 调用统计与引擎标注（§9.1：埋点四种真实路径用假 HTTP 层，不打外网；
+# 统计口径/采用标记/runs 引擎四态落库/API 契约）
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_llm_stats.py
+
 # 自选池真实 HTTP 联调（打真实运行服务 + 生产库 + 真实腾讯/东财行情；
 # 自建联调数据，try/finally 清理并复核三表回到基线，不清空任何既有表）
 docker compose exec -T web python deploy/test/smoke_watchlist_http.py
@@ -462,9 +498,14 @@ docker compose exec -T web python deploy/test/smoke_system_config_http.py
 # 任务状态真实 HTTP 联调（§9.3：队列计数比对库内真值、真实起子进程跑完写回终态、
 # 限流按任务隔离；只触发 requeue_backtests 与 sync_calendar，不动预测/主数据）
 docker compose exec -T web python deploy/test/smoke_tasks_http.py
+
+# LLM 统计真实 HTTP 联调（§9.1：统计逐值对账库内真值、预测接口引擎与库一致；
+# 连通性测试用必然连不上的 127.0.0.1:9 验证失败留痕，不打外网、不产生费用、
+# 不改生产 LLM 配置；只删本轮自己写入的 llm_calls 记录）
+docker compose exec -T web python deploy/test/smoke_llm_stats_http.py
 ```
 
-> 三套真实 HTTP 联调**自建临时账号并在 finally 删除**，不依赖 `SF_ADMIN_PASSWORD`：
+> 四套真实 HTTP 联调**自建临时账号并在 finally 删除**，不依赖 `SF_ADMIN_PASSWORD`：
 > 生产 admin 口令可能已在页面内改过（库是唯一权威，环境变量不再匹配），
 > 脚本不会重置真实管理员口令。
 

@@ -580,10 +580,16 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
                 {{ r.run_id }}（{{ r.generated_at }}）
               </a-select-option>
             </a-select>
+            <a-tooltip v-if="engineInfo.tip" :title="engineInfo.tip">
+              <a-tag :color="engineInfo.color" style="margin-left:8px;cursor:help">{{ engineInfo.label }}</a-tag>
+            </a-tooltip>
             <span style="float:right">
               <a-button size="small" :loading="predLoading" @click="loadPred">刷新</a-button>
             </span>
           </template>
+
+          <a-alert v-if="engineInfo.note" type="info" show-icon banner
+                   :message="engineInfo.note" style="margin-bottom:8px" />
 
           <div class="stat-row">
             <div class="stat-item">
@@ -785,6 +791,30 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
       const predLoading = ref(false);
       const flt = reactive({ market: 'all', direction: 'all', confidence: 'all', onlyGap: false, sort: 'composite_score', order: 'desc', page: 1, pageSize: 20 });
 
+      // §9.1 引擎来源标注：严格按库里 engine/llm_used 三态渲染。
+      // engine 为 null 有两种真实情形——历史期没记过、非交易日没研判，
+      // 都如实说「未记录」，**不默认成 rule**（那等于替库编数据）。
+      const engineInfo = computed(() => {
+        const r = run.value || {};
+        const eng = r.engine;
+        const note = r.engine_note || '';
+        if (!eng) {
+          if (r.is_trading_day === 0) {
+            return { label: '未研判', color: 'default', tip: note || '非交易日跳过，本期未做大盘研判', note: '' };
+          }
+          return { label: '引擎未记录', color: 'default',
+                   tip: '本期入库时未记录引擎来源（2.0 之前的历史期），无法判定是否用了 LLM', note: '' };
+        }
+        if (r.llm_used === 1 || String(eng).indexOf('llm:') === 0) {
+          const model = String(eng).replace(/^llm:/, '');
+          return { label: 'LLM 研判 · ' + model, color: 'purple',
+                   tip: '本期大盘结论由大模型生成（模型 ' + model + '），量化评分仍由确定性规则计算', note: '' };
+        }
+        return { label: '确定性规则', color: 'blue',
+                 tip: note || '本期大盘结论由确定性规则生成',
+                 note: note ? '本期引擎来源：确定性规则。' + note : '' };
+      });
+
       const pager = computed(() => ({
         current: flt.page,
         pageSize: flt.pageSize,
@@ -922,7 +952,7 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
       return {
         idx, idxLoading, loadIndices, upPct, downPct, flatPct,
         newsTab, news, newsLoading, newsRefreshing, newsMeta, newsMsg, loadNews, refreshNews,
-        runs, runId, run, summary, pred, predLoading, flt, pager, predCols,
+        runs, runId, run, summary, pred, predLoading, flt, pager, predCols, engineInfo,
         rowKey, rowClick, applyFlt, onTableChange, reloadPred, loadPred,
         drawer, openKline,
         pctCls, signed, pctStr, amtStr, shortTime, relTime, trendClass,
@@ -3280,6 +3310,113 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
                 <a-button danger>恢复默认规则</a-button>
               </a-popconfirm>
             </a-space>
+            <div style="margin-top:10px;color:rgba(0,0,0,.45);font-size:12px;line-height:1.7">
+              降级策略：未配置或调用失败时自动降级为确定性规则叙事，系统照常出报告；
+              报告与首页均标注本期真实引擎来源。
+            </div>
+          </a-card>
+
+          <a-card size="small" style="margin-top:12px">
+            <template #title>
+              <span>LLM 调用统计</span>
+              <a-tag :color="llmStateColor" style="margin-left:8px">{{ llmStateLabel }}</a-tag>
+              <span style="float:right">
+                <a-select v-model:value="statDays" size="small" style="width:110px" @change="loadLlmStats">
+                  <a-select-option :value="7">近 7 天</a-select-option>
+                  <a-select-option :value="30">近 30 天</a-select-option>
+                  <a-select-option :value="90">近 90 天</a-select-option>
+                  <a-select-option :value="0">全部</a-select-option>
+                </a-select>
+                <a-button size="small" style="margin-left:8px" :loading="statLoading" @click="loadLlmStats">刷新</a-button>
+              </span>
+            </template>
+
+            <a-alert type="info" show-icon :message="llmStats.state_note || ''" style="margin-bottom:10px" />
+
+            <a-empty v-if="!llmStats.business || !llmStats.business.total"
+                     description="暂无 LLM 调用记录（未配置、未启用，或本窗口内没跑过研判）" />
+
+            <template v-else>
+              <div class="stat-row">
+                <div class="stat-item">
+                  <div class="label">最近调用</div>
+                  <div class="value" style="font-size:15px">{{ llmStats.business.last_at || '—' }}</div>
+                  <div class="sub">研判口径，不含连通性测试</div>
+                </div>
+                <div class="stat-item">
+                  <div class="label">调用成功率</div>
+                  <div class="value" :style="{color: rateColor(llmStats.business.success_rate)}">
+                    {{ pctText(llmStats.business.success_rate) }}
+                  </div>
+                  <div class="sub">{{ llmStats.business.ok_count }} / {{ llmStats.business.total }} 次拿到响应</div>
+                </div>
+                <div class="stat-item">
+                  <div class="label">结论采用率</div>
+                  <div class="value" :style="{color: rateColor(llmStats.business.used_rate)}">
+                    {{ pctText(llmStats.business.used_rate) }}
+                  </div>
+                  <div class="sub">{{ llmStats.business.used_count }} 次输出合规被采用</div>
+                </div>
+                <div class="stat-item">
+                  <div class="label">平均耗时</div>
+                  <div class="value">{{ secText(llmStats.business.avg_sec) }}</div>
+                  <div class="sub">单次请求实测，含网络往返</div>
+                </div>
+              </div>
+              <div style="margin-top:8px;color:rgba(0,0,0,.45);font-size:12px;line-height:1.7">
+                成功率 = HTTP 拿到响应；采用率 = 输出通过 JSON 与枚举校验、真正写进本期结论。
+                两者差距就是「接通了但输出不合规」的比例——这部分同样会降级为规则叙事。
+              </div>
+            </template>
+
+            <a-divider style="margin:12px 0" />
+            <div style="font-size:13px;font-weight:500;margin-bottom:6px">分组明细</div>
+            <a-table :columns="statCols" :data-source="llmStats.groups || []" :pagination="false"
+                     size="small" row-key="kind" :locale="{emptyText:'暂无调用记录'}">
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.key === 'label'">
+                  {{ record.label }}
+                  <div class="mono" style="font-size:11px;color:rgba(0,0,0,.4)">{{ record.kind }}</div>
+                </template>
+                <template v-else-if="column.key === 'success_rate'">
+                  <span :style="{color: rateColor(record.success_rate)}">{{ pctText(record.success_rate) }}</span>
+                  <div style="font-size:11px;color:rgba(0,0,0,.4)">{{ record.ok_count }}/{{ record.total }}</div>
+                </template>
+                <template v-else-if="column.key === 'used_rate'">{{ pctText(record.used_rate) }}</template>
+                <template v-else-if="column.key === 'avg_sec'">{{ secText(record.avg_sec) }}</template>
+                <template v-else-if="column.key === 'last_at'">{{ record.last_at || '—' }}</template>
+              </template>
+            </a-table>
+
+            <template v-if="(llmStats.errors || []).length">
+              <a-divider style="margin:12px 0" />
+              <div style="font-size:13px;font-weight:500;margin-bottom:6px">失败原因 TOP5</div>
+              <div v-for="(e, i) in llmStats.errors" :key="i" style="font-size:12px;line-height:1.9">
+                <a-tag color="red">{{ e.count }} 次</a-tag>
+                <span class="mono" style="color:rgba(0,0,0,.65);word-break:break-all">{{ e.error }}</span>
+              </div>
+            </template>
+
+            <template v-if="(llmStats.recent || []).length">
+              <a-divider style="margin:12px 0" />
+              <div style="font-size:13px;font-weight:500;margin-bottom:6px">最近 10 次调用</div>
+              <a-table :columns="recentCols" :data-source="llmStats.recent" :pagination="false"
+                       size="small" :row-key="(r) => r.created_at + '_' + r.kind">
+                <template #bodyCell="{ column, record }">
+                  <template v-if="column.key === 'kind'">{{ (llmStats.kind_labels || {})[record.kind] || record.kind }}</template>
+                  <template v-else-if="column.key === 'ok'">
+                    <a-tag v-if="record.used" color="green">已采用</a-tag>
+                    <a-tag v-else-if="record.ok" color="orange">输出不合规</a-tag>
+                    <a-tag v-else color="red">调用失败</a-tag>
+                  </template>
+                  <template v-else-if="column.key === 'duration_sec'">{{ secText(record.duration_sec) }}</template>
+                  <template v-else-if="column.key === 'error'">
+                    <span v-if="record.error" class="mono" style="font-size:11px;word-break:break-all">{{ record.error }}</span>
+                    <span v-else style="color:rgba(0,0,0,.3)">—</span>
+                  </template>
+                </template>
+              </a-table>
+            </template>
           </a-card>
 
           <a-card title="说明" size="small" style="margin-top:12px">
@@ -3343,6 +3480,44 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
       const sysMsg = ref({ text: '', type: 'success' });
       const sourceLabels = { eastmoney: '东方财富', tencent: '腾讯财经', ths: '同花顺', rss: '国外 RSS' };
 
+      // ---------- LLM 调用统计（PRD §9.1）----------
+      const llmStats = ref({ groups: [], recent: [], errors: [], business: {} });
+      const statDays = ref(30);
+      const statLoading = ref(false);
+      const statCols = [
+        { title: '调用类型', key: 'label' },
+        { title: '次数', dataIndex: 'total', key: 'total', width: 70 },
+        { title: '成功率', key: 'success_rate', width: 100 },
+        { title: '采用率', key: 'used_rate', width: 80 },
+        { title: '平均耗时', key: 'avg_sec', width: 90 },
+        { title: '最近调用', key: 'last_at', width: 165 },
+      ];
+      const recentCols = [
+        { title: '时间', dataIndex: 'created_at', key: 'created_at', width: 165 },
+        { title: '类型', key: 'kind', width: 100 },
+        { title: '模型', dataIndex: 'model', key: 'model', width: 130 },
+        { title: '结果', key: 'ok', width: 100 },
+        { title: '耗时', key: 'duration_sec', width: 80 },
+        { title: '错误摘要', key: 'error' },
+      ];
+      // 无记录时后端给 null，这里必须显示「—」而不是 0%
+      const pctText = (v) => (v == null ? '—' : Number(v).toFixed(1) + '%');
+      const secText = (v) => (v == null ? '—' : Number(v).toFixed(2) + ' 秒');
+      const rateColor = (v) => (v == null ? 'rgba(0,0,0,.35)'
+        : (v >= 90 ? '#cf1322' : (v >= 60 ? '#d46b08' : '#389e0d')));
+      const llmStateLabel = computed(() => ({
+        enabled: '已启用', disabled: '未启用', incomplete: '配置不全',
+      }[llmStats.value.state] || '未知'));
+      const llmStateColor = computed(() => ({
+        enabled: 'green', disabled: 'default', incomplete: 'orange',
+      }[llmStats.value.state] || 'default'));
+      async function loadLlmStats() {
+        statLoading.value = true;
+        try {
+          llmStats.value = await api.get(apiUrl('settings/llm/stats?days=' + statDays.value));
+        } catch (e) { console.error('LLM 统计加载失败:', e); }
+        statLoading.value = false;
+      }
       const schedCols = [
         { title: '任务', dataIndex: 'name', key: 'name' },
         { title: '时间', dataIndex: 'schedule', key: 'schedule' },
@@ -3374,6 +3549,7 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
           rules.value = r.rules; llm.value = r.llm;
         } catch (e) { console.error(e); }
         await loadSys();
+        await loadLlmStats();
         loading.value = false;
       });
       const goIndicators = () => { window.location.hash = '#/backtest/indicators'; };
@@ -3401,12 +3577,15 @@ const apiUrl = (p) => API_BASE + p.replace(/^\//, '');
             llm_api_key: llm.value.api_key, llm_model: llm.value.model,
           });
           msg.value = { text: r.message, type: r.ok ? 'success' : 'error' };
+          await loadLlmStats();      // 这次测试已落库，立即反映到统计里
         } catch (e) { msg.value = { text: e.message, type: 'error' }; }
         testing.value = false;
       };
       return { rules, llm, loading, saving, testing, msg, save, reset, testLlm, goIndicators,
                sys, schedules, scheduleNote, sysSaving, sysMsg, sourceLabels, schedCols,
-               saveSys, resetSys, goTasks };
+               saveSys, resetSys, goTasks,
+               llmStats, statDays, statLoading, statCols, recentCols, loadLlmStats,
+               pctText, secText, rateColor, llmStateLabel, llmStateColor };
     },
   };
 

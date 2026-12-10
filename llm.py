@@ -15,11 +15,17 @@ import json
 import logging
 import os
 import re
+import time
 from typing import Any, Dict, List, Optional
 
 import config as _cfg
 
 log = logging.getLogger("llm")
+
+# §9.1 调用统计：最近一次调用的失败原因，供 run_pipeline 落 runs.engine_note。
+# 只作"本轮解释"用途，统计口径一律以 llm_calls 落库为准（进程内存会被
+# gunicorn --max-requests 清零，不能拿来算成功率）。
+_LAST_ERROR: Optional[str] = None
 
 
 def _llm_cfg() -> Dict:
@@ -44,10 +50,51 @@ def _model() -> str:
     return _llm_cfg().get("model") or "deepseek-chat"
 
 
-def _chat(messages: List[dict], temperature: float = 0.3, max_tokens: int = 1600) -> Optional[str]:
-    """调用 OpenAI 兼容 chat/completions"""
+def last_error() -> Optional[str]:
+    """本进程最近一次调用失败的原因（未失败过为 None）。仅用于解释降级，不做统计。"""
+    return _LAST_ERROR
+
+
+def _record_call(kind: str, model: str, ok: bool, duration: float,
+                 http_status: Optional[int] = None, error: str = "") -> None:
+    """把一次真实调用落库（PRD §9.1 统计的唯一数据源）。
+
+    埋点失败绝不能影响主流程：LLM 本来就是可选增强，统计写不进去只该记日志，
+    不该让整期分析挂掉。所以这里整体 try 包住并降级为 warning。
+    """
+    try:
+        import db as _db
+        _db.log_llm_call(kind=kind, model=model, ok=ok, used=False,
+                         duration_sec=duration, http_status=http_status,
+                         error=error)
+    except Exception as e:  # noqa: BLE001
+        log.warning("LLM 调用统计落库失败（不影响本次研判）: %s", e)
+
+
+def mark_used(kind: str) -> None:
+    """把本类型最近一条成功调用标记为「已被业务采用」。
+
+    ok 与 used 分开：HTTP 200 但模型输出不合规（枚举非法/JSON 解析不出）时，
+    ok=1 而 used=0——这正是「调用通了但依然降级」的真实情形，不能混为一谈。
+    """
+    try:
+        import db as _db
+        _db.mark_llm_call_used(kind)
+    except Exception as e:  # noqa: BLE001
+        log.warning("LLM 采用标记写入失败: %s", e)
+
+
+def _chat(messages: List[dict], temperature: float = 0.3, max_tokens: int = 1600,
+          kind: str = "market_narrative") -> Optional[str]:
+    """调用 OpenAI 兼容 chat/completions，并记录真实耗时与成败（§9.1）"""
+    global _LAST_ERROR
     if not llm_enabled():
+        # 未配置不算「调用」：不写 llm_calls，否则成功率会被大量空跑稀释
+        _LAST_ERROR = "未配置或未启用 LLM"
         return None
+    model = _model()
+    t0 = time.perf_counter()
+    status: Optional[int] = None
     try:
         import requests
         resp = requests.post(
@@ -57,18 +104,25 @@ def _chat(messages: List[dict], temperature: float = 0.3, max_tokens: int = 1600
                 "Content-Type": "application/json",
             },
             json={
-                "model": _model(),
+                "model": model,
                 "messages": messages,
                 "temperature": temperature,
                 "max_tokens": max_tokens,
             },
             timeout=90,
         )
+        status = resp.status_code
         resp.raise_for_status()
         data = resp.json()
-        return data["choices"][0]["message"]["content"]
+        content = data["choices"][0]["message"]["content"]
+        _LAST_ERROR = None
+        _record_call(kind, model, True, time.perf_counter() - t0, status)
+        return content
     except Exception as e:  # noqa: BLE001
+        err = f"{type(e).__name__}: {e}"
+        _LAST_ERROR = err
         log.warning("LLM 调用失败，降级为规则叙事: %s", e)
+        _record_call(kind, model, False, time.perf_counter() - t0, status, err)
         return None
 
 
@@ -113,6 +167,7 @@ _MARKET_TMPL = (
 
 def market_narrative(market_data: str, sentiment: str, quant_view: str) -> Optional[Dict]:
     """LLM 大盘研判。返回 dict 或 None（降级）"""
+    global _LAST_ERROR
     prompt = _MARKET_TMPL.format(
         market_data=market_data, sentiment=sentiment, quant_view=quant_view
     )
@@ -122,17 +177,24 @@ def market_narrative(market_data: str, sentiment: str, quant_view: str) -> Optio
             {"role": "user", "content": prompt},
         ],
         max_tokens=1200,
+        kind="market_narrative",
     )
     obj = _extract_json(raw)
     if not obj or "trend" not in obj:
+        # HTTP 通了但输出不是可用 JSON —— 记为「输出不合规」，used 保持 0
+        if raw:
+            _LAST_ERROR = "LLM 输出不是可解析的 JSON"
         return None
     # 字段清洗，只接受合法枚举
     trend = obj.get("trend")
     if trend not in ("偏多", "震荡", "偏空"):
+        _LAST_ERROR = f"LLM 输出 trend 非法枚举：{trend!r}"
         return None
     conf = obj.get("confidence")
     if conf not in ("高", "中", "低"):
         conf = "中"
+    mark_used("market_narrative")
+    _LAST_ERROR = None
     return {
         "trend": trend,
         "confidence": conf,
@@ -166,6 +228,7 @@ def stock_narratives(stocks_data: str) -> Optional[List[Dict]]:
     raw = _chat(
         [{"role": "system", "content": _STOCK_SYS}, {"role": "user", "content": prompt}],
         max_tokens=2400,
+        kind="stock_narratives",
     )
     arr = None
     if raw:
@@ -193,4 +256,6 @@ def stock_narratives(stocks_data: str) -> Optional[List[Dict]]:
             "confidence": c,
             "reason": str(it.get("reason") or "")[:120],
         })
+    if out:
+        mark_used("stock_narratives")
     return out or None

@@ -22,7 +22,9 @@ bp = Blueprint("predictions", __name__)
 
 _RUN_FIELDS = ("run_id", "generated_at", "weekday", "market_trend", "market_score",
                "news_count", "stock_count", "is_trading_day", "skipped_reason",
-               "sentiment_score", "sentiment_label")
+               "sentiment_score", "sentiment_label",
+               # §9.1 引擎来源标注：历史期为 NULL，前端须显示「未记录」而非猜 rule
+               "engine", "llm_used", "engine_note")
 
 
 @bp.route("/api/runs")

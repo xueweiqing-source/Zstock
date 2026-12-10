@@ -179,7 +179,9 @@ def save_run(result: Dict[str, Any]) -> None:
             INSERT INTO runs (run_id, generated_at, weekday, news_window,
                               market_trend, market_score, market_factors, market_risks,
                               sentiment_score, sentiment_label, news_count, stock_count, notes,
-
+                              is_trading_day, skipped_reason,
+                              engine, llm_used, engine_note)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             ON DUPLICATE KEY UPDATE
                 generated_at=VALUES(generated_at), weekday=VALUES(weekday),
                 news_window=VALUES(news_window), market_trend=VALUES(market_trend),
@@ -187,7 +189,8 @@ def save_run(result: Dict[str, Any]) -> None:
                 market_risks=VALUES(market_risks), sentiment_score=VALUES(sentiment_score),
                 sentiment_label=VALUES(sentiment_label), news_count=VALUES(news_count),
                 stock_count=VALUES(stock_count), notes=VALUES(notes),
-                is_trading_day=VALUES(is_trading_day), skipped_reason=VALUES(skipped_reason)
+                is_trading_day=VALUES(is_trading_day), skipped_reason=VALUES(skipped_reason),
+                engine=VALUES(engine), llm_used=VALUES(llm_used), engine_note=VALUES(engine_note)
         """, (
             meta["run_id"], meta["generated_at"], meta.get("run_weekday"),
             meta.get("news_window"), market.get("trend"), market.get("composite_score"),
@@ -197,6 +200,11 @@ def save_run(result: Dict[str, Any]) -> None:
             news.get("count"), len(stocks),
             json.dumps(pool.get("notes") or [], ensure_ascii=False),
             meta.get("is_trading_day"), meta.get("skipped_reason"),
+            # §9.1 引擎来源：取不到就落 NULL（未记录），**不默认成 rule**——
+            # 非交易日压根没研判，历史期也没记过，假标 rule 等于编数据。
+            (market.get("engine") or None),
+            (None if market.get("llm_used") is None else (1 if market.get("llm_used") else 0)),
+            (market.get("engine_note") or None),
         ))
 
         # ---------- reports（HTML + JSON 一并入库）----------
@@ -1835,6 +1843,136 @@ def bt_compare(run_ids: List[int]) -> Dict[str, Any]:
 def list_task_logs(task_name: str = "", limit: int = 50) -> List[Dict]:
     """任务执行记录（PRD §9.3 可观测性）。"""
     return recent_task_logs(task_name, limit)
+
+
+# ============================================================
+# LLM 调用记录与统计（PRD §9.1）
+# ============================================================
+# 口径说明（写死在这里，避免各处各算一套）：
+# - 一次真实 HTTP 调用 = 一行；未配置/未启用**不记**，否则成功率被空跑稀释
+# - ok   = HTTP 拿到内容（技术成功）
+# - used = 结果被业务采用（业务成功）。ok=1 且 used=0 就是"通了但输出不合规"
+# - 连通性测试 kind=connectivity_test 单独成组，默认不混进研判成功率
+
+LLM_KIND_LABELS = {
+    "market_narrative": "大盘研判",
+    "stock_narratives": "个股观点",
+    "connectivity_test": "连通性测试",
+}
+
+
+def log_llm_call(kind: str, model: str = "", ok: bool = False, used: bool = False,
+                 duration_sec: Optional[float] = None,
+                 http_status: Optional[int] = None, error: str = "") -> int:
+    """记录一次 LLM 调用。error 截断 500 字，调用方须保证不含密钥。"""
+    with get_conn() as conn:
+        cur = _exec(conn, """
+            INSERT INTO llm_calls (kind, model, ok, used, duration_sec,
+                                   http_status, error, created_at)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,NOW())
+        """, (kind[:32], (model or "")[:64], 1 if ok else 0, 1 if used else 0,
+              None if duration_sec is None else round(float(duration_sec), 3),
+              http_status, (error or "")[:500] or None))
+        return cur.lastrowid
+
+
+def mark_llm_call_used(kind: str) -> None:
+    """把该类型最近一条成功调用标为已采用（输出校验通过后才调）。"""
+    with get_conn() as conn:
+        _exec(conn, """
+            UPDATE llm_calls SET used=1
+             WHERE id = (SELECT id FROM (
+                    SELECT id FROM llm_calls
+                     WHERE kind=%s AND ok=1
+                     ORDER BY created_at DESC, id DESC LIMIT 1) t)
+        """, (kind,))
+
+
+def llm_call_stats(days: int = 30) -> Dict[str, Any]:
+    """LLM 调用统计：按 kind 分组的次数/成功率/采用率/平均耗时 + 最近调用。
+
+    days<=0 表示全量。平均值只统计 duration_sec 非空的行（连接异常也有耗时，
+    但历史脏数据可能为 NULL，不能当 0 拉低均值）。
+    """
+    days = int(days)
+    where = ""
+    params: List[Any] = []
+    if days > 0:
+        where = " WHERE created_at >= NOW() - INTERVAL %s DAY"
+        params.append(days)
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, f"""
+            SELECT kind,
+                   COUNT(*)                                   AS total,
+                   SUM(ok=1)                                  AS ok_count,
+                   SUM(used=1)                                AS used_count,
+                   AVG(duration_sec)                          AS avg_sec,
+                   MAX(duration_sec)                          AS max_sec,
+                   MIN(duration_sec)                          AS min_sec,
+                   MAX(created_at)                            AS last_at
+              FROM llm_calls{where}
+             GROUP BY kind
+        """, tuple(params)))
+        last_rows = _rows(_exec(conn, f"""
+            SELECT kind, model, ok, used, duration_sec, http_status, error, created_at
+              FROM llm_calls{where}
+             ORDER BY created_at DESC, id DESC LIMIT 10
+        """, tuple(params)))
+        err_rows = _rows(_exec(conn, f"""
+            SELECT error, COUNT(*) AS n FROM llm_calls
+             {where + (" AND" if where else " WHERE")} ok=0 AND error IS NOT NULL
+             GROUP BY error ORDER BY n DESC LIMIT 5
+        """, tuple(params)))
+
+    groups = []
+    for r in rows:
+        total = int(r["total"] or 0)
+        okc = int(r["ok_count"] or 0)
+        usedc = int(r["used_count"] or 0)
+        avg = r["avg_sec"]
+        groups.append({
+            "kind": r["kind"],
+            "label": LLM_KIND_LABELS.get(r["kind"], r["kind"]),
+            "total": total,
+            "ok_count": okc,
+            "used_count": usedc,
+            "fail_count": total - okc,
+            "success_rate": round(okc * 100.0 / total, 1) if total else None,
+            "used_rate": round(usedc * 100.0 / total, 1) if total else None,
+            "avg_sec": None if avg is None else round(float(avg), 2),
+            "max_sec": None if r["max_sec"] is None else round(float(r["max_sec"]), 2),
+            "min_sec": None if r["min_sec"] is None else round(float(r["min_sec"]), 2),
+            "last_at": r["last_at"],
+        })
+    groups.sort(key=lambda g: (-g["total"], g["kind"]))
+
+    # 研判口径（排除连通性测试）——首页/设置页主看这个
+    biz = [g for g in groups if g["kind"] != "connectivity_test"]
+    bt = sum(g["total"] for g in biz)
+    bo = sum(g["ok_count"] for g in biz)
+    bu = sum(g["used_count"] for g in biz)
+    with get_conn() as conn:
+        agg = _rows(_exec(conn, f"""
+            SELECT AVG(duration_sec) AS avg_sec, MAX(created_at) AS last_at
+              FROM llm_calls
+             {where + (" AND" if where else " WHERE")} kind <> 'connectivity_test'
+        """, tuple(params)))[0]
+    return {
+        "days": days,
+        "groups": groups,
+        "recent": last_rows,
+        "errors": [{"error": r["error"], "count": int(r["n"])} for r in err_rows],
+        "business": {
+            "total": bt,
+            "ok_count": bo,
+            "used_count": bu,
+            "success_rate": round(bo * 100.0 / bt, 1) if bt else None,
+            "used_rate": round(bu * 100.0 / bt, 1) if bt else None,
+            "avg_sec": None if agg["avg_sec"] is None else round(float(agg["avg_sec"]), 2),
+            "last_at": agg["last_at"],
+        },
+        "kind_labels": LLM_KIND_LABELS,
+    }
 
 
 # ============================================================

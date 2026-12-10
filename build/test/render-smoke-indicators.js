@@ -172,6 +172,69 @@ const TASKS_PAYLOAD = {
   cooldown_sec: 300,
   cooldown_left: {},
 };
+// ---------- LLM 调用统计（§9.1）----------
+// 口径与后端一致：4 次研判（3 次拿到响应、2 次被采用）+ 1 次连通性测试。
+// business 只算研判，平均耗时 (1+3+5+2)/4 = 2.75。
+const LLM_STATS = {
+  days: 30,
+  state: 'enabled',
+  state_note: '已启用：流水线大盘研判会尝试调用 LLM，失败自动降级为规则叙事',
+  model: 'deepseek-chat',
+  fallback_note: '未配置或调用失败时自动降级为确定性规则叙事，报告与首页均标注本期真实引擎来源。',
+  kind_labels: { market_narrative: '大盘研判', stock_narratives: '个股观点', connectivity_test: '连通性测试' },
+  business: { total: 4, ok_count: 3, used_count: 2, success_rate: 75.0, used_rate: 50.0,
+              avg_sec: 2.75, last_at: '2026-12-10 07:30:12' },
+  groups: [
+    { kind: 'market_narrative', label: '大盘研判', total: 4, ok_count: 3, used_count: 2,
+      fail_count: 1, success_rate: 75.0, used_rate: 50.0, avg_sec: 2.75, max_sec: 5.0,
+      min_sec: 1.0, last_at: '2026-12-10 07:30:12' },
+    { kind: 'connectivity_test', label: '连通性测试', total: 1, ok_count: 1, used_count: 1,
+      fail_count: 0, success_rate: 100.0, used_rate: 100.0, avg_sec: 0.2, max_sec: 0.2,
+      min_sec: 0.2, last_at: '2026-12-10 09:12:00' },
+  ],
+  recent: [
+    { kind: 'market_narrative', model: 'deepseek-chat', ok: 1, used: 1, duration_sec: 1.0,
+      http_status: 200, error: null, created_at: '2026-12-10 07:30:12' },
+    { kind: 'market_narrative', model: 'deepseek-chat', ok: 1, used: 0, duration_sec: 5.0,
+      http_status: 200, error: null, created_at: '2026-12-09 07:30:10' },
+    { kind: 'market_narrative', model: 'deepseek-chat', ok: 0, used: 0, duration_sec: 2.0,
+      http_status: 500, error: 'RuntimeError: 500 Server Error', created_at: '2026-12-08 07:30:09' },
+    { kind: 'connectivity_test', model: 'deepseek-chat', ok: 1, used: 1, duration_sec: 0.2,
+      http_status: 200, error: null, created_at: '2026-12-10 09:12:00' },
+  ],
+  errors: [{ error: 'RuntimeError: 500 Server Error', count: 1 }],
+};
+// 空统计：无记录时后端给 null，前端必须显示「—」而不是 0%
+const LLM_STATS_EMPTY = {
+  days: 30, state: 'disabled', state_note: '开关未打开：全部走确定性规则叙事',
+  model: '', fallback_note: '未配置或调用失败时自动降级为确定性规则叙事。',
+  kind_labels: LLM_STATS.kind_labels,
+  business: { total: 0, ok_count: 0, used_count: 0, success_rate: null, used_rate: null,
+              avg_sec: null, last_at: null },
+  groups: [], recent: [], errors: [],
+};
+// 场景可切换：'full' / 'empty'
+let llmStatsMode = 'full';
+// 首页引擎三态：'llm' / 'rule' / 'unknown' / 'skipped'
+let engineMode = 'llm';
+const ENGINE_RUNS = {
+  llm: { engine: 'llm:deepseek-chat', llm_used: 1, engine_note: '', is_trading_day: 1 },
+  rule: { engine: 'rule', llm_used: 0, is_trading_day: 1,
+          engine_note: 'LLM 已启用但降级：RuntimeError: 500 Server Error' },
+  unknown: { engine: null, llm_used: null, engine_note: null, is_trading_day: 1 },
+  skipped: { engine: null, llm_used: null, engine_note: '非交易日未研判', is_trading_day: 0 },
+};
+const HOME_PRED = {
+  run_id: '20261210_073000',
+  run: { run_id: '20261210_073000', generated_at: '2026-12-10 07:30:00',
+         market_trend: '偏多', market_score: 66.5, news_count: 12, stock_count: 6 },
+  summary: { n: 6, distribution: { 看涨: 3, 震荡: 2, 看跌: 1 },
+             confidence_dist: { 高: 2, 中: 2, 低: 2 }, gap_stocks: 2, gap_items: 3 },
+  total: 0, page: 1, page_size: 20, pages: 1, items: [],
+};
+const HOME_INDEX = { items: [], meta: { market_state: 'closed', label: '已收盘' } };
+const HOME_NEWS = { items: [], meta: { count: 0 } };
+
 // 手动触发次数：第 2 次同任务模拟服务端 429 限流
 const taskRuns = {};
 // 需要非 2xx 的响应放这里：{ status, body }，由 fetch mock 读取
@@ -233,7 +296,17 @@ function respond(url, opts) {
       indicator_version_id: body.indicator_version_id || 2 };
     return BT_RUNS;
   }
+  // 首页（§9.1 引擎标注）：按 engineMode 下发对应三态
+  if (u.includes('/api/predictions')) {
+    return { ...HOME_PRED, run: { ...HOME_PRED.run, ...ENGINE_RUNS[engineMode] } };
+  }
+  if (u.includes('/api/runs')) return { runs: [{ run_id: '20261210_073000', generated_at: '2026-12-10 07:30:00' }] };
+  if (u.includes('/api/market/indices')) return HOME_INDEX;
+  if (u.includes('/api/news')) return HOME_NEWS;
   // 注意：必须在 /api/settings 通配之前，否则被吞
+  if (u.includes('/api/settings/llm/stats')) {
+    return llmStatsMode === 'empty' ? LLM_STATS_EMPTY : LLM_STATS;
+  }
   if (u.includes('/api/settings/system')) {
     if (method === 'POST') return { ok: true, system: body,
       message: '系统配置已保存（刷新间隔/新闻调度/源开关即时生效，无需重启）' };
@@ -631,6 +704,113 @@ const scenarios = [
     ],
   },
 
+  // ---------- §9.1 LLM 调用统计卡片 ----------
+  {
+    hash: '#/settings', wait: 900,
+    before: () => { llmStatsMode = 'full'; },
+    checks: [
+      ['统计卡片标题', t => t.includes('LLM 调用统计')],
+      ['启用状态标签', t => t.includes('已启用')],
+      ['状态说明如实下发', t => t.includes('失败自动降级为规则叙事')],
+      ['四项统计标签', t => t.includes('最近调用') && t.includes('调用成功率')
+        && t.includes('结论采用率') && t.includes('平均耗时')],
+      ['成功率 75.0%', t => t.includes('75.0%')],
+      ['采用率 50.0%', t => t.includes('50.0%')],
+      ['平均耗时 2.75 秒', t => t.includes('2.75 秒')],
+      ['最近调用时间', t => t.includes('2026-12-10 07:30:12')],
+      ['研判口径不含测试的说明', t => t.includes('不含连通性测试')],
+      ['成功率与采用率差异解释', t => t.includes('接通了但输出不合规')],
+      ['分组明细含两类', t => t.includes('大盘研判') && t.includes('连通性测试')],
+      ['分组原始 kind 可见', t => t.includes('market_narrative') && t.includes('connectivity_test')],
+      ['失败原因 TOP5', t => t.includes('失败原因 TOP5') && t.includes('500 Server Error')],
+      ['最近调用列表三态', t => t.includes('已采用') && t.includes('输出不合规') && t.includes('调用失败')],
+      ['降级策略说明', t => t.includes('降级策略') && t.includes('标注本期真实引擎来源')],
+      ['未卡在登录页', t => !t.includes('请输入账号')],
+    ],
+    actions: [
+      // 测试连通后统计应刷新（这里只验按钮发出请求且提示如实）
+      async (window) => {
+        const b = [...window.document.querySelectorAll('button')]
+          .find(x => x.textContent.replace(/\s/g, '').includes('测试LLM连接'));
+        if (!b) throw new Error('找不到测试 LLM 连接按钮');
+        b.click();
+        await sleep(400);
+      },
+    ],
+    afterChecks: [
+      ['测试请求已发出', () => writes.some(w => w.method === 'POST'
+        && w.url.includes('/api/settings') && w.body.action === 'test_llm')],
+      ['测试后重新拉取统计', () => writes.filter(w => w.url.includes('/api/settings/llm/stats')).length >= 2],
+    ],
+  },
+  {
+    hash: '#/settings', wait: 900,
+    before: () => { llmStatsMode = 'empty'; },
+    checks: [
+      ['无记录显示空态', t => t.includes('暂无 LLM 调用记录')],
+      ['空态说明未配置情形', t => t.includes('未配置、未启用')],
+      ['未启用状态标签', t => t.includes('未启用')],
+      ['无记录不假报 0%', (t, w) => {
+        const card = [...w.document.querySelectorAll('.ant-card')].find(c => {
+          const h = c.querySelector('.ant-card-head-title');
+          return h && h.textContent.includes('LLM 调用统计');
+        });
+        return !!card && !card.textContent.includes('0.0%');
+      }],
+      ['分组表空态文案', t => t.includes('暂无调用记录')],
+    ],
+    after: () => { llmStatsMode = 'full'; },
+  },
+
+  // ---------- §9.1 首页引擎来源标注：三态 + 非交易日 ----------
+  {
+    hash: '#/', wait: 900,
+    before: () => { engineMode = 'llm'; },
+    checks: [
+      ['预测栏渲染', t => t.includes('预测栏')],
+      ['LLM 引擎标签带模型名', t => t.includes('LLM 研判 · deepseek-chat')],
+      ['LLM 期不显示降级提示条', (t, w) => !w.document.querySelector('.ant-alert-banner')],
+      ['不误标确定性规则', (t, w) => {
+        const tags = [...w.document.querySelectorAll('.ant-tag')].map(x => x.textContent);
+        return !tags.some(x => x.includes('确定性规则'));
+      }],
+    ],
+  },
+  {
+    hash: '#/', wait: 900,
+    before: () => { engineMode = 'rule'; },
+    checks: [
+      ['规则引擎标签', t => t.includes('确定性规则')],
+      ['降级原因如实展示', t => t.includes('本期引擎来源：确定性规则')
+        && t.includes('500 Server Error')],
+      ['降级提示条存在', (t, w) => !!w.document.querySelector('.ant-alert-banner')],
+      ['不冒充 LLM', t => !t.includes('LLM 研判 ·')],
+    ],
+  },
+  {
+    hash: '#/', wait: 900,
+    before: () => { engineMode = 'unknown'; },
+    checks: [
+      ['历史期标未记录', t => t.includes('引擎未记录')],
+      ['历史期不假标 rule', (t, w) => {
+        const tags = [...w.document.querySelectorAll('.ant-tag')].map(x => x.textContent);
+        return !tags.some(x => x.trim() === '确定性规则');
+      }],
+      ['历史期不假标 LLM', t => !t.includes('LLM 研判 ·')],
+    ],
+  },
+  {
+    hash: '#/', wait: 900,
+    before: () => { engineMode = 'skipped'; },
+    checks: [
+      ['非交易日标未研判', t => t.includes('未研判')],
+      ['非交易日不假标 rule', (t, w) => {
+        const tags = [...w.document.querySelectorAll('.ant-tag')].map(x => x.textContent);
+        return !tags.some(x => x.trim() === '确定性规则');
+      }],
+    ],
+    after: () => { engineMode = 'llm'; },
+  },
 ];
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -649,6 +829,7 @@ function confirmBtn(window, titlePart) {
 }
 
 async function runScenario(sc) {
+  if (sc.before) sc.before();
   const errors = [];
   const IGNORE = [/Not implemented: window\.getComputedStyle/, /Not implemented: window\.scrollTo/];
   const vc = new VirtualConsole();
@@ -740,6 +921,7 @@ async function runScenario(sc) {
     bad++;
   }
   try { window.close(); } catch (e) {}
+  if (sc.after) sc.after();
   return bad;
 }
 

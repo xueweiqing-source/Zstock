@@ -92,7 +92,8 @@ def save_skipped_run(run_id: str, now: datetime, guard: Dict[str, Any]) -> Dict[
             "skipped_reason": reason,
             "run_type": "scheduled",
         },
-        "pool": {}, "market_forecast": {}, "stocks": [],
+        # 非交易日没跑研判：engine 留空（未研判），不假标 rule
+        "pool": {}, "market_forecast": {"engine_note": "非交易日未研判"}, "stocks": [],
         "news": {}, "news_list": [], "sources": [], "gaps": [],
     }
     D.save_run(result)
@@ -319,6 +320,7 @@ def run() -> dict:
 
     market_fc["engine"] = "rule"
     market_fc["llm_used"] = False
+    market_fc["engine_note"] = ""
     if L.llm_enabled():
         log.info("  LLM 研判引擎：%s", L._model())
         md_lines = []
@@ -352,10 +354,15 @@ def run() -> dict:
                 "engine": llm_mkt.get("engine"),
                 "llm_used": True,
             }
+            market_fc["engine_note"] = ""
             log.info("  LLM 研判完成：%s（置信度 %s）", llm_mkt["trend"], llm_mkt["confidence"])
         else:
-            log.info("  LLM 研判失败/无输出，保留规则结论")
+            # 降级原因取 llm.py 的实测记录，区分「调用失败」与「输出不合规」
+            reason = L.last_error() or "LLM 无有效输出"
+            market_fc["engine_note"] = f"LLM 已启用但降级：{reason}"[:255]
+            log.info("  LLM 研判失败/无输出，保留规则结论（%s）", reason)
     else:
+        market_fc["engine_note"] = "LLM 未配置或未启用，使用确定性规则叙事"
         log.info("  LLM 未配置（LLM_API_BASE/LLM_API_KEY），使用规则叙事")
 
     # ---------- 6. 回测对账 ----------

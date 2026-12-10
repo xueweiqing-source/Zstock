@@ -581,6 +581,25 @@ GET /api/backtest/runs/<id>        → 轮询状态 + 结果
 - 连通性测试（现有 `_test_llm_connection`）
 - 降级策略说明：未配置/调用失败 → 自动降级为规则叙事，并在报告与首页标注引擎来源
 - 新增：调用统计（最近调用时间、成功率、平均耗时）——便于判断 LLM 是否值得开
+
+**状态：已实现（2026-12-10）**
+
+落地口径（几处刻意的设计约束，改动时不要破坏）：
+
+- 统计唯一数据源是新表 `llm_calls`（一行 = 一次真实 HTTP 调用），
+  由 `llm._chat()` 与连通性测试实测埋点，**没有任何估算或补数**。
+  未配置/未启用**不记调用**，否则成功率被空跑稀释。
+- **成功率与采用率分开**：`ok` = HTTP 拿到响应；`used` = 输出通过 JSON 与枚举校验、
+  真正写进本期结论。`ok=1 且 used=0` 就是「接通了但输出不合规」，同样降级为规则叙事。
+- 连通性测试 `kind=connectivity_test` 单独成组，**不混进研判成功率**（`business` 段排除它）。
+- 无记录时 `success_rate` / `avg_sec` 返回 `null`，前端显示「—」，**不假报 0%**。
+- `runs` 新增 `engine` / `llm_used` / `engine_note` 三列，由 `save_run` 落库、
+  `/api/predictions` 下发。首页预测栏据此标注三态：
+  `LLM 研判 · <model>` / `确定性规则`（附降级原因）/ `引擎未记录`。
+- **历史期与非交易日一律留 NULL**，前端显示「引擎未记录」「未研判」，
+  **不回填成 rule**——那等于替库编数据。
+- 接口：`GET /api/settings/llm/stats?days=7|30|90|0`（0 = 全量，上限 365）。
+
 ### 9.2 系统配置（新增）
 
 | 配置项 | 默认 | 说明 |
@@ -1131,7 +1150,7 @@ networks:
 | `scrapers.py` | **已拆（2026-12-07）**：改为废弃兼容垫片（`from services.providers import *` + `DeprecationWarning`）；实现拆到 `services/providers/`（`base.py` 熔断/限速/TTL 缓存+singleflight/`first_ok` 降级；`eastmoney.py` / `tencent.py` / `ths.py` / `rss.py` / `pool.py`）。**已修 P0-2 港股 PB**（腾讯 A股 f[46] / 港股 f[58]，东财 f167 交叉验证 5/5 一致）；东财失败自动降级腾讯；RSS **源级隔离**（返回 `failed_sources`，单源失败不清空整栏）。美股/KOSPI 个股仍待数据源 |
 | `db.py` | 保留函数式风格；新增表与 DAO；**改为读 `deploy/schema/schema_2_0.sql`，删除 `SCHEMA_MYSQL`/`SCHEMA_SQLITE`/`_q()`/各写入函数双分支**；批量写 |
 | `report_gen.py` | **原样复用**（报告池） |
-| `llm.py` | **原样复用**；新增调用统计 |
+| `llm.py` | 研判逻辑原样复用；**已新增调用埋点**（`_chat` 记实测耗时/成败/HTTP 码，`mark_used` 标结论采用，`last_error()` 供降级原因）→ `llm_calls` 表 |
 | `config.py` | 扩展系统配置；规则校验；`load_rules` 加 mtime 缓存 |
 | `run_pipeline.py` | 增加交易日守卫、`target_date`、失败断点；迁入 worker |
 | `webapp.py` | **已拆（2026-12-07）**：入口仅保留 `app = create_app()`；路由拆到 `app/blueprints/*`（auth/home/predictions/reports/stock/backtest/settings/system）；横切逻辑（登录/CSRF/限流/安全头/前缀中间件）在 `app/security.py`；应用工厂在 `app/__init__.py`。**路由路径零改动**，前端无需改 |

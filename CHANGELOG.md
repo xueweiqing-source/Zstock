@@ -2,6 +2,68 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 思路记录变更。
 
+## [2.0.0-M4 LLM 调用统计与引擎来源标注] - 2026-12-10
+
+### 新增（PRD §9.1 模型配置：调用统计 + 降级来源标注）
+
+走读结论：报告 HTML 里早就写了「LLM 研判 / 确定性规则」，但**首页无从取值**——
+`runs` 表没有 engine 列，`save_run` 不落、`/api/predictions` 不回；
+`engine` 块只活在 1.x 遗留的 `/api/dashboard` 里，2.0 前端零消费。
+另一半缺口是 `llm._chat()` **完全没有埋点**，失败只 `log.warning`，
+PRD 要的「最近调用时间 / 成功率 / 平均耗时」根本没有数据源。本轮两头都补上。
+
+- **调用埋点与统计存储（`llm.py` + `db.py` + 新表 `llm_calls`）**
+  - `_chat()` 用 `time.perf_counter()` 记实测耗时，落库 kind / model / ok / used /
+    duration_sec / http_status / error（截断 500 字，不含密钥）
+  - **成功率与采用率分开**：`ok` = HTTP 拿到响应；`used` = 输出通过 JSON 与枚举校验、
+    真正写进本期结论。`market_narrative()` 校验通过才 `mark_used()`，
+    非法枚举 / 非 JSON 一律 `ok=1 且 used=0` —— 这正是「接通了但输出不合规」的真实情形
+  - **未配置/未启用不写调用记录**，否则成功率会被大量空跑稀释
+  - 埋点整体 try 包住：统计写不进去只记 warning，**绝不影响本期研判**
+  - `last_error()` 区分「调用失败」与「输出不合规」，供 pipeline 落降级原因
+  - 不复用 `task_logs`：那里粒度是「一次流水线跑」，一期里可能混着研判与多次连通性测试，
+    合在一起算成功率会把两个口径搅乱
+- **统计 DAO 与接口（`db.llm_call_stats()` + `GET /api/settings/llm/stats`）**
+  - 按 kind 分组给次数 / 成功率 / 采用率 / 平均·最大·最小耗时 / 最近调用时间，
+    另给 `business` 段（**排除连通性测试**的研判口径）、失败原因 TOP5、最近 10 次明细
+  - `days=7|30|90|0`（0 = 全量，上限 365，非法回落 30）
+  - **无记录时 `success_rate` / `avg_sec` 返回 `null`**，前端显示「—」，不假报 0%
+  - 连通性测试（`_test_llm_connection`）也留痕并返回实测耗时，但 `kind=connectivity_test`
+    单独成组，不污染研判成功率
+- **引擎来源落库与首页标注（`runs` 加三列 + `run_pipeline.py` + 首页）**
+  - `runs` 新增 `engine` / `llm_used` / `engine_note`（走 schema `alter_columns` 节，幂等加列）
+  - `save_run` 落三列，`_RUN_FIELDS` 补齐 → `/api/predictions` 真实下发
+  - pipeline 三条降级路径各写如实原因：未配置 / 调用失败（带实测错误）/ 输出不合规
+  - 首页预测栏标题旁引擎标签三态：`LLM 研判 · <model>`（紫）/ `确定性规则`（蓝，
+    附降级原因提示条）/ `引擎未记录`（灰）
+  - **历史期与非交易日一律 NULL**，前端显示「引擎未记录」「未研判」，
+    **不回填成 rule** —— 那等于替库编数据。非交易日 `market_forecast` 只写
+    `engine_note="非交易日未研判"`，不假标引擎
+- **设置页统计卡片（`build/src/main.js`）**
+  - LLM 配置卡补降级策略说明；新增「LLM 调用统计」卡：启用状态 tag
+    （已启用 / 未启用 / 配置不全）+ 四项统计 + 分组明细表 + 失败原因 TOP5 + 最近 10 次调用
+  - 最近调用结果三态 tag：已采用（绿）/ 输出不合规（橙）/ 调用失败（红）
+  - 明确写出「成功率 = 拿到响应，采用率 = 输出合规被采用，两者差距就是接通了但不合规的比例」
+  - 窗口切换 7/30/90/全部；点「测试 LLM 连接」后自动刷新统计（那次测试已落库）
+  - 无记录走 `a-empty` 空态，说明「未配置、未启用，或本窗口内没跑过研判」
+
+### 验收
+
+- 新增 `deploy/test/verify_llm_stats.py`：**113/113**
+  （schema / 埋点 DAO / 统计口径与窗口 / `_chat` 四种真实路径（假 HTTP 层，不打外网）/
+  `market_narrative` 三态与采用标记 / `save_run` 引擎四态落库 / API 契约与鉴权）
+- 新增 `deploy/test/smoke_llm_stats_http.py`：**57/57**（真实端口 + 生产库）
+  - 统计逐值与库内 `GROUP BY` 对账；连通性测试用必然连不上的本地地址
+    （`127.0.0.1:9`）验证失败留痕的真实路径，**不打外网、不产生费用、不改生产 LLM 配置**
+  - 自建临时账号 `__smoke_llm__`，finally 删除；只删本轮自己写入的 `llm_calls` id，
+    不动生产已有调用历史
+- `verify_app_split` 路由基线 48 → **49**（登记新增只读接口）
+- 回归全绿：backtest_async 122 / syscfg 95 / account 72 / xff 44 / watchlist 223 /
+  indicators 87 / app_split / db_rewrite；真实 HTTP：tasks 41、syscfg 16
+- 前端四套冒烟全绿，`render-smoke-indicators.js` 新增 **36 项**断言
+  （统计卡片 18 项含测试后刷新、空态 5 项、首页引擎四态 13 项）
+- web + worker 已 rebuild 并复验；线上 bundle 含全部新文案
+
 ## [2.0.0-M4 任务状态] - 2026-12-10
 
 ### 新增（PRD §9.3 任务状态：可观测性页面）
