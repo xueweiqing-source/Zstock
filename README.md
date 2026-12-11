@@ -1,6 +1,7 @@
-# Zstock · A股/港股预测分析平台
+# Zstock · A股/港股预测分析平台（含美股行情底座）
 
 每日自动抓取 **TOP100 热点 A 股 / 港股**，用三层框架（基本面 → 估值 → 技术面）交叉验证，输出**次一交易日**市场预测，支持回测对账与规则可视化调参。
+**美股为行情底座**（全量主数据 + 快照 + K 线 + 自选），**不参与每日预测流水线**，无预测记录时如实标注缺口、不估算评分。
 
 > **免责声明**：本项目输出内容基于公开数据和量化分析，仅供参考，不构成投资建议。市场有风险，投资需谨慎。任何投资决策应结合个人风险承受能力、资金状况和投资目标独立判断，必要时咨询持牌专业机构。过往表现不预示未来收益。
 
@@ -15,14 +16,17 @@
 | **回测对账** | 预测结果落库，下次运行自动回填实际涨跌与命中率（按方向 / 置信度 / 市场统计） |
 | **规则配置** | 43 项阈值可视化可调，Web 保存即生效（历史报告不变） |
 | **LLM 研判** | 可插拔（OpenAI 兼容：DeepSeek / Mimo 等），未配置自动降级为规则叙事；**调用统计**（最近调用/成功率/采用率/平均耗时，真实埋点落库）+ **首页与报告标注本期引擎来源**（LLM·模型名 / 确定性规则+降级原因 / 未记录） |
-| **首页（2.0）** | 指数栏（19 个全球指数，含市场状态/今开/昨收/行情时点，交易中 10s 自动刷新）/ 消息栏（国内 · 国外 TOP10，5 分钟拉取 + 标题归一化去重）/ 预测栏（服务端分页 + 筛选排序 + K 线抽屉） |
-| **股票池底座（2.0）** | `stock_master` 全量主数据：A 股 5935 / 港股 2932 每日 08:00 同步；支持代码 / 名称 / 拼音首字母 / 行业四路本地搜索（实测 46–85ms），新闻/停牌/退市状态如实区分 |
+| **首页（2.0）** | 指数栏（19 个全球指数，含市场状态/今开/昨收/行情时点，交易中 10s 自动刷新）/ 消息栏（国内 · 国外 TOP10，5 分钟拉取 + 标题归一化去重）/ 预测栏（服务端分页 + 筛选排序 + K 线抽屉，行内**「加自选」**直接弹分组多选） |
+| **股票池底座（2.0）** | `stock_master` 全量主数据：**A 股 5935 / 港股 2932 / 美股 13907** 每日 08:00 同步（在市 5580 / 2687 / 12946）；支持代码 / 名称 / 拼音首字母 / 行业四路本地搜索（实测 46–85ms），新闻/停牌/退市状态如实区分；**韩国 KOSPI 仅指数**（`market_limit` 如实标注、total=0 不造数，同步按钮禁用） |
+| **美股行情底座（2.0，§6.3）** | 腾讯 us 独立字段布局快照 + **东财 push2his K 线**（日/周/月原生周期、AAPL 全历史 10648 根）；三市场量/额/市值单位分别解析；**不纳入每日预测**，个股页 `predicted=false` 回落主数据+快照并标注缺口 |
 | **自选池（2.0）** | 自选 + 自定义分组（D8 多对多，一个标的可属多组）；腾讯批量快照盘中 5s / 非盘中 30s 刷新，失败降级上一份快照；24 列行情（52 周高低为**前复权口径**，A 股取东财 f174/f175，缺口如实标 —）；行内备注 / 批量分组操作 / 预测联动 / K线抽屉 |
 | **异步回测（2.0）** | 建任务 → `worker` 消费 → 结果持久化（`bt_metrics`/`bt_equity`/`bt_trades`/`bt_per_stock`）→ 轮询 / 横向对比。参数快照与曲线留库可复现，进度真实回写（全池按标的推进），worker 崩溃启动自愈 |
 | **任务状态（2.0，M4）** | `#/settings/tasks` 页面：执行记录（任务名/开始时间/四态状态/耗时/错误摘要全文）+ 回测队列计数 + 白名单手动重跑（固定 argv，5 分钟限流、倒计时禁用、错误如实提示）。API `GET /api/tasks`、`POST /api/tasks/<name>/run` |
 | **系统配置（2.0，M4）** | 设置页可改：指数/自选刷新间隔、新闻拉取间隔与保留天数、回测任务保留条数、四路数据源开关（东财/腾讯/同花顺/国外 RSS）。**保存即时生效无需重启**；cron 类调度时间只读展示（宿主机 crontab 管理，不做假可写） |
 | **报告池（2.0，M4）** | `#/reports`（旧 `#/runs` 兼容）：列表补样本数 / **命中率** / 大盘判断列，四项概览 + 「仅看已对账」筛选；**未对账显示「未对账」不假报 0%，分母是已对账数，整体命中率按条加权**；与首页预测栏双向期号联动 |
-| **Web 平台** | 首页 / **股票池（热门·全部 TAB + 四路搜索 + 手动同步 + K线抽屉）** / 报告中心 / 个股工作台（K 线四面板：蜡烛+量+MACD·KDJ·RSI 可切换，日/周/月）/ **回测任务（新建·进度轮询·详情·2–5 组对比视图）** / 规则与研判；旧版同步回测保留在 `#/accuracy` |
+| **回测管理（2.0，M5）** | `#/backtest` 双页签（回测任务 / 预测对账），`#/backtest/accuracy` 与旧 `#/accuracy` **三入口归一**；**对比组落库可复现**（`bt_compare_groups`，重名 409、失效成员标 `missing` 不静默丢组）；2–5 组对比按指标**排名**、最优行高亮（回撤按绝对值最小判优）、双 Y 轴可切**对数坐标（累计净值倍数）**；回测区间由曲线**反推实际数据区间**并双端提示 |
+| **稳定性与性能（2.0，M5）** | 首屏冷启动 **5.35s → 0.36s**（gunicorn 回收阈值 + 按 host 限速 + 指数请求合并）；定时任务 6 项**容器内调度**（宿主 crontab 只做清理）；结算解耦为独立任务；指数休市/数据源全挂时用 `index_daily` 兜底（19/19 指数 / 4,750 行），缺数据归一 `None` **不填 0**；熔断指数退避 600s 起、×2、封顶 3600s，熔断期对东财请求数 **0** |
+| **Web 平台** | 首页 / **股票池（热门·全部 TAB + 四路搜索 + 手动同步 + K线抽屉）** / 报告中心 / 个股工作台（K 线四面板：蜡烛+量+MACD·KDJ·RSI 可切换，日/周/月）/ **回测管理（任务·进度轮询·详情·2–5 组对比视图·预测对账页签）** / 规则与研判 |
 
 ## 快速开始
 
@@ -122,7 +126,14 @@ Zstock/
 │   │                       #   口径三分：价格=快照 / 量比与涨幅=库内 hfq 比值 / 52周=前复权（东财）
 │   └── klines.py           #   K 线周期聚合（日 → 周 / 月）
 ├── build/                  # 前端构建（Vue 3 + ant-design-vue + ECharts，esbuild 打包）
-│   ├── src/main.js         #   页面逻辑（预编译模板，CSP 友好）
+│   ├── src/main.js         #   入口：引依赖 + createApp + 全局注册（预编译模板，CSP 友好）
+│   ├── src/app.js          #   根组件：按 hash 切「登录页 / 布局内页面」
+│   ├── src/router.js       #   唯一一份 URL ↔ 页面映射（parseRoute + pageMap）
+│   ├── src/core/           #   api 客户端 / 格式化口径 / 回测元数据 / echarts 按需注册
+│   ├── src/layout/         #   登录页、侧栏布局（菜单、面包屑、改密）
+│   ├── src/components/     #   跨页共用：K 线面板、加自选弹窗
+│   ├── src/pages/          #   一页一文件（home/reports/pool/backtest*/indicators/settings/tasks）
+│   ├── _archive/           #   拆分前单文件留档，不参与构建
 │   └── test/render-smoke.js#   jsdom 渲染冒烟（抓白屏类运行时错误）
 ├── static/                 # 构建产物（bundle.js / bundle.css）与 index.html
 ├── deploy/
@@ -223,7 +234,8 @@ docker compose exec web python deploy/weekly_check.py --stop-loss 8
 
 同步接口算完就随进程内存消失，跑过的参数无法复现、无法横向对比。2.0 改为**任务队列**。
 Web 端入口：侧栏「回测与准确率」→ 任务列表（`#/backtest`）→ 新建 / 详情（`#/bt/<id>`）/ 勾选 2–5 个成功任务对比（`#/bt/compare/<ids>`）；
-旧版同步回测与命中率对账保留在 `#/accuracy`。前端构建：`cd build && npm run build`，
+命中率对账是同一页的第二个页签（`#/backtest/accuracy`，旧书签 `#/accuracy` 仍可访问）。
+前端构建：`cd build && npm run build`，
 渲染冒烟：`node build/test/render-smoke.js`（首页）+ `node build/test/render-smoke-m2m3.js`（股票池/回测任务/详情/对比）+ `node build/test/render-smoke-indicators.js`（指标管理/版本绑定）+ `node build/test/render-smoke-watchlist.js`（自选池/分组/加自选/52周口径与来源 tooltip）。
 
 ```bash
@@ -276,6 +288,25 @@ curl -b ck.txt localhost:8501/api/backtest/runs/12/equity # 曲线（含基准�
     f174/f175（10min 缓存）；悬停单元格可见来源。**取不到显示 —，绝不拿库内后复权值顶替**
     （库内 K 线全为后复权，与现价不可比，换算因子分段变化、实测误差可达 12.5%）
   - 涨速无可靠免费数据源，恒为 —（如实标缺口）
+
+### 数据源限流治理（2.0，P2-2）
+
+东财 push2 是 **IP 级**限流：触发后整个域名 0.1s 内掐断（`RemoteDisconnected`）。处理原则是
+**少发请求、别撞门**，而不是失败后重发：
+
+- **熔断指数退避**：按 host 三态熔断（closed/open/half_open）。首次打开冷却 600s，
+  连续打开 **×2** 退避、封顶 3600s，一次成功即清零。旧实现固定 120s，等于每两分钟准时
+  去敲 5 次「报到」，反而不断刷新对端的封禁窗口
+- **熔断中零请求**：指数/成交额/涨跌家数在熔断期直接跳过（`breaker.peek()` 只读，不消耗试探名额），
+  不再让注定失败的请求排进首页链路
+- **降级链重排**：指数**腾讯为主、东财为辅**（`qt.gtimg.cn` 无限流问题，偶尔吐 0 已由 `_px()` 归一 +
+  `index_daily` 兜底）；东财只补腾讯覆盖不到的名字（科创50/沪深300/纳斯达克100/亚太/德法）
+- **批量 + 短超时**：一次刷新腾讯 1 个请求、东财 1 个补缺请求（原先是 5+6=11 个），
+  指数类请求超时 6s、不重试（`INDEX_HTTP_TIMEOUT`），等不到就让日线兜底并标 `is_stale`
+- **按 host 限速**：请求间隔按 host 各自计算（限流是对端策略），东财与腾讯互不排队；
+  实测首页指数冷启动 1.7s → **0.4s**，东财被限流期间 19 张卡片仍全量有价、零 0 值
+- **`NO_PROXY` 直连**：国内三域（eastmoney / gtimg / 10jqka）绕开代理走直连，
+  境外 RSS 才走代理——不能让国内源共用代理出口 IP，那会把封禁面放大到整个代理
 
 ### 指标管理（2.0，M3 硬依赖）
 
@@ -398,6 +429,52 @@ API：`GET /api/runs?limit=30|50|100|200`、`GET /api/report/<run_id>`、`GET /a
 - 详情页命中率与列表**同源同值**（同一个 DAO，不另算一套）。
 - 命中率依赖 `predictions.hit` 的对账写入，**对账链路本身未改动**。
 
+### 美股行情底座（2.0，PRD §6.3）
+
+**范围：只做底座，不做预测。** 美股全量主数据入库、快照、K 线、自选都可用；
+但**不并进 `build_stock_pool()`**（那是预测流水线输入），所以美股不会出现在每日预测里。
+个股页无预测记录时回落 `master + quote`，`predicted=false` + note 如实标注
+「暂未纳入每日预测流水线，评分/方向/置信度无数据（不估算）」——**不编造评分**。
+
+```bash
+# 同步美股主数据（约 13907 只，含已退市；按 status 区分在市）
+docker compose exec -T web python deploy/sync_stock_master.py --markets US
+# 三市场一起（默认 A,HK,US，约 130s；每日 08:00 cron 同参数）
+docker compose exec -T web python deploy/sync_stock_master.py
+```
+
+**数据源与口径（实测，改动前必读）**
+
+| 能力 | 通道 | 关键约束 |
+|---|---|---|
+| 清单 | 东财 `clist`（m:105/106/107） | `pz` 上限 100（传 500 仍回 100），按代码升序翻页零重叠 |
+| 快照 | 腾讯 `qt.gtimg.cn/q=usAAPL` | **字段布局独立于 A股/港股**：PB=f[51]、股息率=f[52] |
+| K线 | **东财 `push2his`** | 腾讯 us 四通道已退化（只回 2 根），不可用 |
+
+- **symbol 必须裸代码**：`usAAPL` 可以，`usAAPL.OQ` / `usBRKB` 一律回 `pv_none_match`。
+  类别股写 `usBRK.B`——那个点号是**股票类别不是交易所**，见点就切会取成 `BRK`（A 类股，价差千倍）。
+- **两套代码口径桥接**：东财清单落库用下划线（`BRK_B`，库内 534 只），腾讯只认点号。
+  用户贴 `AAPL.OQ` 也要先剥后缀；实测后缀集合 `OQ`/`N`/`A`/`P`/`AM`（`AM` 是 ARCA 挂牌 ETF，如 `SPY.AM`）。
+- **K 线必须 `beg=0&end=20500101`**（开区间），用具体日期区间会被服务端断连；
+  `lmt` 被忽略始终返全量（AAPL 10648 根），靠上层截断。
+- **美股周/月是东财原生周期**（klt=102/103），**不能再走日线聚合**，否则时间轴整体错位。
+  接口回传 `source` / `period_mode`（`native`/`aggregated`/`daily`）+ 中文标签，前端 K 线标题直接展示，口径可自证。
+- **东财 push2his 有熔断**（连续 5 次失败冷却 120s）。生产每日少量取数不触发；
+  全池回测若纳入美股需控速。
+
+**量/额/市值单位随市场变**（东财 f47/f48/f116 逐值交叉验证）：
+
+| 市场 | 成交量 | 成交额 | 市值 |
+|---|---|---|---|
+| A股 | 手 | 万元（不换算） | 亿元（不换算） |
+| 港股 | 股 | 港元 → /1e4 得万港元 | 亿港元（不换算） |
+| 美股 | 股 | 美元 → /1e4 得万美元 | 亿美元（不换算） |
+
+> **f[45] 本来就是「亿」**，再除 1e4 会把 5.12 万亿美元写成 5.12 亿美元。
+> 港股此前一直按 A 股单位展示，**成交额虚报 1 万倍**（52 万亿港元），本轮一并修正。
+> 自选池列头已去掉写死单位，改为**单元格内随市场标注**（`volume_unit` 副行 + 币种符号），
+> 金额自适应进位到「万亿」，避免腾讯控股 31762 亿港元被写成 3.18 亿。
+
 ### 可调规则（43 项）
 
 三层权重、方向阈值、基本面分档、估值阈值、技术面权重、大盘广度线、回测震荡阈值等，
@@ -420,8 +497,10 @@ API：`GET /api/runs?limit=30|50|100|200`、`GET /api/report/<run_id>`、`GET /a
 | A股人气 | `emappdata.eastmoney.com/stockrank/getAllCurrentList` | 人气榜 TOP100 |
 | A股热股 | `dq.10jqka.com.cn/fuyao/hot_list_data/.../stock?stock_type=a` | 热股榜 TOP100 |
 | 港股热点 | `push2.eastmoney.com/api/qt/clist/get`（fid=f6/f3） | 成交额/涨幅代理（东财人气榜不覆盖港股） |
-| 行情/PE/PB | `qt.gtimg.cn/q=` | 批量快照（GBK） |
-| 日线 | `web.ifzq.gtimg.cn/appstock/app/fqkline/get`（A）/ `hkfqkline`（港） | 前复权 250 根 |
+| 行情/PE/PB | `qt.gtimg.cn/q=` | 批量快照（GBK）；**A股/港股/美股三套字段布局**，量额市值单位分别解析 |
+| 日线（A/港） | `web.ifzq.gtimg.cn/appstock/app/fqkline/get`（A）/ `hkfqkline`（港） | 前复权 250 根 |
+| 日线/周线/月线（美） | `push2his.eastmoney.com/api/qt/stock/kline/get` | `secid=105/106/107.<code>`；**原生周期** klt=101/102/103 × fqt=0/1/2；须 `beg=0&end=20500101`，`lmt` 无效返全量 |
+| 美股成交额榜 | `push2.eastmoney.com` `clist`（m:105/106/107，fid=f6） | 热度代理口径，**含 ETF**（SPY/QQQ）；单独取，不并进预测池 |
 | 财务 | `datacenter.eastmoney.com` `RPT_F10_FINANCE_MAINFINADATA` | ROE / 增速 / 负债率 / 现金流 |
 | 快讯 | `np-listapi.eastmoney.com` `getNewsByColumns` | 7x24 |
 | 指数广度 | `push2.eastmoney.com` `ulist.np` f104/f105/f106 | 涨跌家数 |
@@ -468,8 +547,9 @@ curl -b ck.txt localhost:8501/api/account        # 当前账号信息（不含�
 ```cron
 # 每日 22:00 跑分析流水线
 0 22 * * * cd /var/www/stock-forecast && /usr/bin/docker compose exec -T web python run_pipeline.py >> /var/log/stock-forecast-cron.log 2>&1
-# 每日 08:00 同步全量个股主数据（stock_master，约 50s）
-0 8 * * * cd /var/www/stock-forecast && /usr/bin/docker compose exec -T web python deploy/sync_stock_master.py --markets A,HK >> /var/log/stock-forecast-cron.log 2>&1
+# 每日 08:00 同步全量个股主数据（stock_master，三市场约 130s）
+# 必须带 US：漏了美股 13907 只就停在首次同步那天，退市/改名不再更新
+0 8 * * * cd /var/www/stock-forecast && /usr/bin/docker compose exec -T web python deploy/sync_stock_master.py --markets A,HK,US >> /var/log/stock-forecast-cron.log 2>&1
 # 每周日 08:15 同步交易日历（market_calendar）
 15 8 * * 0 cd /var/www/stock-forecast && /usr/bin/docker compose exec -T web python deploy/sync_calendar.py >> /var/log/stock-forecast-cron.log 2>&1
 ```
@@ -483,8 +563,9 @@ curl -b ck.txt localhost:8501/api/account        # 当前账号信息（不含�
 
 ## 验收
 
-`deploy/test/` 下是可独立运行的验收脚本。**其中三个会 `DELETE FROM` 整表**（为了可重复执行），
-所以必须用独立测试库，脚本自带库名守卫会拦住非测试库：
+`deploy/test/` 下是可独立运行的验收脚本。**其中六个会 `DELETE FROM` 整表**（为了可重复执行：
+`verify_watchlist` / `verify_home_m1` / `verify_llm_stats` / `verify_backtest_async` / `verify_us_market` / `verify_upgrade`），
+所以必须用独立测试库，脚本自带库名守卫（`_guard.require_test_db`）会拦住非测试库：
 
 ```bash
 # 一次性：建测试库并授权
@@ -519,6 +600,11 @@ docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_llm_
 # 全中 100% / 全错真 0.0 / 非交易日无预测；hit=0 与 NULL 严格区分）
 docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_reports.py
 
+# 美股底座（§6.3：合成腾讯响应串按真实抓包值构造，假 HTTP 层精确匹配 symbol——
+# 错误拼法会真实失败不被宽松替身掩盖；代码校验/symbol 桥接/美股独立布局/
+# 三市场单位/东财 K 线路由与原生周期/自选全链路/API 契约）
+docker compose exec -T -e DB_NAME=zstock_test web python deploy/test/verify_us_market.py
+
 # 自选池真实 HTTP 联调（打真实运行服务 + 生产库 + 真实腾讯/东财行情；
 # 自建联调数据，try/finally 清理并复核三表回到基线，不清空任何既有表）
 docker compose exec -T web python deploy/test/smoke_watchlist_http.py
@@ -539,7 +625,27 @@ docker compose exec -T web python deploy/test/smoke_llm_stats_http.py
 # 逐值对账；全程只读业务数据，不写 runs/predictions、不触发流水线、不改配置。
 # 生产库暂无「真 0%」「部分对账」样本时如实 SKIP 并标注由造数脚本覆盖）
 docker compose exec -T web python deploy/test/smoke_reports_http.py
+
+# 美股底座真实 HTTP 联调（§6.3：真实端口 + 生产库 + 真实腾讯/东财源；
+# 主数据规模/代码校验/predicted=false 回落/单位与东财 f47-f48-f116 交叉验证/
+# K 线三周期/类别股 BRK_B 等价/自选链路。临时账号 __smoke_us__ finally 删除，
+# 全程只读业务数据。生产自选池无美股时该子项如实 SKIP，由 verify_us_market 造数覆盖）
+docker compose exec -T web python deploy/test/smoke_us_market_http.py
 ```
+
+**前端渲染冒烟**（Node + jsdom，跑真实 antd 渲染，不打后端）：
+
+```bash
+cd build
+node test/render-smoke.js              # 通用页面契约
+node test/render-smoke-indicators.js   # 指标管理
+node test/render-smoke-m2m3.js         # 自选/异步回测
+node test/render-smoke-watchlist.js    # 自选池 24 列 + 美股未预测态/币种单位/万亿进位
+```
+
+**已知环境限制（非代码缺陷，如实标注）**：
+`verify_upgrade.py` 需要 `zstock_legacy` 库权限，当前环境不具备；
+境外 RSS（FT/CNBC）SSL EOF 属网络环境问题，脚本已容错。
 
 > 五套真实 HTTP 联调**自建临时账号并在 finally 删除**，不依赖 `SF_ADMIN_PASSWORD`：
 > 生产 admin 口令可能已在页面内改过（库是唯一权威，环境变量不再匹配），
