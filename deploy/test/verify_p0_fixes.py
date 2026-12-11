@@ -236,10 +236,26 @@ check("嵌套结构内的 inf 也被清洗", parsed["nested"]["a"] == [None, 2.0
 
 if os.environ.get("DB_HOST"):
     from app import create_app
+    import db as D
     app = create_app()
     c = app.test_client()
-    r = c.post("/api/login", json={"username": "admin",
-                                   "password": os.environ["SF_ADMIN_PASSWORD"]})
+    # 库内 users 表是唯一权威：长期环境里管理员口令可能已在页面内改过，
+    # env 的 SF_ADMIN_PASSWORD 不再匹配。不赌 env —— 失败就自建临时账号，收尾删除。
+    # 绝不重置真实管理员口令（见 CHANGELOG「M4 坑」）。
+    TEMP_USER, TEMP_PW = "__verify_p0fixes__", "P0f#verify2026"
+    login_user = os.environ.get("SF_ADMIN_USER", "admin")
+    login_pw = os.environ["SF_ADMIN_PASSWORD"]
+    r = c.post("/api/login", json={"username": login_user, "password": login_pw})
+    temp_created = False
+    if r.status_code != 200:
+        # 注意：ensure_admin_user 在库内已有账号时返回 "exists" 且不动库，必须直接 upsert
+        with D.get_conn() as conn:
+            D._exec(conn, "DELETE FROM users WHERE username=%s", (TEMP_USER,))
+        D.upsert_user(TEMP_USER, D._hash_password(TEMP_PW), note="verify_p0_fixes 临时账号")
+        temp_created = True
+        login_user, login_pw = TEMP_USER, TEMP_PW
+        r = c.post("/api/login", json={"username": login_user, "password": login_pw})
+        print(f"  [提示] env 口令登录失败，已改用临时账号 {TEMP_USER}")
     check("登录 → 200", r.status_code == 200, f"实际 {r.status_code}")
     # 直接验证 provider：非有限值经 jsonify 后必须是 null
     with app.test_request_context():
@@ -254,6 +270,13 @@ if os.environ.get("DB_HOST"):
     check("/api/backtest 响应是合法 JSON", strict_loads(r.get_data(as_text=True)) is not None)
     r = c.get("/api/market/sessions")
     check("GET /api/market/sessions → 200", r.status_code == 200, f"实际 {r.status_code}")
+    if temp_created:
+        try:
+            with D.get_conn() as conn:
+                D._exec(conn, "DELETE FROM users WHERE username=%s", (TEMP_USER,))
+            print(f"  [提示] 已删除临时账号 {TEMP_USER}")
+        except Exception as e:  # noqa: BLE001  收尾失败不该判定验收失败
+            print(f"  [提示] 临时账号清理失败：{e}")
 else:
     print("   （跳过 Flask 部分：未设置 DB_HOST）")
 

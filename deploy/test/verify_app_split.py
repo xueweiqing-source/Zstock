@@ -36,7 +36,7 @@ def check(label, cond, extra=""):
 
 
 print("=" * 70)
-print("A. 路由清单（18 基础 + 首页 4 + 股票池 3 + 异步回测/任务 8 + 账号 2 + 指标管理 5 + 自选/分组 7 + 系统配置 1 = 48 条）")
+print("A. 路由清单（18 基础 + 首页 4 + 股票池 3 + 异步回测/任务 10 + 账号 2 + 指标管理 5 + 自选/分组 7 + 系统配置 2 = 51 条）")
 print("=" * 70)
 EXPECTED = {
     "/api/login", "/api/logout", "/api/me", "/api/dashboard", "/api/runs",
@@ -54,6 +54,8 @@ EXPECTED = {
     "/api/backtest/runs/<int:run_id>/trades",
     "/api/backtest/runs/<int:run_id>/per-stock",
     "/api/backtest/compare", "/api/tasks", "/api/tasks/<name>/run",
+    # 2.0 P1-1 回测对比组（列表/新建 同路径 + 单组 GET/PATCH/DELETE）
+    "/api/backtest/compare-groups", "/api/backtest/compare-groups/<int:gid>",
     # 2.0 账号（口令落库）：当前账号信息 / 改密
     "/api/account", "/api/account/password",
     # 2.0 M3 指标管理（PRD §8.1）：两组参数 / 版本历史 / 保存 / 回滚 / 校验
@@ -73,7 +75,7 @@ EXPECTED = {
 actual = {r.rule for r in app.url_map.iter_rules()} - {"/static/<path:filename>"}
 missing = EXPECTED - actual
 extra = actual - EXPECTED
-check(f"路由总数 {len(actual)}/49", len(actual) == 49, f"实际 {len(actual)}")
+check(f"路由总数 {len(actual)}/51", len(actual) == 51, f"实际 {len(actual)}")
 check("无缺失路由", not missing, f"缺失 {missing}" if missing else "")
 check("无多余路由", not extra, f"多余 {extra}" if extra else "")
 

@@ -53,11 +53,32 @@ def main() -> int:
     app.config["TESTING"] = True
     cli = app.test_client()
 
+    # 库内 users 表是唯一权威（见 CHANGELOG「M4 坑」）：长期环境里管理员口令
+    # 常在页面内改过，env 的 SF_ADMIN_PASSWORD 早已不匹配库内哈希。
+    # 所以这里不赌 env —— 先用 env 试一次，失败就自建临时账号，收尾删除。
+    # 绝不重置真实管理员口令。
+    TEMP_USER, TEMP_PW = "__verify_homem1__", "Hm1#verify2026"
+    CRED = {"user": os.environ.get("SF_ADMIN_USER", "admin"),
+            "pw": os.environ.get("SF_ADMIN_PASSWORD", ""), "temp": None}
+
+    def _login(c):
+        r = c.post("/api/login", json={"username": CRED["user"], "password": CRED["pw"]})
+        if r.status_code == 200:
+            return r
+        if CRED["temp"] is None:
+            # 注意：ensure_admin_user 在库内已有账号时返回 "exists" 且**不动库**，
+            # 所以这里必须直接 upsert —— 否则临时账号根本没建，登录继续 401。
+            with D.get_conn() as conn:
+                D._exec(conn, "DELETE FROM users WHERE username=%s", (TEMP_USER,))
+            D.upsert_user(TEMP_USER, D._hash_password(TEMP_PW), note="verify_home_m1 临时账号")
+            CRED.update(user=TEMP_USER, pw=TEMP_PW, temp=TEMP_USER)
+            print(f"  [提示] env 口令登录失败，已改用临时账号 {TEMP_USER}")
+        return c.post("/api/login", json={"username": CRED["user"], "password": CRED["pw"]})
+
     r = cli.get("/api/market/indices")
     check("匿名访问 401", r.status_code == 401, str(r.status_code))
 
-    r = cli.post("/api/login", json={"username": os.environ.get("SF_ADMIN_USER", "admin"),
-                                    "password": os.environ["SF_ADMIN_PASSWORD"]})
+    r = _login(cli)
     check("登录成功", r.status_code == 200, r.get_data(as_text=True)[:120])
     csrf = (r.get_json() or {}).get("csrf_token", "")
 
@@ -147,11 +168,18 @@ def main() -> int:
     D.upsert_bar_news([dict(base, title="事件一(转载)", source="Investing.com",
                            url="http://b", rank=3, fetched_at="2026-12-08 10:05:00",
                            run_id="bar_20261208_1005")])
-    rows = D.list_bar_news("foreign", limit=10)
+    # **幂等要查库，不能查榜单**：list_bar_news 带 24h 活跃窗口，
+    # 而本段造数写死 2026-12-08，跑脚本的日期一过窗口就返回 0 行，
+    # 会把「幂等正确」误报成失败（夹具日期老化，不是产品缺陷）。
+    with D.get_conn() as conn:
+        rows = D._rows(D._exec(conn, """
+            SELECT title_hash, source, title, `rank`, url FROM news_items
+             WHERE title_hash='t1'"""))   # rank 是 MySQL 8 保留字，必须反引号
     check("upsert 幂等（同 title_hash 只有 1 行）", len(rows) == 1, str(len(rows)))
     if rows:
         check("保留最早来源（不被后到的低权重源覆盖）", rows[0]["source"] == "CNBC", str(rows[0]["source"]))
         check("标题未被覆盖", rows[0]["title"] == "事件一", rows[0]["title"])
+        check("链接未被覆盖", rows[0]["url"] == "http://a", str(rows[0]["url"]))
         check("名次已刷新为最新批次", rows[0]["rank"] == 3, str(rows[0]["rank"]))
 
     # 活跃窗口：心跳 25h 前的条目不应出现在榜单
@@ -208,8 +236,7 @@ def main() -> int:
     check("手动刷新缺 CSRF → 403", r.status_code == 403, str(r.status_code))
 
     cli2 = app.test_client()
-    r = cli2.post("/api/login", json={"username": os.environ.get("SF_ADMIN_USER", "admin"),
-                                     "password": os.environ["SF_ADMIN_PASSWORD"]})
+    r = _login(cli2)
     csrf2 = (r.get_json() or {}).get("csrf_token", "")
     r1 = cli2.post("/api/news/refresh", json={}, headers={"X-CSRF-Token": csrf2})
     r2 = cli2.post("/api/news/refresh", json={}, headers={"X-CSRF-Token": csrf2})
@@ -340,6 +367,9 @@ def main() -> int:
             D._exec(conn, "DELETE FROM predictions WHERE run_id=%s", (run_id,))
             D._exec(conn, "DELETE FROM quotes_snap WHERE run_id=%s", (run_id,))
             D._exec(conn, "DELETE FROM runs WHERE run_id=%s", (run_id,))
+            if CRED["temp"]:
+                D._exec(conn, "DELETE FROM users WHERE username=%s", (CRED["temp"],))
+                print(f"  [提示] 已删除临时账号 {CRED['temp']}")
     except Exception as e:  # noqa: BLE001  收尾失败不该判定验收失败
         print(f"  [提示] 测试夹具清理失败：{e}")
 

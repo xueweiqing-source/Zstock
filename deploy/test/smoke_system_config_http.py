@@ -77,18 +77,23 @@ def main() -> int:
         sc, d = call("POST", "/api/settings/system", {"watch_refresh_sec": 17}, csrf)
         check("保存 watch_refresh_sec=17",
               sc == 200 and d["system"]["watch_refresh_sec"] == 17, str(sc))
+        # 休市时后端固定降频 30（services/watchlist_quotes: refresh if trading else 30），
+        # 这是正确行为；断言必须按 trading 分支，否则只在交易时段才通得过。
         for path in ("/api/watchlist", "/api/watchlist/quotes"):
             sc, d = call("GET", path)
-            check(path + " next_refresh_sec=17（运行中即时生效）",
-                  sc == 200 and d.get("next_refresh_sec") == 17,
-                  str(sc) + " " + str(d.get("next_refresh_sec")))
+            want = 17 if d.get("trading") else 30
+            check(path + f" next_refresh_sec={want}（运行中即时生效/休市降频）",
+                  sc == 200 and d.get("next_refresh_sec") == want,
+                  str(sc) + " " + str(d.get("next_refresh_sec"))
+                  + " trading=" + str(d.get("trading")))
         sc, d = call("GET", "/api/watchlist")
         groups = d.get("groups") or []
         if groups:
             gid = groups[0].get("id")
             sc, d = call("GET", "/api/groups/" + str(gid) + "/stocks")
-            check("分组端点 next_refresh_sec=17",
-                  sc == 200 and d.get("next_refresh_sec") == 17,
+            want = 17 if d.get("trading") else 30
+            check(f"分组端点 next_refresh_sec={want}",
+                  sc == 200 and d.get("next_refresh_sec") == want,
                   str(sc) + " " + str(d.get("next_refresh_sec")))
 
         # 2) 指数间隔：改 23 → /api/market/indices 下发（全休市=0 也是正确语义）

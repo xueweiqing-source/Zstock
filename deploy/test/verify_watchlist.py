@@ -592,7 +592,14 @@ def main() -> int:  # noqa: PLR0915
               not any(k in s0 for k in ("pe_ttm", "pb", "pos_52w", "vol_ratio",
                                         "pred_direction", "group_ids", "note")),
               str(sorted(s0)))
-        check("轻量轮询字段数=16（id/code/market + 13 价格字段）", len(s0) == 16, str(len(s0)))
+        # 16 → 20：§6.3 美股底座补了 4 个**口径元数据**（currency / volume_unit /
+        # amount_unit / mcap_unit）。轮询必须带，否则首屏标了 $ 与「万美元」，
+        # 5s 后轮询覆盖成裸数字，用户看到的口径会来回跳。仍不含估值/衍生/预测/分组。
+        check("轻量轮询字段数=20（id/code/market + 13 价格字段 + 4 口径元数据）",
+              len(s0) == 20, str(len(s0)))
+        check("轻量轮询带币种与单位口径",
+              all(k in s0 for k in ("currency", "volume_unit", "amount_unit", "mcap_unit")),
+              str(sorted(s0)))
         check("轻量轮询带刷新元信息",
               all(k in slim for k in ("fetched_at", "is_stale", "next_refresh_sec", "trading")))
     finally:
@@ -767,7 +774,7 @@ def main() -> int:  # noqa: PLR0915
         body = r.get_json() or {}
         check("GET /api/watchlist/quotes 200", r.status_code == 200, str(r.status_code))
         q0 = next(x for x in body["items"] if x["code"] == HFQ[1])
-        check("轻量轮询只回价格字段（16 个）", len(q0) == 16, str(len(q0)))
+        check("轻量轮询只回价格字段 + 口径元数据（20 个）", len(q0) == 20, str(len(q0)))
         check("轻量轮询不含预测/分组/估值",
               not any(k in q0 for k in ("pred_direction", "group_ids", "pe_ttm", "pos_52w")))
 

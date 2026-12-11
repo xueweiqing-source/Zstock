@@ -48,6 +48,9 @@ if not os.environ.get("DB_HOST"):
 
 PASS, FAIL = [], []
 
+# 验收专用的临时账号（P1-6）：绝不为了"拿到一个有权限的会话"去清空 users 表
+_PROBE, _PW = "zz_syscfg_probe", "SysCfg_2026"
+
 
 def check(name, ok, detail=""):
     (PASS if ok else FAIL).append(name)
@@ -146,10 +149,16 @@ def main() -> int:  # noqa: PLR0915
         from app import create_app
         from app.security import _login_guard
         _login_guard.clear()
+        # **只造自己的临时账号，绝不整表清空 users**（P1-6）。
+        # 原实现在这里 `DELETE FROM users` + 重建 admin，等于把真实账号连根拔掉；
+        # `_guard.require_test_db()` 虽能拦测试库以外的库，但 `SF_TEST_ALLOW_PROD=1`
+        # 一放行就会在业务库上执行 —— 2026-12-11 评估时确实踩到过：
+        # 真实 admin 口令被改成 SysCfg_2026、其它账号被删。
+        # 验收要的是"有管理员权限的会话"，不是"库里只有一个账号"。
         with D.get_conn() as conn:
-            D._exec(conn, "DELETE FROM users")
-        D.ensure_admin_user("admin", "SysCfg_2026")
-        D.set_user_password("admin", "SysCfg_2026", must_change=0)
+            D._exec(conn, "DELETE FROM users WHERE username=%s", (_PROBE,))
+        D.upsert_user(_PROBE, D._hash_password(_PW),
+                      note="系统配置验收临时账号", must_change=0)
 
         app = create_app()
         cli = app.test_client()
@@ -158,7 +167,7 @@ def main() -> int:  # noqa: PLR0915
               anon.get("/api/settings/system").status_code == 401)
         check("未登录 POST → 401",
               anon.post("/api/settings/system", json={}).status_code == 401)
-        r = cli.post("/api/login", json={"username": "admin", "password": "SysCfg_2026"})
+        r = cli.post("/api/login", json={"username": _PROBE, "password": _PW})
         csrf = (r.get_json() or {}).get("csrf_token", "")
         check("登录成功", r.status_code == 200 and bool(csrf), str(r.status_code))
         H = {"X-CSRF-Token": csrf}
@@ -177,15 +186,29 @@ def main() -> int:  # noqa: PLR0915
         check("limits 覆盖全部 5 个数值项",
               set(j.get("limits") or {}) == set(C.SYSTEM_LIMITS))
         sched = j.get("schedules") or []
-        check("只读调度含三条 cron 任务", len(sched) == 3
-              and all(s.get("managed_by") == "宿主机 crontab" for s in sched))
-        check("调度说明明示不可编辑", "crontab" in (j.get("schedule_note") or ""))
+        # 2.0 整改 P0-2：调度从宿主机 crontab 迁入 worker 内置线程，时刻成为**可编辑配置**
+        # （原断言"三条 cron + 明示不可编辑"是旧契约，已随实现一起废止）
+        check("调度清单含 6 条定时任务", len(sched) == 6
+              and all(s.get("managed_by") == "worker 内置调度（容器内）" for s in sched))
+        check("调度项含时刻与开关字段",
+              all(s.get("time") and "enabled" in s for s in sched))
+        check("调度说明明示容器内调度、可改即时生效",
+              "worker 内置调度" in (j.get("schedule_note") or "")
+              and "无需重启" in (j.get("schedule_note") or ""))
+        check("系统配置含全部 sched_* 键",
+              all(k in (j.get("system") or {}) for k in C.SYSTEM_TIME_KEYS)
+              and "sched_enabled" in (j.get("system") or {}))
 
         for name, payload in [
             ("越界", {"index_refresh_sec": 1}),
             ("字符串", {"watch_refresh_sec": "5"}),
             ("未知源", {"sources_enabled": {"bloomberg": True}}),
             ("未知配置项", {"pipeline_time": "22:00"}),
+            # 新增：时刻型与星期型的校验（P0-2 引入）
+            ("时刻越界", {"sched_pipeline": "25:99"}),
+            ("时刻格式错", {"sched_settle": "1510"}),
+            ("星期越界", {"sched_calendar_weekday": 9}),
+            ("开关非布尔", {"sched_enabled": "yes"}),
         ]:
             r = cli.post("/api/settings/system", json=payload, headers=H)
             j = r.get_json() or {}
@@ -512,6 +535,31 @@ def main() -> int:  # noqa: PLR0915
             lambda: sentinel.update(called=True) or ["ok"])
         check("重新启用后 gate 放行原函数", probe() == ["ok"] and sentinel["called"])
 
+        # 短路返回的空值必须是**独立副本**（2026-12-11 实测踩坑）
+        # 原实现 `return empty` 直接把装饰器参数 `[]` 这个对象返回给调用方，
+        # 而调用方普遍 `rows = fetch_xxx(); rows.append(...)` —— 一次 append 就把
+        # 模块级的"空值"写成非空，后续所有调用拿到的都是被污染的那份。
+        # 真实后果：摘除东财后 fetch_market_overview() 四个分组返回同一份累积列表，
+        # 首页指数栏 19 张卡变 63 张。
+        cfg_on = {"sources_enabled": {k: False for k in
+                                      ("eastmoney", "ths", "tencent", "rss")}}
+        C.save_system_config(cfg_on)
+        check("四源确实已摘除（前置条件）",
+              not C.source_enabled("eastmoney"), str(C.source_enabled("eastmoney")))
+        gated_empty = B.source_gate("eastmoney", [])(
+            lambda: ["不该被调用"])
+        a1 = gated_empty()
+        a1.append({"name": "污染"})
+        a2 = gated_empty()
+        check("短路返回值是独立副本（append 不污染下一次调用）",
+              a2 == [], f"第二次拿到 {a2}")
+        check("短路返回不共享同一对象", a1 is not a2)
+        # 同名字的更危险：dict 空值被写入后，后续调用直接拿到脏字典
+        gated_dict = B.source_gate("eastmoney", {})(lambda: {"x": 1})
+        d1 = gated_dict()
+        d1["polluted"] = True
+        check("空 dict 同样不被污染", gated_dict() == {}, str(gated_dict()))
+
     finally:
         # 恢复 app_config.json 原状（含真实 llm 配置），清测试账号
         if backup is not None:
@@ -520,7 +568,8 @@ def main() -> int:  # noqa: PLR0915
             C.APP_CONFIG_PATH.unlink()
         try:
             with D.get_conn() as conn:
-                D._exec(conn, "DELETE FROM users")
+                # 只删本轮造的临时账号（真实账号一个都不碰）
+                D._exec(conn, "DELETE FROM users WHERE username=%s", (_PROBE,))
         except Exception:
             pass
 

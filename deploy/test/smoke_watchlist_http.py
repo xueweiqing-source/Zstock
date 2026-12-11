@@ -142,7 +142,10 @@ def main() -> int:
                   note="自选联调临时账号（脚本结束自动删除）", must_change=0)
 
     base = snapshot()
-    print(f"基线：watchlist={len(base['watchlist'])} 条 / groups={len(base['groups'])} 个 "
+    # **生产库可能已有用户真实自选**（不是空池）。所有数量断言必须按
+    # 「基线 + 本次造数」算相对量，写死绝对数字会把用户数据误判成失败。
+    N0 = len(base["watchlist"])
+    print(f"基线：watchlist={N0} 条 / groups={len(base['groups'])} 个 "
           f"/ links={len(base['links'])} 条")
     new_w: list[int] = []
     new_g: list[int] = []
@@ -168,11 +171,18 @@ def main() -> int:
         gid_default = default["id"] if default else 0
 
         sc, d = call("GET", "/api/watchlist")
-        check("空池不打外网（fetched_at=None / is_stale=False）",
-              sc == 200 and d.get("total") == 0 and d.get("fetched_at") is None
-              and d.get("is_stale") is False,
-              json.dumps({k: d.get(k) for k in ("total", "fetched_at", "is_stale")},
-                         ensure_ascii=False))
+        if N0 == 0:
+            check("空池不打外网（fetched_at=None / is_stale=False）",
+                  sc == 200 and d.get("total") == 0 and d.get("fetched_at") is None
+                  and d.get("is_stale") is False,
+                  json.dumps({k: d.get(k) for k in ("total", "fetched_at", "is_stale")},
+                             ensure_ascii=False))
+        else:
+            # 生产已有用户自选：此时**应该**打外网，断言改为「基线未被污染」
+            check(f"起始池=基线 {N0} 条（用户真实数据，非空池）",
+                  sc == 200 and d.get("total") == N0,
+                  json.dumps({k: d.get(k) for k in ("total", "fetched_at")},
+                             ensure_ascii=False))
 
         # ---------- B. 添加自选：名称取主数据 + 真实行情 ----------
         section("B. 添加自选（主数据名称 / 真实快照 / 衍生口径）")
@@ -217,20 +227,26 @@ def main() -> int:
               ",".join(k for k in ("volume", "amount_wan", "turnover", "pe_ttm", "pb")
                        if it.get(k) is None) or "全部有值")
 
+        # 库内 K 线真值只用于"与库内 hfq 交叉核对"这几条；缺基准时只跳过它们，
+        # 其余 52 周口径断言照常执行（不能因为库里没这只票就整块不验）
         truth = kline_truth("600519", "SH")
-        check("库内 K 线为后复权（hfq）", truth.get("fq") == "hfq", str(truth.get("fq")))
-        check("derived_as_of = 库内最后交易日（T-1 口径如实标注）",
-              it.get("derived_as_of") == truth.get("as_of"),
-              f"{it.get('derived_as_of')} vs {truth.get('as_of')}")
-        # --- 52 周口径硬断言（2026-12-09 修正）---
-        # 库内 hfq 高点 ~10430，现价 ~1520。52 周高低必须是**前复权**（与现价同量级），
-        # 绝不能把 hfq 值摆到现价旁边。独立取东财 f174/f175 作真值交叉核对。
         w52h, w52l = it.get("w52_high"), it.get("w52_low")
+        if not truth:
+            print("   [跳过] 库内无 600519 K 线，仅跳过「与库内 hfq 交叉核对」两条"
+                  "（先跑 deploy/backfill_klines.py --codes 600519.SH）")
+        else:
+            check("库内 K 线为后复权（hfq）", truth.get("fq") == "hfq", str(truth.get("fq")))
+            check("derived_as_of = 库内最后交易日（T-1 口径如实标注）",
+                  it.get("derived_as_of") == truth.get("as_of"),
+                  f"{it.get('derived_as_of')} vs {truth.get('as_of')}")
+            # --- 52 周口径硬断言（2026-12-09 修正）---
+            # 库内 hfq 高点 ~10430，现价 ~1520。52 周高低必须是**前复权**（与现价同量级），
+            # 绝不能把 hfq 值摆到现价旁边。独立取东财 f174/f175 作真值交叉核对。
+            check("**52周高不是库内 hfq 值**（口径未污染）",
+                  w52h is not None and abs(w52h - truth["close_hi"]) > 1000,
+                  f"接口 {w52h} vs 库内hfq {truth['close_hi']}")
         check("52周高低非空（A 股走东财 f174/f175）",
               w52h is not None and w52l is not None, f"{w52h}/{w52l}")
-        check("**52周高不是库内 hfq 值**（口径未污染）",
-              w52h is not None and abs(w52h - truth["close_hi"]) > 1000,
-              f"接口 {w52h} vs 库内hfq {truth['close_hi']}")
         check("52周高与现价同量级（0.5~3 倍现价）",
               w52h is not None and price and 0.5 * price < w52h < 3 * price,
               f"{w52h} vs 现价 {price}")
@@ -252,14 +268,17 @@ def main() -> int:
         check("52周位置落在合理区间 [0,100]（不是 -300% 这种假数）",
               isinstance(it.get("pos_52w"), (int, float)) and 0 <= it["pos_52w"] <= 100,
               str(it.get("pos_52w")))
-        check("量比与库内 K 线独立算值一致",
-              it.get("vol_ratio") is not None and truth.get("vol_ratio") is not None
-              and abs(it["vol_ratio"] - truth["vol_ratio"]) < 1e-6,
-              f"{it.get('vol_ratio')} vs {truth.get('vol_ratio')}")
-        check("5日涨幅一致", abs((it.get("chg_5d") or -999) - truth["chg_5d"]) < 1e-6,
-              f"{it.get('chg_5d')} vs {truth['chg_5d']}")
-        check("20日涨幅一致", abs((it.get("chg_20d") or -999) - truth["chg_20d"]) < 1e-6,
-              f"{it.get('chg_20d')} vs {truth['chg_20d']}")
+        if truth:
+            check("量比与库内 K 线独立算值一致",
+                  it.get("vol_ratio") is not None and truth.get("vol_ratio") is not None
+                  and abs(it["vol_ratio"] - truth["vol_ratio"]) < 1e-6,
+                  f"{it.get('vol_ratio')} vs {truth.get('vol_ratio')}")
+            check("5日涨幅一致", abs((it.get("chg_5d") or -999) - truth["chg_5d"]) < 1e-6,
+                  f"{it.get('chg_5d')} vs {truth['chg_5d']}")
+            check("20日涨幅一致", abs((it.get("chg_20d") or -999) - truth["chg_20d"]) < 1e-6,
+                  f"{it.get('chg_20d')} vs {truth['chg_20d']}")
+        else:
+            print("   [跳过] 量比 / 5日涨幅 / 20日涨幅 与库内 K 线交叉核对：无基准数据")
         check("预测联动字段存在（不在当期池则为 None）",
               all(k in it for k in ("pred_direction", "pred_confidence", "pred_score")),
               json.dumps({k: it.get(k) for k in ("pred_direction", "pred_confidence", "pred_score")},
@@ -299,7 +318,8 @@ def main() -> int:
               sorted((d.get("item") or {}).get("group_ids") or []) == sorted([g1, gid_default]),
               str((d.get("item") or {}).get("group_ids")))
         sc, d = call("GET", "/api/watchlist")
-        check("自选总数仍为 2（幂等未产生重复记录）", d.get("total") == 2, str(d.get("total")))
+        check(f"自选总数={N0}+2（幂等未产生重复记录）",
+              d.get("total") == N0 + 2, f"{d.get('total')} 期望 {N0 + 2}")
 
         # 港股 52 周：快照自带不复权高低，优先于库内 hfq K 线
         it_hk = next((x for x in d.get("items", []) if x["code"] == "00700"), {})
@@ -373,22 +393,31 @@ def main() -> int:
         if g1 in new_g:
             new_g.remove(g1)   # 已删，清理时不用再删
         sc, d = call("GET", "/api/watchlist")
-        check("**删组不删自选**（两条记录都还在）", d.get("total") == 2, str(d.get("total")))
-        check("删组后两只都回落默认组",
-              all(x["group_ids"] == [gid_default] for x in d.get("items", [])),
-              str([(x["code"], x["group_ids"]) for x in d.get("items", [])]))
+        check("**删组不删自选**（本次造的两条都还在）",
+              d.get("total") == N0 + 2, f"{d.get('total')} 期望 {N0 + 2}")
+        # 只校验本次造的两只；用户原有自选的分组不该被本脚本改动或断言
+        mine = [x for x in d.get("items", []) if x["id"] in new_w]
+        check("删组后本次两只都回落默认组",
+              len(mine) == 2 and all(x["group_ids"] == [gid_default] for x in mine),
+              str([(x["code"], x["group_ids"]) for x in mine]))
 
         # ---------- E. 轻量轮询 + 备注/排序 ----------
         section("E. 轻量轮询（5s 刷新）/ 备注 / 排序 / 批量")
         sc, d = call("GET", "/api/watchlist/quotes")
         qitems = d.get("items", [])
-        check("GET /api/watchlist/quotes 200", sc == 200 and len(qitems) == 2, f"{sc} {len(qitems)}")
+        check("GET /api/watchlist/quotes 200", sc == 200 and len(qitems) == N0 + 2,
+              f"{sc} {len(qitems)} 期望 {N0 + 2}")
+        # 字段契约按本次造的标的验（用户原有标的可能无行情，字段集合一致但值不同）
+        qitems = [x for x in qitems if x["id"] in new_w] or qitems
         want = {"id", "code", "market", "price", "prev_close", "open", "change", "change_pct",
                 "high", "low", "amplitude", "volume", "amount_wan", "turnover",
-                "quote_time", "has_quote"}
+                "quote_time", "has_quote",
+                # §6.3：币种/单位是口径元数据，轮询必须带，
+                # 否则首屏标了 $ 与「万美元」，5s 后覆盖成裸数字，口径来回跳
+                "currency", "volume_unit", "amount_unit", "mcap_unit"}
         got = set(qitems[0].keys()) if qitems else set()
-        check("轻量轮询恰好 16 个字段（不背全量 43 字段）", got == want,
-              f"多={sorted(got - want)} 少={sorted(want - got)}")
+        check("轻量轮询恰好 20 个字段（16 价格类 + 4 口径元数据，不背全量 43 字段）",
+              got == want, f"多={sorted(got - want)} 少={sorted(want - got)}")
         check("轮询带刷新元信息", d.get("next_refresh_sec") in (5, 30)
               and isinstance(d.get("trading"), bool) and "is_stale" in d,
               json.dumps({k: d.get(k) for k in ("next_refresh_sec", "trading", "is_stale")},
