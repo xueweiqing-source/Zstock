@@ -8,10 +8,17 @@
 #
 # 前置:
 #   1. 镜像已拉取并打本地 tag:  docker tag docker.1ms.run/metacubex/mihomo:latest mihomo:local
-#   2. 配置目录 D:/projects/zstock-secrets/mihomo/config.yaml 已生成
-#      (仓库外, 含节点凭据, 严禁入库)
+#   2. 配置目录的 config.yaml 已生成（仓库外, 含节点凭据, 严禁入库）
 #
 # 注意: 配置目录必须 rw 挂载 —— mihomo 首次启动要往里缓存 GeoIP/GeoSite 数据。
+#
+# 配置目录路径走环境变量 MIHOMO_CONFIG_DIR，默认值是开发机（Windows）路径：
+#   - Windows 开发机：不设，用默认 D:/projects/zstock-secrets/mihomo
+#   - Linux 服务器：在本目录放一个 .env（gitignored）写
+#       MIHOMO_CONFIG_DIR=/root/zstock-secrets/mihomo
+#     或在 shell 里 export 后执行 compose。**路径不能写死在文件里**：Linux 上
+#     "D:/..." 会被当成相对路径，于是在项目目录下建出 D:/projects/... 空目录，
+#     mihomo 找不到 config.yaml 直接退出，且报错藏在容器日志里（表现为"国外栏全空"）。
 
 services:
   proxy:
@@ -20,7 +27,7 @@ services:
     restart: unless-stopped
     # tun 已在配置里关闭, 不需要 NET_ADMIN / /dev/net/tun
     volumes:
-      - D:/projects/zstock-secrets/mihomo:/root/.config/mihomo
+      - ${MIHOMO_CONFIG_DIR:-D:/projects/zstock-secrets/mihomo}:/root/.config/mihomo
     ports:
       # 绑 127.0.0.1, 不对局域网暴露。
       # 容器间走 http://proxy:7890, 与宿主机端口无关; publish 仅为方便宿主机调试。
