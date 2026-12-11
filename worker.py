@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """回测 worker：消费 `bt_runs` 里的 pending 任务并落库结果
 
-    python worker.py                  # 常驻，轮询队列（compose 里的 zstock-worker）
-    python worker.py --once           # 处理当前队列里所有待办后退出（CI / 验收用）
+    python worker.py                  # 常驻：轮询队列 + 内置定时调度（compose 里的 zstock-worker）
+    python worker.py --once           # 处理当前队列里所有待办后退出（CI / 验收用，不起调度）
     python worker.py --max-jobs 3     # 最多处理 3 个任务后退出
     python worker.py --interval 2     # 空闲轮询间隔（秒，默认 3）
+
+除回测队列外，本进程还承载**定时任务调度**（services/scheduler.py）：
+原先调度写在宿主机 crontab，Windows/Docker Desktop 下无 cron 可用，pipeline /
+主数据同步 / 日历同步 / 对账结算全部停摆（2026-12-11 实测：最新期号滞后 3 天、
+1645 条预测 100% 未对账）。调度随 worker 常驻后即与部署形态解耦。
+SF_SCHEDULER=0 可关闭（临时排查用）。
 
 为什么用 MySQL 表当队列而不是 Redis：
     本项目全部状态已在 MySQL（bt_runs/bt_metrics/…），引一个 Redis 只为了一个队列，
@@ -36,6 +42,7 @@ sys.path.insert(0, str(ROOT))
 import config as C  # noqa: E402
 import db as D  # noqa: E402
 from services.backtest_runner import execute  # noqa: E402
+from services import scheduler as SCHED  # noqa: E402
 
 logging.basicConfig(level=logging.INFO,
                     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -157,6 +164,11 @@ def main() -> int:
     log.info("worker 启动（pid=%s，interval=%.1fs，once=%s）",
              os.getpid(), args.interval, args.once)
 
+    # 定时调度（2.0 整改 P0-2）：原先靠宿主机 crontab，Windows/Docker Desktop 环境下
+    # 根本没有 cron，导致 pipeline / 主数据同步 / 日历同步/对账全部只能手动。
+    # 现在随 worker 常驻；--once（CI/验收）模式不启动，避免跑用例时真的去拉外网。
+    sched = None if args.once else SCHED.start()
+
     processed = 0
     idle_rounds = 0
     while not _stop:
@@ -180,6 +192,8 @@ def main() -> int:
             log.info("已达 --max-jobs=%d，退出", args.max_jobs)
             break
 
+    if sched:
+        sched.stop()
     heartbeat("succeeded", f"worker 退出，累计处理 {processed} 个任务")
     log.info("worker 退出（累计处理 %d 个任务）", processed)
     return 0

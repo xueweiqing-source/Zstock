@@ -28,6 +28,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import config as C  # noqa: F401  保留：外部脚本与后续 DAO 可能依赖 db.C 访问配置
 import db_schema
+# 模块级导入：`get_conn()` 里那份是局部 import，DAO 层要捕 `pymysql.err.IntegrityError`
+# （唯一键冲突转可读提示）时拿不到局部名。pymysql 是硬依赖（2.0 只支持 MySQL）。
+import pymysql
 
 log = logging.getLogger("db")
 
@@ -571,6 +574,26 @@ def list_unverified_predictions(before_run_id: str) -> List[Dict]:
         return _rows(cur)
 
 
+def list_unsettled_predictions(limit: int = 5000) -> List[Dict]:
+    """全部待对账预测（不依赖"当前 run_id"，供独立结算任务使用）。
+
+    与原 `list_unverified_predictions(before_run_id)` 的差别：
+    - 原函数只在 pipeline 内部可用（用 run_id 字符串比较卡"本期之前"），
+      而 pipeline 不跑就永远没人结算 —— 2026-12-11 实测 1645 条预测 100% 未对账。
+    - 本函数不看 run_id：只要 result_pct 为空就纳入候选，最终仍由
+      `session.can_settle()` 按"目标日是否已收盘"逐条把关，不会用错价格充数。
+    - target_date 为空的历史行（1.x）仍然返回，由调用方按旧行为兜底并单独计数。
+    """
+    with get_conn() as conn:
+        cur = _exec(conn, """
+            SELECT id, run_id, code, market, direction, price_at_pred, target_date, created_at
+              FROM predictions
+             WHERE result_pct IS NULL
+             ORDER BY run_id, id
+             LIMIT %s""", (int(limit),))
+        return _rows(cur)
+
+
 def record_result(pred_id: int, result_pct: float, hit: int, result_date: str):
     with get_conn() as conn:
         _exec(conn, "UPDATE predictions SET result_pct=%s, hit=%s, result_date=%s WHERE id=%s",
@@ -669,6 +692,73 @@ def is_trading_day(market: str, date_str: str) -> Optional[bool]:
     return bool(rs[0]["is_trading_day"])
 
 
+# ---------- 指数日线（P0-5：休市/盘前「前 1 交易日开收」兜底） ----------
+
+def upsert_index_daily(rows: List[Dict]) -> int:
+    """写指数日线（幂等 upsert）。rows: [{code, market, date, open, high, low, close, volume, amount}]
+
+    **0 值不写**：0 在指数口径下永远是"数据源此刻没给"，落库会把假值固化成历史。
+    调用方（deploy/sync_index_daily.py）已在外层过滤，这里再兜一层。
+    """
+    if not rows:
+        return 0
+    n = 0
+    with get_conn() as conn:
+        for r in rows:
+            if not r.get("code") or not r.get("market") or not r.get("date"):
+                continue
+            close = r.get("close")
+            if close in (None, 0):
+                continue
+            _exec(conn, """
+                INSERT INTO index_daily (code, market, `date`, `open`, high, low, close, volume, amount)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON DUPLICATE KEY UPDATE
+                    `open`=COALESCE(VALUES(`open`), `open`),
+                    high=COALESCE(VALUES(high), high),
+                    low=COALESCE(VALUES(low), low),
+                    close=VALUES(close),
+                    volume=COALESCE(VALUES(volume), volume),
+                    amount=COALESCE(VALUES(amount), amount)""",
+                  (r["code"], r["market"], r["date"], r.get("open") or None,
+                   r.get("high") or None, r.get("low") or None, close,
+                   r.get("volume") or None, r.get("amount") or None))
+            n += 1
+    return n
+
+
+def index_daily_tail(markets: List[str], per_key: int = 2) -> Dict[str, Dict]:
+    """各指数最近 N 个交易日的日线，返回 {"<market>|<code>": {"date","open","close","prev_close"}}。
+
+    一次查询取全部（窗口函数按 (market, code) 分区），避免 19 张卡片各查一次。
+    `prev_close` 由"再往前一根的 close"推导 —— 表里不存 prev_close 列，
+    休市时「昨收」就是上一个交易日的收盘价，这样不会出现两处口径不一致。
+    """
+    mk = [m for m in (markets or []) if m]
+    if not mk:
+        return {}
+    ph = ",".join(["%s"] * len(mk))
+    sql = f"""
+        SELECT market, code, `date`, `open`, close, rn FROM (
+            SELECT market, code, `date`, `open`, close,
+                   ROW_NUMBER() OVER (PARTITION BY market, code ORDER BY `date` DESC) AS rn
+              FROM index_daily
+             WHERE market IN ({ph})
+        ) t WHERE rn <= %s"""
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, sql, tuple(mk) + (int(per_key),)))
+    out: Dict[str, Dict] = {}
+    for r in rows:
+        key = f'{r["market"]}|{r["code"]}'
+        item = out.setdefault(key, {})
+        if int(r["rn"]) == 1:
+            item.update({"date": str(r["date"]), "open": r.get("open"),
+                         "close": r.get("close")})
+        elif int(r["rn"]) == 2:
+            item["prev_close"] = r.get("close")
+    return out
+
+
 def upsert_calendar(market: str, rows: List[Dict[str, Any]]) -> int:
     """批量写入交易日历。rows: [{date, is_trading_day, note}]"""
     if not rows:
@@ -764,6 +854,26 @@ def upsert_stock_master(rows: List[Dict[str, Any]]) -> int:
                 synced_at=VALUES(synced_at)""",
             params)
     return len(params)
+
+
+VALID_MARKETS = ("SH", "SZ", "BJ", "HK", "US")
+
+
+def valid_stock_code(market: str, code: str) -> bool:
+    """标的代码合法性（**全项目唯一口径**，个股 API / 自选池共用，避免两处漂移）。
+
+    美股必须放开 `.` 与 `_`：
+    - `BRK.B`：点号是股票类别（B 类股），不是交易所后缀，属于代码本身
+    - `BRK_B`：东财清单里的写法，stock_master 实际落的是下划线
+    一律 `code.isalnum()` 会把这两种全拒掉（个股页 400、加自选失败）。
+    美股长度上限 12（实测有 4-5 位代码，也有更长的 ETF 代码）。
+    """
+    c = (code or "").strip()
+    if not c:
+        return False
+    if (market or "").strip().upper() == "US":
+        return len(c) <= 12 and all(ch.isalnum() or ch in "._" for ch in c)
+    return c.isalnum() and len(c) <= 8
 
 
 def _market_clause(market: Any) -> Tuple[str, List[Any]]:
@@ -876,6 +986,26 @@ def count_stocks(market: Any = "", hot_only: bool = False, status: Any = "active
     with get_conn() as conn:
         rs = _rows(_exec(conn, sql, tuple(params)))
     return int(rs[0]["n"]) if rs else 0
+
+
+def get_stock_master(code: str, market: str) -> Optional[Dict]:
+    """单只标的主数据（PRD §6.3 美股个股工作台回落用）。
+
+    美股尚未纳入预测流水线，`get_stock_history` 必然为空；个股页要靠这个
+    拿名称/币种/行业/热点标记，而不是整页 404。**不过滤 status**：
+    退市/停牌标的也要能查看（页面如实标注状态），只是不给交易建议。
+    """
+    c = (code or "").strip()
+    m = (market or "").strip().upper()
+    if not c or not m:
+        return None
+    with get_conn() as conn:
+        rs = _rows(_exec(conn, """
+            SELECT code, market, name, name_pinyin, name_en, currency, industry,
+                   lot_size, list_date, delist_date, is_st, is_hot, hot_rank,
+                   hot_source, status, synced_at
+              FROM stock_master WHERE code=%s AND market=%s""", (c, m)))
+    return rs[0] if rs else None
 
 
 def stock_master_stats() -> List[Dict]:
@@ -1730,6 +1860,74 @@ def get_bt_run(run_id: int) -> Optional[Dict[str, Any]]:
     return row
 
 
+def bt_data_range(run_id: int) -> Optional[Dict[str, Any]]:
+    """回测**实际用到**的数据区间：净值曲线首末日 + 根数。
+
+    **为什么从 `bt_equity` 反推而不是另存一列**：`run.start_date/end_date` 只是用户
+    「请求」的区间，`get_klines()` 按它过滤时，库里没覆盖的日期会被静默丢弃
+    （2026-12-11 实测：请求 2025-01-01 起，实际从 2025-11-26 开始，界面无任何提示）。
+    净值曲线的首末日期就是真正参与计算的第一/最后一根 bar，从它反推不存在口径歧义，
+    而且对**历史任务同样有效**（不需要 schema 迁移，也不用等重跑）。
+
+    没有曲线（任务未成功 / 区间内无 K 线）返回 None，调用方必须如实提示"无法确认"。
+    """
+    with get_conn() as conn:
+        rs = _rows(_exec(conn, """
+            SELECT MIN(`date`) AS start, MAX(`date`) AS end, COUNT(*) AS bars
+              FROM bt_equity WHERE run_id=%s""", (run_id,)))
+    if not rs:
+        return None
+    r = rs[0]
+    if not r.get("bars") or not r.get("start"):
+        return None
+    return {"start": str(r["start"]), "end": str(r["end"]), "bars": int(r["bars"])}
+
+
+def bt_data_ranges(run_ids: List[int]) -> Dict[int, Dict[str, Any]]:
+    """批量版 `bt_data_range`：对比页一次取多任务，避免 N+1 查询。"""
+    ids = [int(x) for x in (run_ids or []) if x is not None]
+    if not ids:
+        return {}
+    ph = ",".join(["%s"] * len(ids))
+    with get_conn() as conn:
+        rs = _rows(_exec(conn, f"""
+            SELECT run_id, MIN(`date`) AS start, MAX(`date`) AS end, COUNT(*) AS bars
+              FROM bt_equity WHERE run_id IN ({ph}) GROUP BY run_id""", tuple(ids)))
+    out: Dict[int, Dict[str, Any]] = {}
+    for r in rs:
+        if not r.get("bars") or not r.get("start"):
+            continue
+        out[int(r["run_id"])] = {"start": str(r["start"]), "end": str(r["end"]),
+                                 "bars": int(r["bars"])}
+    return out
+
+
+def bt_requested_codes() -> List[Dict[str, str]]:
+    """回补目标集合：**predictions 覆盖到的标的** ∪ 历史热股池（`pool_items`）。
+
+    P0-6 的回补不是为了"把库填满"，而是为了"让回测有样本、让 1.x 那批预测能结算"。
+    所以顺序是：先保证被预测过的标的齐全（回测与结算都依赖它），再补热股池。
+    返回去重后的 [{code, market}]，predictions 优先。
+    """
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, """
+            SELECT code, market FROM predictions
+             WHERE code IS NOT NULL AND market IS NOT NULL
+             GROUP BY code, market
+            UNION
+            SELECT code, market FROM pool_items
+             WHERE code IS NOT NULL AND market IS NOT NULL
+             GROUP BY code, market"""))
+    seen, out = set(), []
+    for r in rows:
+        key = (str(r["code"]), str(r["market"]).upper())
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"code": key[0], "market": key[1]})
+    return out
+
+
 def list_bt_runs(status: str = "", type_: str = "", page: int = 1,
                  page_size: int = 20) -> Dict[str, Any]:
     """任务列表（分页）+ 总数。"""
@@ -1899,6 +2097,139 @@ def bt_compare(run_ids: List[int]) -> Dict[str, Any]:
         "equity": {str(r["id"]): get_bt_equity(r["id"]) for r in runs},
         "diffs": diffs,
     }
+
+
+# ============================================================
+# 回测对比组（PRD §8.2.4，P1-1）
+# ============================================================
+# 表 `bt_compare_groups` 早在 2.0 schema 里建好，但一直没有 DAO、也没有接口 ——
+# 于是"保存一组对比、下次一键复现"这件事在界面上根本不存在，用户每次都要手挑 id。
+# 这里的口径：
+# - 一组 2~5 个回测（与 compare 接口上限一致），**不做去重排序**：用户选的顺序
+#   就是看图顺序，擅自排序会让曲线配色在下次打开时错位；
+# - 名字唯一（DB 唯一键）——重名时必须给出可读提示，不能抛 500；
+# - 存的 run_ids 允许指向后来被清掉的任务：读取时**如实标出失效项**，
+#   不静默丢弃（丢一个 id 就会让用户以为"我当时选的只有 2 个"）。
+
+BT_CG_MIN, BT_CG_MAX = 2, 5
+
+
+def _cg_row(r: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        ids = json.loads(r.get("run_ids_json") or "[]")
+    except (TypeError, ValueError):
+        ids = []
+    return {
+        "id": int(r["id"]),
+        "name": r.get("name"),
+        "note": r.get("note"),
+        "run_ids": [int(x) for x in ids if str(x).strip().lstrip("-").isdigit()],
+        "created_at": str(r.get("created_at") or ""),
+    }
+
+
+def list_compare_groups() -> List[Dict[str, Any]]:
+    """全部对比组（新→旧）。UI 的「我的对比组」用。"""
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, """
+            SELECT id, name, note, run_ids_json, created_at
+              FROM bt_compare_groups ORDER BY created_at DESC, id DESC"""))
+    return [_cg_row(r) for r in rows]
+
+
+def get_compare_group(gid: int) -> Optional[Dict[str, Any]]:
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, """
+            SELECT id, name, note, run_ids_json, created_at
+              FROM bt_compare_groups WHERE id=%s""", (gid,)))
+    return _cg_row(rows[0]) if rows else None
+
+
+def save_compare_group(name: str, run_ids: List[int], note: str = "") -> int:
+    """新建对比组，返回 id。名字重复抛 `ValueError`（由调用方转 409/400）。
+
+    `run_ids` 只校验"数量与格式"，**不校验任务是否还存在**：
+    对比历史里本来就允许指向已被保留策略清掉的任务，读取时标失效即可；
+    在这里拦反而会让"先存组、后清理"的正常流程报错。
+    """
+    nm = (name or "").strip()
+    if not nm:
+        raise ValueError("对比组名称不能为空")
+    if len(nm) > 128:
+        raise ValueError("对比组名称不能超过 128 字")
+    ids: List[int] = []
+    for x in run_ids or []:
+        try:
+            ids.append(int(x))
+        except (TypeError, ValueError):
+            raise ValueError(f"run_ids 含非法项：{x!r}")
+    if not (BT_CG_MIN <= len(ids) <= BT_CG_MAX):
+        raise ValueError(f"对比组需要 {BT_CG_MIN}~{BT_CG_MAX} 个回测（收到 {len(ids)} 个）")
+    try:
+        with get_conn() as conn:
+            cur = _exec(conn, """
+                INSERT INTO bt_compare_groups (name, run_ids_json, note)
+                VALUES (%s,%s,%s)""",
+                        (nm, json.dumps(ids), (note or "").strip() or None))
+            return int(cur.lastrowid)
+    except pymysql.err.IntegrityError as e:
+        if e.args and e.args[0] == 1062:
+            raise ValueError(f"对比组「{nm}」已存在，换个名字或删掉旧的") from e
+        raise
+
+
+def update_compare_group(gid: int, name: str = None, run_ids: List[int] = None,
+                         note: str = None) -> int:
+    """改名 / 换成员。返回受影响行数（0 = 不存在）。重名同样抛 ValueError。"""
+    sets, params = [], []
+    if name is not None:
+        nm = name.strip()
+        if not nm:
+            raise ValueError("对比组名称不能为空")
+        sets.append("name=%s")
+        params.append(nm[:128])
+    if run_ids is not None:
+        ids = [int(x) for x in run_ids]
+        if not (BT_CG_MIN <= len(ids) <= BT_CG_MAX):
+            raise ValueError(f"对比组需要 {BT_CG_MIN}~{BT_CG_MAX} 个回测（收到 {len(ids)} 个）")
+        sets.append("run_ids_json=%s")
+        params.append(json.dumps(ids))
+    if note is not None:
+        sets.append("note=%s")
+        params.append(note.strip() or None)
+    if not sets:
+        return 0
+    params.append(int(gid))
+    try:
+        with get_conn() as conn:
+            cur = _exec(conn, f"UPDATE bt_compare_groups SET {', '.join(sets)} WHERE id=%s",
+                        tuple(params))
+            return cur.rowcount or 0
+    except pymysql.err.IntegrityError as e:
+        if e.args and e.args[0] == 1062:
+            raise ValueError("对比组名称已存在，换一个") from e
+        raise
+
+
+def delete_compare_group(gid: int) -> int:
+    with get_conn() as conn:
+        cur = _exec(conn, "DELETE FROM bt_compare_groups WHERE id=%s", (int(gid),))
+        return cur.rowcount or 0
+
+
+def compare_group_runs(gid: int) -> Optional[Dict[str, Any]]:
+    """展开一个对比组：返回 `{group, run_ids, missing, runs}`。
+
+    `missing` 是"组里存了、但任务已被清掉"的 id —— 必须显式回给前端，
+    否则用户会看到一个少了几条的对比而不知道为什么。
+    """
+    g = get_compare_group(gid)
+    if not g:
+        return None
+    alive, missing = [], []
+    for rid in g["run_ids"]:
+        (alive if get_bt_run(rid) else missing).append(rid)
+    return {"group": g, "run_ids": g["run_ids"], "missing": missing, "runs": alive}
 
 
 def list_task_logs(task_name: str = "", limit: int = 50) -> List[Dict]:

@@ -198,6 +198,16 @@ def _week52_map(pairs: List[Tuple[str, str]],
     return out
 
 
+def _fallback_currency(market: str) -> Optional[str]:
+    """快照缺币种时按市场推断（美股 USD / 港股 HKD / 沪深北 CNY）。
+
+    这是**制度事实**不是估算值：市场决定计价货币。韩国等未覆盖市场返回 None，
+    前端显示「—」，不硬编一个币种上去。
+    """
+    return {"SH": "CNY", "SZ": "CNY", "BJ": "CNY",
+            "HK": "HKD", "US": "USD"}.get((market or "").strip().upper())
+
+
 def _merge_item(w: Dict[str, Any], raw: Optional[Dict[str, dict]],
                 pred: Optional[Dict[str, Any]],
                 derived: Optional[Dict[str, Any]] = None,
@@ -228,6 +238,14 @@ def _merge_item(w: Dict[str, Any], raw: Optional[Dict[str, dict]],
         "mcap_float_yi": q.get("mcap_float_yi"), "mcap_yi": q.get("mcap_yi"),
         "pe_ttm": q.get("pe_ttm"), "pb": q.get("pb"),
         "quote_time": q.get("quote_time"),
+        # 币种：美股 USD / 港股 HKD 与 A 股 CNY 的价格不可直接横比，
+        # 混排自选池必须带币种标注，否则用户会把 $353 当成 ¥353。
+        "currency": q.get("currency") or _fallback_currency(market),
+        # 量/额/市值单位随市场变（A 股 手/万元/亿元；港美股 股/万本币/亿本币），
+        # 前端据此标注口径，不能一律写「手」「亿元」。
+        "volume_unit": q.get("volume_unit"),
+        "amount_unit": q.get("amount_unit"),
+        "mcap_unit": q.get("mcap_unit"),
         "has_quote": bool(q),
         # 预测联动（最新一期；不在池 → None）
         "pred_direction": (pred or {}).get("direction"),
@@ -309,7 +327,10 @@ def build_items(watches: List[Dict[str, Any]],
 
 # 轻量轮询只回价格类字段（PRD §6.2.4 /api/watchlist/quotes），减小 5s 轮询响应体
 _QUOTE_FIELDS = ("price", "prev_close", "open", "change", "change_pct", "high", "low",
-                 "amplitude", "volume", "amount_wan", "turnover", "quote_time", "has_quote")
+                 "amplitude", "volume", "amount_wan", "turnover", "quote_time", "has_quote",
+                 # 币种/单位是**口径元数据**，轮询也必须带：否则首屏标了 $、
+                 # 5s 后轮询覆盖成裸数字，用户看到的口径会来回跳。
+                 "currency", "volume_unit", "amount_unit", "mcap_unit")
 
 
 def slim_quotes(pack: Dict[str, Any],
@@ -325,6 +346,8 @@ def slim_quotes(pack: Dict[str, Any],
         for f in _QUOTE_FIELDS:
             if f != "amplitude":
                 row[f] = q.get(f)
+        # 无行情时也要有币种（按市场制度事实），否则该行币种列忽有忽无
+        row["currency"] = row.get("currency") or _fallback_currency(w["market"])
         row["has_quote"] = bool(q)
         out.append(row)
     return {"items": out, "fetched_at": pack["fetched_at"], "is_stale": pack["is_stale"],

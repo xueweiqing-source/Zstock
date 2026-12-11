@@ -36,6 +36,18 @@ MARKET_FILTERS = {
     "kr": ("KR",),
 }
 
+# 口径受限的市场（P1-3）：**宁可返回空表 + 说清原因，也不给虚构数据**
+#
+# 韩国 KOSPI 是 PRD §6.3 明确要求"诚实标注受限"的一项：东财/腾讯的韩股个股接口
+# 不稳定（实测多数代码无返回或返回错位票），主数据同步也只覆盖 A/HK/US。
+# 所以这里不做"尽力而为"的个股列表 —— 那只会产出一堆看起来正确、实际对不上的行。
+# 指数不受影响：首页「亚太」栏的 KOSPI 由东财指数接口提供，与个股是两个源。
+MARKET_LIMITS = {
+    "kr": ("韩国 KOSPI 个股数据源（东财/腾讯）不稳定，本期不提供个股列表，"
+           "以免返回对不上的行情。指数不受影响：首页「亚太」栏的 KOSPI 指数照常显示。"
+           "如需跟踪个别韩股，可用「自选」按代码手动添加并自行核对代码有效性。"),
+}
+
 SORT_FIELDS = {"code", "name", "market", "hot_rank", "list_date"}
 
 SYNC_COOLDOWN = 600          # 手动同步限流：10 分钟
@@ -141,6 +153,13 @@ def api_pool_stocks():
     if not items and q:
         payload["hint"] = ("本地主数据无匹配。若尚未同步过全量清单，"
                            "先执行 deploy/sync_stock_master.py 或调用 POST /api/pool/sync")
+    # 受限市场：把原因随数据一起下发，前端不必自己硬编码这段文案
+    limit_note = MARKET_LIMITS.get((market_raw or "").strip().lower())
+    if limit_note:
+        payload["market_limit"] = limit_note
+        payload["market_limited"] = True
+        if not items and not q:
+            payload["hint"] = limit_note
     return jsonify(payload)
 
 

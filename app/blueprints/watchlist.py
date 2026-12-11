@@ -36,7 +36,7 @@ log = logging.getLogger("app.watchlist")
 
 bp = Blueprint("watchlist", __name__)
 
-_VALID_MARKETS = ("SH", "SZ", "BJ", "HK", "US")
+_VALID_MARKETS = D.VALID_MARKETS
 _BATCH_ACTIONS = ("delete", "add_to_group", "remove_from_group")
 
 
@@ -128,7 +128,8 @@ def api_watchlist_add():
         return _bad("code / market 不能为空")
     if market not in _VALID_MARKETS:
         return _bad(f"不支持的市场: {market}（可选 {'/'.join(_VALID_MARKETS)}）")
-    if not code.isalnum() or len(code) > 16:
+    # 美股 BRK.B / BRK_B 的点号与下划线属于代码本身，不能按 isalnum 拒掉
+    if not D.valid_stock_code(market, code):
         return _bad("code 格式非法")
     gids_raw = body.get("group_ids")
     if gids_raw is not None and not isinstance(gids_raw, list):

@@ -106,10 +106,10 @@ docker compose exec -T web python deploy/sync_calendar.py || \
   echo "日历同步失败（可稍后手动重跑：docker compose exec web python deploy/sync_calendar.py）"
 
 echo "== 8. 同步全量个股主数据（stock_master） =="
-# M2 股票池搜索与 M3 回测标的都靠它：全量 A 股约 5900 / 港股约 2900，实时打外网
-# 不可能满足 P95 < 300ms，必须落本地库。约 90 页 × 0.35s 限速，实测 ~50s。
+# M2 股票池搜索与 M3 回测标的都靠它：全量 A 股约 5900 / 港股约 2900 / 美股约 13900，
+# 实时打外网不可能满足 P95 < 300ms，必须落本地库。约 230 页 × 0.35s 限速，实测 ~130s。
 # 热点池拉空时脚本会自己中止（避免清空 is_hot），失败不阻塞部署。
-docker compose exec -T web python deploy/sync_stock_master.py --markets A,HK || \
+docker compose exec -T web python deploy/sync_stock_master.py --markets A,HK,US || \
   echo "主数据同步失败（可稍后手动重跑：docker compose exec web python deploy/sync_stock_master.py）"
 
 echo "== 9. 历史数据迁移 =="
@@ -154,23 +154,25 @@ rm -f /etc/systemd/system/stock-forecast.service
 systemctl daemon-reload
 echo "旧 systemd 服务已移除"
 
-echo "== 13. 写入 crontab（每日 22:00 流水线 + 每日 08:00 主数据 + 每周日 08:15 日历） =="
-CRON_LINE="0 22 * * * cd ${APP_DIR} && /usr/bin/docker compose exec -T web python run_pipeline.py >> /var/log/stock-forecast-cron.log 2>&1"
-# 每周日 08:15 刷新交易日历：历史段每次都用最新指数日线覆盖，
-# 能自愈临时休市（台风等）；同时把未来段续到新一年。
-CAL_LINE="15 8 * * 0 cd ${APP_DIR} && /usr/bin/docker compose exec -T web python deploy/sync_calendar.py >> /var/log/stock-forecast-cron.log 2>&1"
-# 每日 08:00 同步全量个股主数据（PRD §6.3.2）：新增/退市/更名/ST 变更每天都能跟上，
-# 同时刷新热点标记。约 50s，放在开盘前，不影响 22:00 的分析流水线。
-SM_LINE="0 8 * * * cd ${APP_DIR} && /usr/bin/docker compose exec -T web python deploy/sync_stock_master.py --markets A,HK >> /var/log/stock-forecast-cron.log 2>&1"
-TMP_CRON=$(mktemp)
-crontab -l 2>/dev/null | grep -vE 'run_pipeline.py|sync_calendar.py|sync_stock_master.py' > "$TMP_CRON" || true
-echo "$CRON_LINE" >> "$TMP_CRON"
-echo "$CAL_LINE" >> "$TMP_CRON"
-echo "$SM_LINE" >> "$TMP_CRON"
-crontab "$TMP_CRON"
-rm -f "$TMP_CRON"
-echo "当前 crontab："
-crontab -l
+echo "== 13. 清理旧的宿主机 crontab（定时任务已迁入 worker 内置调度） =="
+# 2.0 整改 P0-2（2026-12-11）：调度不再依赖宿主机 cron。
+# 原方案在本文件里写 3 条 crontab，但 Windows + Docker Desktop 环境下根本没有 cron，
+# 导致 pipeline / 主数据同步 / 日历同步全部停摆（实测最新期号滞后 3 天、1645 条预测
+# 100% 未对账）。现在改由 services/scheduler.py 在 worker 进程内按
+# config 的 sched_* 时刻触发，容器起来就有调度，与宿主机有无 cron 无关。
+# 升级场景必须**删掉**旧的三条，否则 cron 与内置调度会双跑（同一时刻两轮 pipeline）。
+if command -v crontab >/dev/null 2>&1; then
+  TMP_CRON=$(mktemp)
+  crontab -l 2>/dev/null | grep -vE 'run_pipeline.py|sync_calendar.py|sync_stock_master.py' > "$TMP_CRON" || true
+  crontab "$TMP_CRON"
+  rm -f "$TMP_CRON"
+  echo "旧 crontab 条目已清理；当前 crontab："
+  crontab -l || true
+else
+  echo "本机无 crontab（Windows/Docker Desktop 属正常），调度由 worker 内置线程负责"
+fi
+echo "定时任务时刻可在「配置管理 → 系统配置」内修改，默认："
+echo "  主数据同步 08:00 / 日历同步 周日 08:15 / 对账结算 15:10 / 指数日线 16:40 / K线回补 18:30 / 流水线 22:00"
 
 echo "== 14. 验收 =="
 sleep 2

@@ -25,15 +25,26 @@ P0-5 修复（2026-12-08 实测）：
     2. 字段布局**按市场分两套**，不能混用：
        - A 股 / 北交所：f[46]=PB，f[47]=**涨停价**，f[48]=**跌停价**（实测 茅台 f[47]=1532.88×1.1、
          万达轴承 f[47]=42.30×1.3），f[58] 恒为 0.0000 **无意义**
-       - 港股 / 美股：f[47]=股息率(%)，f[48]/f[49]=52 周最高/最低，f[58]=PB
+       - 港股：f[47]=股息率(%)，f[48]/f[49]=52 周最高/最低，f[58]=PB
        旧代码把 f[47]/f[48]/f[49] 当成"股息率 / 52 周高低"对 A 股是**错位脏数据**，
        且 A 股 f[46] 缺失时会回退到 f[58]=0.0000 变成 PB=0.0（虚假值）。
        现改为按市场取字段，缺口一律 None（不估算，符合防幻觉口径）。
+
+美股布局独立（2026-12-10 实测，PRD §6.3.3 / Q10 结论）：
+    上面 P0-5 曾把美股与港股归为一套，**这是错的**。东财 detail 逐值交叉验证：
+        PB    美股 f[51]（AAPL 45.67 / MSFT 7.23 / TSLA 15.45 / JPM 2.36，与东财 f167 吻合）
+              旧代码取港股位 f[58] → 34.61 / 20.15 / 2.21 / 1.36，全错
+        股息率 美股 f[52]（AAPL 0.30）；旧代码取 f[47]=8.98 是别的东西
+        52 周  美股 f[48]/f[49] 与港股同位（4 只标的与东财 f174/f175 吻合）
+        f[35]=USD 币种、f[46]=英文名 —— 港股这两位分别是价格与英文简称
+    另：美股 f[2] 自带交易所后缀（AAPL.OQ / JPM.N），`code` 必须归一到裸代码，
+    否则 fetch_quotes_batch 的 key 与库内主键对不上，美股整片取不到。
+    美股 K 线**腾讯通道已退化**（只回 2 根：2011-06-02 + 当日），改走东财，见 eastmoney.fetch_us_kline。
 """
 from __future__ import annotations
 
 import logging
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import config as C
 from services.providers.base import http, source_gate, to_float
@@ -75,10 +86,22 @@ F_MCAP_FLOAT_YI, F_MCAP_TOTAL_YI = 44, 45
 # —— A 股 / 北交所 ——
 F_PB_A = 46
 F_LIMIT_UP_A, F_LIMIT_DOWN_A = 47, 48   # 涨停价 / 跌停价（北交所 ±30%，主板 ±10%）
-# —— 港股 / 美股 ——
+# —— 港股 ——
 F_DIVIDEND_YIELD_HK = 47
 F_W52_HIGH_HK, F_W52_LOW_HK = 48, 49
 F_PB_HK = 58                            # P0-2 修复
+# —— 美股（**独立布局，不能套用港股**；2026-12-10 东财 detail 逐值交叉验证）——
+# 原来 US 走 else 分支按港股取，PB 取 f[58]、股息率取 f[47]，全是错的：
+#   AAPL 真实 PB=45.67（f[51]），旧代码取 f[58]=34.61
+#   MSFT 真实 PB=7.23 （f[51]），旧代码取 f[58]=20.15
+#   TSLA 真实 PB=15.45（f[51]），旧代码取 f[58]=2.21
+#   AAPL 真实股息率≈0.30（f[52]），旧代码取 f[47]=8.98（那是别的东西）
+F_PB_US = 51
+F_DIVIDEND_YIELD_US = 52
+F_W52_HIGH_US, F_W52_LOW_US = 48, 49    # 与港股同位（实测 4 只标的与东财 f174/f175 吻合）
+F_CURRENCY_US = 35                      # 'USD'，美股独有；港股该位是价格
+F_NAME_EN_US = 46                       # 英文名（Apple Inc.）；港股该位是英文简称
+F_PE_US = 39                            # 与 A/港股同位；f[41] 是另一口径（AAPL 39.23 vs TSLA 323.17）
 
 _SYMBOL_PREFIXES = ("sh", "sz", "bj", "hk", "us")
 # 北交所号段（实测腾讯 bj 前缀可取到数据）；92 必须先于 9 判断（9 开头是沪市 B 股）
@@ -96,6 +119,33 @@ def infer_a_market(code: str) -> str:
     if c[:2] in _BJ_PREFIX2 or c[:1] in ("4", "8"):
         return "BJ"
     return "SH" if c[:1] in ("6", "9") else "SZ"
+
+
+# 美股交易所后缀（腾讯 f[2] 实测）：.OQ=纳斯达克 .N=纽交所 .A/.P/.AM=美交所
+# **只有这几个才是交易所后缀**；`BRK.B` 的点号是代码本身的一部分（B 类股），
+# 不能见点就切，否则 BRK.B 会被切成 BRK —— 那是另一只股票（A 类股）。
+# `AM` 是 2026-12-10 补测发现的（`SPY.AM` / ARCA 挂牌 ETF）：漏了它会让
+# us_strip_exchange('SPY.AM') 保留整串，拼出 `usSPY.AM` → 腾讯回 pv_none_match，
+# 整批 ETF 快照取不到。
+_US_EXCHANGE_SUFFIXES = ("OQ", "N", "A", "P", "AM", "O", "K", "Z")
+
+
+def us_strip_exchange(code: str) -> Tuple[str, Optional[str]]:
+    """美股代码 → `(裸代码, 交易所后缀)`。
+
+    `AAPL.OQ` → ('AAPL', 'OQ')；`JPM.N` → ('JPM', 'N')；
+    `BRK.B`   → ('BRK.B', None)  ← B 是股票类别不是交易所，**保留**
+    `AAPL`    → ('AAPL', None)
+
+    与东财 `_us_secid` 的后缀口径保持一致；两边都要能处理 BRK.B 这类。
+    """
+    c = (code or "").strip().upper()
+    if "." not in c:
+        return c, None
+    base, suf = c.rsplit(".", 1)
+    if suf in _US_EXCHANGE_SUFFIXES and base:
+        return base, suf
+    return c, None
 
 
 def market_from_symbol(symbol: str) -> Optional[str]:
@@ -118,7 +168,13 @@ def to_tencent_symbol(market: str, code: str) -> str:
     if m == "BJ":
         return f"bj{code}"
     if m == "US":
-        return f"us{code}"
+        # **两套代码口径必须在这里桥接**（2026-12-10 实测）：
+        #   东财清单落库用下划线（`BRK_B`，库内 534 只），腾讯只认点号（`usBRK.B`）；
+        #   `usBRK_B` / `usBRKB` 一律回 pv_none_match。
+        # 反过来用户可能贴腾讯原始写法 `AAPL.OQ`，`usAAPL.OQ` 同样 pv_none_match，
+        # 必须先剥交易所后缀。不处理这两点，类别股与整批 ETF 快照全空。
+        base, _ex = us_strip_exchange(code)
+        return "us" + base.replace("_", ".")
     # 兜底：A / CN / 空 → 按代码段推断（含北交所）
     return infer_a_market(code).lower() + code
 
@@ -153,6 +209,7 @@ def parse_quote(raw_line: str, market: str = "") -> Optional[dict]:
     mkt = (market or market_from_symbol(sym) or "").upper()
     # A 股布局（含未知/指数）：PB=f[46]、涨跌停=f[47]/f[48]、无股息率与 52 周
     is_a_layout = mkt in ("SH", "SZ", "BJ", "")
+    is_us = mkt == "US"
 
     def _ff(idx: int) -> Optional[float]:
         if idx >= len(f):
@@ -168,6 +225,13 @@ def parse_quote(raw_line: str, market: str = "") -> Optional[dict]:
             limit_up, limit_down = _ff(F_LIMIT_UP_A), _ff(F_LIMIT_DOWN_A)
             dividend_yield = None      # A 股该位置是涨停价，不是股息率
             w52_high = w52_low = None  # A 股无 52 周高低（f[48] 是跌停价）
+        elif is_us:
+            # 美股独立布局：PB=f[51]、股息率=f[52]（详见常量处实测记录）。
+            # 美股无涨跌停（有熔断机制，不是固定价格限制），一律 None 不编。
+            pb = _ff(F_PB_US)
+            limit_up = limit_down = None
+            dividend_yield = _ff(F_DIVIDEND_YIELD_US)
+            w52_high, w52_low = _ff(F_W52_HIGH_US), _ff(F_W52_LOW_US)
         else:
             pb = _ff(F_PB_HK)
             limit_up = limit_down = None
@@ -178,10 +242,55 @@ def parse_quote(raw_line: str, market: str = "") -> Optional[dict]:
             pe = None
         if pb is not None and (pb <= 0 or pb > 200):
             pb = None   # 0 / 负值是"无数据"占位，不是真实 PB
+        # —— 量 / 额 / 市值的**单位随市场变**（2026-12-10 东财逐值交叉验证）——
+        # 只有 A 股是「手 / 万元 / 亿元」；港股与美股都是「股 / 本币元 / 亿本币」。
+        #   港股 00700：f[37]=5,211,396,745.59 vs 东财 f48=5,211,396,864 HKD → 比值 1.0（元）
+        #              f[45]=31762.4101    vs 东财 f116=3,176,241,013,766.6 → 比值 1e8（亿）
+        #              09988 / 01024 同样比值 1.0 / 1e8（三只互证，非偶然）
+        #   美股 AAPL：f[37]=11,144,489,792 vs 东财同口径 → 美元（元）
+        #              f[45]=51192.51753  vs f116=5,119,251,753,140 USD → 1e8（亿）
+        #   A 股 600519：f[37]=442491 vs 东财 f48=4,424,914,467 CNY → 比值 1e4（确是万元）
+        #              amt/(vol×price)=0.0100=1/100 → 确是「手」
+        # **港股此前一直按 A 股单位展示，成交额虚报 1 万倍**（52 万亿港元），
+        # 是随美股底座一并查出并修掉的存量口径 bug，不是新引入的。
+        volume = _ff(F_VOLUME)
+        amount_wan = _ff(F_AMOUNT_WAN)
+        mcap_float_yi = _ff(F_MCAP_FLOAT_YI)
+        mcap_yi = _ff(F_MCAP_TOTAL_YI)
+        if is_us:
+            volume_unit, amount_unit, mcap_unit = "股", "万美元", "亿美元"
+        elif mkt == "HK":
+            volume_unit, amount_unit, mcap_unit = "股", "万港元", "亿港元"
+        else:
+            volume_unit, amount_unit, mcap_unit = "手", "万元", "亿元"
+        if is_us or mkt == "HK":
+            # **只有成交额需要换算，市值不需要**（2026-12-10 逐值核算，别搞反）：
+            #   f[37] 成交额是「元」→ /1e4 得「万元」，与字段名 amount_wan 对齐；
+            #   f[44]/f[45] 市值**本来就是「亿」**（AAPL 51192.52 亿美元 = 5.12 万亿美元，
+            #   东财 f116=5,119,251,753,140 USD ÷ 51192.52 = 1e8 证实），
+            #   再 /1e4 会把市值缩小 1 万倍（5.12 亿美元）。
+            # 字段名带单位后缀是历史契约，不改名以免动全部调用方；单位由 *_unit + currency 表达。
+            amount_wan = amount_wan / 1e4 if amount_wan is not None else None
+
+        raw_code = f[F_CODE] if len(f) > F_CODE else ""
+        # 美股 f[2] 自带交易所后缀（`AAPL.OQ` / `JPM.N` / `BRK.B`）。
+        # **code 统一归一到裸代码**，与 stock_master / watchlist / klines 的主键一致；
+        # 原始串另存 raw_code，东财 secid 定位交易所时要用（见 EM._us_secid）。
+        # 不这么做的后果：fetch_quotes_batch 返回 {'AAPL.OQ': ...}，
+        # 所有按裸代码取值的调用方（自选池/预测/K线）美股整片取不到。
+        code = us_strip_exchange(raw_code)[0] if is_us else raw_code
         return {
             "name": f[F_NAME] if len(f) > F_NAME else "",
-            "code": f[F_CODE] if len(f) > F_CODE else "",
-            "market": mkt or infer_a_market(f[F_CODE] if len(f) > F_CODE else ""),
+            "code": code,
+            "raw_code": raw_code if is_us else None,
+            "name_en": (f[F_NAME_EN_US].strip()
+                        if is_us and len(f) > F_NAME_EN_US else None),
+            # 币种：美股快照自带 f[35]='USD'；A 股/港股快照没有该字段
+            # （港股 f[35] 是价格），按市场制度事实给 CNY/HKD —— 这是事实不是估算。
+            "currency": (f[F_CURRENCY_US].strip()
+                         if is_us and len(f) > F_CURRENCY_US else None)
+                        or {"SH": "CNY", "SZ": "CNY", "BJ": "CNY", "HK": "HKD"}.get(mkt),
+            "market": mkt or infer_a_market(raw_code),
             "price": price,
             "prev_close": prev,
             "open": _ff(F_OPEN),
@@ -189,13 +298,17 @@ def parse_quote(raw_line: str, market: str = "") -> Optional[dict]:
             "change": _ff(F_CHANGE),
             "high": _ff(F_HIGH),
             "low": _ff(F_LOW),
-            "volume": _ff(F_VOLUME),
-            "amount_wan": _ff(F_AMOUNT_WAN),
+            "volume": volume,
+            "amount_wan": amount_wan,
             "turnover": _ff(F_TURNOVER),
             "pe_ttm": pe,
             "pb": pb,
-            "mcap_float_yi": _ff(F_MCAP_FLOAT_YI),
-            "mcap_yi": _ff(F_MCAP_TOTAL_YI),
+            "mcap_float_yi": mcap_float_yi,
+            "mcap_yi": mcap_yi,
+            # 单位随市场变，调用方据此标注（美股 股/万美元/亿美元）
+            "volume_unit": volume_unit,
+            "amount_unit": amount_unit,
+            "mcap_unit": mcap_unit,
             "dividend_yield": dividend_yield,
             "w52_high": w52_high,
             "w52_low": w52_low,
@@ -223,10 +336,27 @@ def fetch_quotes_batch(pairs: List[tuple]) -> Dict[str, dict]:
         text = http.get(f"https://qt.gtimg.cn/q={symbols}")
         if not isinstance(text, str):
             continue
+        # 腾讯口径 → 请求口径 的索引。
+        # **类别股必须桥接**：库内主键是 `BRK_B`（东财清单下划线），
+        # 腾讯回的 f[2] 是 `BRK.B.N` → parse_quote 归一成 `BRK.B`。
+        # 若直接用 q["code"] 建 key，调用方按 `BRK_B` 取永远 MISS，
+        # 534 只带下划线的美股（含热点 #62 伯克希尔B）自选/详情全空。
+        alias: Dict[str, str] = {}
+        for m, c in chunk:
+            if (m or "").upper() != "US":
+                continue
+            base, _ex = us_strip_exchange(c)
+            alias[base.replace("_", ".")] = c        # BRK.B → BRK_B
+            alias[base] = c                          # AAPL  → AAPL
         for line in text.splitlines():
             q = parse_quote(line)
-            if q and q.get("code"):
-                result[q["code"]] = q
+            if not q or not q.get("code"):
+                continue
+            key = alias.get(q["code"], q["code"])
+            result[key] = q
+            # 同时保留腾讯归一写法，方便按 `BRK.B` 直接取用的调用方（两种写法都能命中）
+            if key != q["code"]:
+                result.setdefault(q["code"], q)
     return result
 
 
@@ -354,7 +484,9 @@ def fetch_index_batch(codes: Dict[str, str]) -> List[Dict]:
     if not codes:
         return []
     symbols = ",".join(codes.keys())
-    text = http.get(f"https://qt.gtimg.cn/q={symbols}")
+    # 短超时 + 不重试：指数有 index_daily 兜底，等不到就如实标 stale（P2-2）
+    text = http.get(f"https://qt.gtimg.cn/q={symbols}",
+                    retries=1, timeout=C.INDEX_HTTP_TIMEOUT)
     rows: List[Dict] = []
     if not isinstance(text, str):
         return rows

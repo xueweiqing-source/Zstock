@@ -111,74 +111,20 @@ def news_window_hours() -> tuple:
 def run_backtest(run_id: str, now: datetime | None = None) -> dict:
     """对往期预测回填实际涨跌与命中。
 
-    P0-1 结算守卫：只结算**目标日已收盘**的预测。
+    2.0 整改 P0-3（2026-12-11）：实现在 `services/settle.py`，此处只保留 pipeline 内的
+    兼容入口。**候选集不再用 run_id 卡"本期之前"** —— 那样只有 pipeline 跑起来才结算，
+    而实测 1645 条预测 100% 未对账。独立结算任务（每日 15:10）与 pipeline 末尾调用的是
+    同一份实现，重复执行幂等。
+
+    结算守卫不变：只结算**目标日已收盘**的预测。
     - target_date 为空（1.x 历史数据）→ 保留旧行为（用当前价结算），单独计数并告警
     - 目标日未到 / 已过期 / 目标日尚未收盘 → 不结算，计入 skipped（宁可不算，不用错价格充数）
     """
-    rules = C.load_rules()
-    flat_pct = float(rules.get("backtest_flat_pct", 1.0))
-    pending = D.list_unverified_predictions(run_id)
-    if not pending:
-        return {"checked": 0, "filled": 0, "skipped": 0}
-
-    settleable, skipped = [], {}
-    for p in pending:
-        if not p.get("price_at_pred"):
-            continue
-        td = p.get("target_date")
-        if not td:
-            # 1.x 遗留：无 target_date，无法判断目标日是否已收盘
-            settleable.append(p)
-            skipped.setdefault("legacy_no_target_date", []).append(p["code"])
-            continue
-        try:
-            sm = SS.session_market(p["market"])
-        except ValueError:
-            skipped.setdefault("unknown_market", []).append(f'{p["market"]}.{p["code"]}')
-            continue
-        ok, why = SS.can_settle(sm, str(td), now=now)
-        if ok:
-            settleable.append(p)
-        else:
-            skipped.setdefault(why, []).append(f'{p["market"]}.{p["code"]}@{td}')
-
-    for why, items in skipped.items():
-        log.warning("回测：跳过 %d 条（%s）%s", len(items), why,
-                    f" 例：{items[:3]}" if items else "")
-
-    if not settleable:
-        log.info("回测：无满足结算条件的预测（待对账 %d 条全部跳过）", len(pending))
-        return {"checked": 0, "filled": 0, "skipped": sum(len(v) for v in skipped.values()),
-                "skip_reasons": {k: len(v) for k, v in skipped.items()}}
-
-    log.info("回测：待对账 %d 条，可结算 %d 条（震荡阈值 %.1f%%）",
-             len(pending), len(settleable), flat_pct)
-
-    need = [(p["market"], p["code"], p["id"], p["direction"], p["price_at_pred"])
-            for p in settleable]
-    pairs = [(m, c) for m, c, *_ in need]
-    live_quotes = S.fetch_quotes_batch(pairs)
-
-    filled = 0
-    today = (now or C.now_bj()).strftime("%Y-%m-%d")
-    for market, code, pid, direction, pred_price in need:
-        q = live_quotes.get(code)
-        if not q or q.get("price") is None or not pred_price:
-            continue
-        cur = q["price"]
-        pct = (cur / pred_price - 1.0) * 100.0
-        if direction == "看涨":
-            hit = 1 if pct > 0 else 0
-        elif direction == "看跌":
-            hit = 1 if pct < 0 else 0
-        else:
-            hit = 1 if abs(pct) < flat_pct else 0
-        D.record_result(pid, round(pct, 2), hit, today)
-        filled += 1
-    log.info("回测：对账完成 %d/%d", filled, len(need))
-    return {"checked": len(need), "filled": filled,
-            "skipped": sum(len(v) for v in skipped.values()),
-            "skip_reasons": {k: len(v) for k, v in skipped.items()}}
+    from services import settle as ST
+    r = ST.run_settle(now=now)
+    return {"checked": r.get("checked", 0), "filled": r.get("filled", 0),
+            "skipped": r.get("skipped", 0),
+            "skip_reasons": r.get("skip_reasons") or {}}
 
 
 def run() -> dict:

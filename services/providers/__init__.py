@@ -25,6 +25,7 @@
 """
 from __future__ import annotations
 
+import config as C
 from services.providers import eastmoney, pool, rss, tencent, ths
 from services.providers.base import breaker, cache, first_ok, http, now_iso
 
@@ -41,8 +42,52 @@ build_stock_pool = pool.build_stock_pool
 # ---------- 行情 / K 线 ----------
 fetch_quotes_batch = tencent.fetch_quotes_batch
 parse_tencent_quote = tencent.parse_quote
-fetch_kline = tencent.fetch_kline
-fetch_kline_ex = tencent.fetch_kline_ex  # 带实际复权口径，落库必须用这个
+fetch_em_us_by_amount = eastmoney.fetch_us_by_amount   # 美股热度代理（成交额榜）
+fetch_us_kline_ex = eastmoney.fetch_us_kline_ex        # 美股 K 线（东财，唯一可用源）
+us_strip_exchange = tencent.us_strip_exchange
+
+
+def fetch_kline_ex(market: str, code: str, days: int = None,
+                   fq: str = "qfq", start: str = "", end: str = "",
+                   period: str = "day"):
+    """个股日线 + **实际生效的复权口径**（按市场路由）。
+
+    **美股必须走东财**（2026-12-10 实测，PRD §6.3.3 / Q10）：
+    腾讯 us 的 fqkline / usfqkline / newfqkline / kline 四个通道都只回 2 根
+    （2011-06-02 + 当日），同参数下港股回 300 根、A 股回 301 根，
+    证明是腾讯美股历史通道退化而非参数问题。拿 2 根算 MACD/KDJ/RSI 全是废数，
+    所以美股直接路由到东财（AAPL 实测 10648 根全历史）。
+
+    东财不支持 start/end 区间（beg/end 传具体日期会被断连），
+    美股按 `days` 取最近 N 根后在本地按区间裁剪，语义与其它市场保持一致。
+    """
+    d = C.KLINE_DAYS if days is None else days
+    if (market or "").upper() == "US":
+        # 东财 lmt 是"最近 N 根"，要区间就得多取再裁；给足余量避免裁完不够
+        want = max(d, 1)
+        if start or end:
+            want = max(want, C.KLINE_DAYS * 4)
+        r = eastmoney.fetch_us_kline_ex(code, days=want, fq=fq, period=period)
+        rows = r.get("rows") or []
+        if start:
+            rows = [x for x in rows if x["date"] >= start]
+        if end:
+            rows = [x for x in rows if x["date"] <= end]
+        if d and len(rows) > d:
+            rows = rows[-d:]
+        return {"rows": rows, "fq": r.get("fq", ""),
+                "source": r.get("source"), "secid": r.get("secid")}
+    return tencent.fetch_kline_ex(market, code, d, fq, start, end)
+
+
+def fetch_kline(market: str, code: str, days: int = None,
+                fq: str = "qfq", start: str = "", end: str = "",
+                period: str = "day"):
+    """个股日线（只要 rows 的调用方用这个；落库必须用 fetch_kline_ex 拿实际口径）。"""
+    d = C.KLINE_DAYS if days is None else days
+    return fetch_kline_ex(market, code, d, fq, start, end, period)["rows"]
+
+
 fetch_index_kline_raw = tencent.fetch_index_kline  # 指数专用（fqkline 不支持指数）
 infer_a_market = tencent.infer_a_market
 to_tencent_symbol = tencent.to_tencent_symbol
@@ -67,16 +112,22 @@ INDEX_SECMAP = pool.INDEX_SECMAP
 fetch_indices = pool.fetch_indices
 fetch_index_kline = pool.fetch_index_kline
 fetch_market_overview = pool.fetch_market_overview
+# 指数日线（东财 push2his，全市场通用；供 index_daily 回补）
+fetch_index_daily_klines = eastmoney.fetch_index_daily_klines
+# 全部指数映射（key 是东财 secid，value 是中文名），回补脚本按它遍历
+MARKET_SECS = pool.MARKET_SECS
+# 日线口径的 secid 改写表（港股指数实时/日线前缀不一致，见 pool.KLINE_SECID 注释）
+KLINE_SECID = pool.KLINE_SECID
 
 __all__ = [
     # 基础设施
     "http", "cache", "breaker", "first_ok", "now_iso", "base",
     # 热股池
     "fetch_em_popularity", "fetch_ths_hot", "fetch_em_hk_by_amount",
-    "fetch_em_hk_by_change", "build_stock_pool",
+    "fetch_em_hk_by_change", "fetch_em_us_by_amount", "build_stock_pool",
     # 行情
     "fetch_quotes_batch", "parse_tencent_quote", "fetch_kline", "fetch_kline_ex",
-    "fetch_index_kline_raw",
+    "fetch_index_kline_raw", "fetch_us_kline_ex", "us_strip_exchange",
     "infer_a_market", "to_tencent_symbol", "market_from_symbol",
     "kline_fq_supported", "ths_map_market",
     # 财务
@@ -86,4 +137,5 @@ __all__ = [
     "fetch_news", "fetch_foreign_news", "fetch_rss_feed",
     # 指数
     "INDEX_SECMAP", "fetch_indices", "fetch_index_kline", "fetch_market_overview",
+    "fetch_index_daily_klines", "MARKET_SECS", "KLINE_SECID",
 ]

@@ -51,10 +51,15 @@ MAX_FAIL_RATIO = 0.05    # 单市场允许的失败页比例，超过即视为�
 CURRENCY = {"SH": "CNY", "SZ": "CNY", "BJ": "CNY", "HK": "HKD", "US": "USD"}
 
 
-def build_hot_map() -> Dict[Tuple[str, str], Tuple[int, str]]:
+def build_hot_map(with_us: bool = False) -> Dict[Tuple[str, str], Tuple[int, str]]:
     """热点池 → {(market, code): (rank, source)}。
 
     热点池完全为空时抛错中止：`is_hot` 全覆盖写库，空热点会把股票池默认列表清空。
+
+    **美股热点单独取，不并进 build_stock_pool()**（2026-12-10）：
+    那个函数是**每日预测流水线的输入**，把美股塞进去会让 pipeline 开始预测美股，
+    超出 PRD §6.3「股票池底座」的范围（美股纳入预测是另一件事，要单独评估
+    交易时段/币种/对账口径）。这里只给主数据打热点标记，不动预测池。
     """
     pool = build_stock_pool()
     hot: Dict[Tuple[str, str], Tuple[int, str]] = {}
@@ -71,6 +76,21 @@ def build_hot_map() -> Dict[Tuple[str, str], Tuple[int, str]]:
             "此时写库会把已标记的热点股全部清空")
     log.info("热点池 %d 只（%s）", len(hot),
              ", ".join(pool.get("notes") or ["无降级说明"]))
+
+    if with_us:
+        us = EM.fetch_us_by_amount(C.TOP_N_HK)
+        if us:
+            for item in us:
+                code = item.get("code")
+                if not code:
+                    continue
+                hot[("US", code)] = (int(item.get("rank") or 9999),
+                                     (item.get("source_detail") or "成交额榜")[:64])
+            log.info("美股热点 %d 只（成交额榜代理口径，含 ETF）", len(us))
+        else:
+            # 美股榜不可用不中止整体同步：A/HK 的热点仍然有效。
+            # 但必须如实告警——否则美股 is_hot 会被全量写 0，静默清空热点。
+            log.warning("美股成交额榜不可用，本轮美股不标热点（A/HK 热点不受影响）")
     return hot
 
 
@@ -109,10 +129,15 @@ def sync_market(market: str, hot: Dict[Tuple[str, str], Tuple[int, str]],
             seen.add(r["code"])
             name = r.get("name") or ""
             rank, src = hot.get((r["market"], r["code"]), (None, None))
+            # ST 是 A 股独有的风险警示制度。美股/港股没有，**一律 0**：
+            # 按"名称含 ST"判会把美股中文名里带 ST 字母的（如 "Star..." 音译）误标，
+            # 更会把大量美股 ETF（代码/名称含 ST）当成风险股。
+            is_st = 1 if (r["market"] in ("SH", "SZ", "BJ")
+                          and "ST" in name.upper()) else 0
             r.update({
                 "name_pinyin": initials(name) or None,
                 "currency": CURRENCY.get(r["market"], "CNY"),
-                "is_st": 1 if "ST" in name.upper() else 0,
+                "is_st": is_st,
                 "is_hot": 1 if rank is not None else 0,
                 "hot_rank": rank,
                 "hot_source": src,
@@ -152,7 +177,10 @@ def sync_market(market: str, hot: Dict[Tuple[str, str], Tuple[int, str]],
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="全量个股主数据同步")
-    ap.add_argument("--markets", default="A,HK", help="逗号分隔：A,HK,US（默认 A,HK）")
+    # 默认含 US（§6.3 美股底座）：默认值若漏 US，定时任务与手动重跑会让
+    # 13907 只美股主数据停在首次同步那天，退市/改名都不会更新
+    ap.add_argument("--markets", default="A,HK,US",
+                    help="逗号分隔：A,HK,US（默认 A,HK,US）")
     ap.add_argument("--dry-run", action="store_true", help="只抓取统计，不落库")
     ap.add_argument("--max-pages", type=int, default=0, help="每市场最多翻几页（0=不限）")
     ap.add_argument("--no-delist", action="store_true", help="不标记退市")
@@ -168,7 +196,7 @@ def main() -> int:
     task_id = None if args.dry_run else D.log_task_start(
         "sync_stock_master", {"markets": markets, "dry_run": args.dry_run})
     try:
-        hot = build_hot_map()
+        hot = build_hot_map(with_us="US" in markets)
     except Exception as e:  # noqa: BLE001
         log.error("%s", e)
         if task_id:

@@ -96,6 +96,9 @@ TRUSTED_PROXIES = os.environ.get("SF_TRUSTED_PROXIES", "")
 
 # ---------- 抓取 ----------
 HTTP_TIMEOUT = 15
+# 指数卡片是「最佳努力」类请求：有 index_daily 兜底（P0-5），慢一次不值得让
+# 首页等 15s。到点就走，等不到就让日线兜底并标 is_stale（P2-2）。
+INDEX_HTTP_TIMEOUT = 6
 HTTP_RETRIES = 3
 HTTP_BACKOFF = 1.2
 REQUEST_INTERVAL = 0.12
@@ -106,13 +109,19 @@ USER_AGENT = (
 TOP_N_A = 100
 TOP_N_HK = 100
 
-# ---------- 熔断（PRD §11.2.3 坑 10）----------
+# ---------- 熔断（PRD §11.2.3 坑 10；P2-2 指数退避）----------
 # 东财 push2 是 IP 级限流：连续高频请求后整个域名被掐断（RemoteDisconnected），
 # 且 1.x 的 HTTP_RETRIES=3 线性重试只会把封禁时间拉长。
 # 熔断按 host 维度：连续失败达阈值即打开，冷却期内直接短路不再请求。
-CB_FAIL_THRESHOLD = 5          # 连续失败多少次后打开熔断
-CB_COOLDOWN_SECONDS = 120      # 熔断打开后冷却多久再放行探测
-CB_HALF_OPEN_MAX = 1           # 冷却结束后允许几次试探请求
+#
+# P2-2：冷却从固定 120s 改为**指数退避**。东财封禁时长以十分钟计，
+# 每 120s 就去敲 5 次「报到」只会不断刷新对端的封禁窗口，等于自己喂自己。
+# 现在第 n 次连续打开 = min(BASE * FACTOR^(n-1), MAX)，一次成功即清零。
+CB_FAIL_THRESHOLD = 5            # 连续失败多少次后打开熔断
+CB_COOLDOWN_SECONDS = 600        # 首次打开的冷却基数（秒）
+CB_COOLDOWN_MAX_SECONDS = 3600   # 连续打开的冷却上限（秒）
+CB_BACKOFF_FACTOR = 2.0          # 每多开一次，冷却翻几倍
+CB_HALF_OPEN_MAX = 1             # 冷却结束后允许几次试探请求
 
 # ---------- 缓存（PRD §5.1 / §6.1.3）----------
 # 5s 前端轮询不得叠加外网调用：后端 TTL 3s + singleflight 单飞。
@@ -325,6 +334,16 @@ DEFAULT_SYSTEM = {
     "news_interval_sec": 300,    # 新闻拉取间隔（调度线程 + 新鲜度判断）
     "news_keep_days": 7,         # 新闻落库保留天数（每次采集后清理）
     "bt_keep_runs": 500,         # 回测任务保留条数（worker 完成任务后修剪终态任务）
+    # ---- 定时任务（2.0 整改 P0-2：调度已迁入 worker 进程，故可配、可改、即时生效）----
+    # 时刻一律用北京时间 HH:MM；真实是否触发还受「交易日守卫」「数据源可达」约束。
+    "sched_enabled": True,       # 总开关：关掉后只有手动触发（排查时不希望它插队时用）
+    "sched_pipeline": "22:00",   # 分析流水线（预测次一交易日）
+    "sched_settle": "15:10",     # 预测对账结算（A股/港股收盘后，目标日已收盘才结算）
+    "sched_pool_sync": "08:00",  # 全量个股主数据同步（A/HK/US，开盘前）
+    "sched_index_daily": "16:40",  # 指数日线落库（A/HK 收盘后，供休市兜底）
+    "sched_backfill": "18:30",   # K 线回补（低峰，按覆盖缺口补齐）
+    "sched_calendar": "08:15",   # 交易日历同步（仅每周日执行）
+    "sched_calendar_weekday": 6,  # 0=周一 … 6=周日
     # 数据源开关：单源故障时手动摘除。摘除 = provider 出口短路返回空，
     # 走既有降级链（备源/缓存/如实标缺口），**不是**绕过校验假装有数据。
     "sources_enabled": {
@@ -344,12 +363,57 @@ SYSTEM_LIMITS = {
     "bt_keep_runs": (10, 10000),
 }
 
-# 只读调度信息（宿主机 crontab 管理，见 install-docker.sh；改时间要改 crontab）
-SYSTEM_SCHEDULE_INFO = [
-    {"name": "股票池全量同步", "schedule": "每日 08:00", "managed_by": "宿主机 crontab"},
-    {"name": "分析流水线 pipeline", "schedule": "每日 22:00", "managed_by": "宿主机 crontab"},
-    {"name": "交易日历同步", "schedule": "每周日 08:15", "managed_by": "宿主机 crontab"},
-]
+# 时刻型配置（HH:MM）与枚举型配置：数值校验不适用，单独校验
+SYSTEM_TIME_KEYS = {
+    "sched_pipeline": "分析流水线时刻",
+    "sched_settle": "预测对账时刻",
+    "sched_pool_sync": "主数据同步时刻",
+    "sched_index_daily": "指数日线落库时刻",
+    "sched_backfill": "K 线回补时刻",
+    "sched_calendar": "日历同步时刻",
+}
+SYSTEM_WEEKDAY_KEYS = {"sched_calendar_weekday": "日历同步星期"}
+SYSTEM_BOOL_KEYS = {"sched_enabled": "定时调度总开关"}
+
+# 时刻标签（展示用，顺序即执行顺序）
+SCHEDULE_LABELS = {
+    "sched_pool_sync": ("股票池全量同步", "A/HK/US 全量代码表与热点标记，开盘前跑完"),
+    "sched_calendar": ("交易日历同步", "每周执行，只补未来 60 天"),
+    "sched_settle": ("预测对账结算", "只结算目标日已收盘的预测，宁可不算也不用错价"),
+    "sched_index_daily": ("指数日线落库", "供休市/盘前「前 1 交易日开收」兜底"),
+    "sched_backfill": ("K 线回补", "低峰补齐库内 K 线缺口，控速避免东财限流"),
+    "sched_pipeline": ("分析流水线", "热股池 → 分析 → 预测入库 → 报告；非交易日自动 skipped"),
+}
+
+
+def _mm_hh_ok(v: object) -> bool:
+    """HH:MM 合法性（00:00 ~ 23:59）"""
+    if not isinstance(v, str) or len(v) != 5 or v[2] != ":":
+        return False
+    hh, mm = v[:2], v[3:]
+    return hh.isdigit() and mm.isdigit() and 0 <= int(hh) <= 23 and 0 <= int(mm) <= 59
+
+
+def schedule_info(cfg: dict | None = None) -> list:
+    """当前生效的定时任务清单（页面展示 + 调度器共用同一份口径）。
+
+    2.0 整改 P0-2：调度已从宿主机 crontab 迁入 worker 进程内，
+    因此这里的时间就是**真实生效值**，可读可改，不再是"只读展示"。
+    """
+    c = cfg or load_system_config()
+    out = []
+    for key, (label, note) in SCHEDULE_LABELS.items():
+        when = c.get(key)
+        if key == "sched_calendar":
+            wd = int(c.get("sched_calendar_weekday", 6))
+            names = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+            schedule = f"每周{names[wd]} {when}"
+        else:
+            schedule = f"每日 {when}"
+        out.append({"name": label, "schedule": schedule, "time": when,
+                    "note": note, "managed_by": "worker 内置调度（容器内）",
+                    "enabled": bool(c.get("sched_enabled"))})
+    return out
 
 
 def _read_app_config() -> dict:
@@ -377,6 +441,19 @@ def load_system_config() -> dict:
         v = saved.get(key)
         if isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi:
             cfg[key] = int(v)
+    # 时刻型：非法值一律回落默认（坏配置不能让调度器起不来）
+    for key in SYSTEM_TIME_KEYS:
+        v = saved.get(key)
+        if _mm_hh_ok(v):
+            cfg[key] = v
+    for key in SYSTEM_WEEKDAY_KEYS:
+        v = saved.get(key)
+        if isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 6:
+            cfg[key] = v
+    for key in SYSTEM_BOOL_KEYS:
+        v = saved.get(key)
+        if isinstance(v, bool):
+            cfg[key] = v
     src = saved.get("sources_enabled")
     if isinstance(src, dict):
         for name in cfg["sources_enabled"]:
@@ -416,7 +493,20 @@ def validate_system_config(data: dict) -> list:
             for k, v in src.items():
                 if k in DEFAULT_SYSTEM["sources_enabled"] and not isinstance(v, bool):
                     errors.append(f"数据源 {k} 开关必须是布尔值")
-    unknown_keys = set(data) - set(SYSTEM_LIMITS) - {"sources_enabled"}
+    for key, label in SYSTEM_TIME_KEYS.items():
+        if key in data and not _mm_hh_ok(data[key]):
+            errors.append(f"{label}必须是 HH:MM 格式（00:00~23:59），当前 {data[key]!r}")
+    for key, label in SYSTEM_WEEKDAY_KEYS.items():
+        if key in data:
+            v = data[key]
+            if isinstance(v, bool) or not isinstance(v, int) or not (0 <= v <= 6):
+                errors.append(f"{label}必须是 0~6（0=周一，6=周日）")
+    for key, label in SYSTEM_BOOL_KEYS.items():
+        if key in data and not isinstance(data[key], bool):
+            errors.append(f"{label}必须是布尔值")
+    unknown_keys = (set(data) - set(SYSTEM_LIMITS) - {"sources_enabled"}
+                    - set(SYSTEM_TIME_KEYS) - set(SYSTEM_WEEKDAY_KEYS)
+                    - set(SYSTEM_BOOL_KEYS))
     if unknown_keys:
         errors.append(f"未知配置项：{', '.join(sorted(unknown_keys))}")
     return errors
@@ -431,6 +521,15 @@ def save_system_config(data: dict) -> dict:
     for key in SYSTEM_LIMITS:
         if key in data:
             cfg[key] = int(data[key])
+    for key in SYSTEM_TIME_KEYS:
+        if key in data:
+            cfg[key] = data[key]
+    for key in SYSTEM_WEEKDAY_KEYS:
+        if key in data:
+            cfg[key] = int(data[key])
+    for key in SYSTEM_BOOL_KEYS:
+        if key in data:
+            cfg[key] = bool(data[key])
     if isinstance(data.get("sources_enabled"), dict):
         cfg["sources_enabled"].update(
             {k: bool(v) for k, v in data["sources_enabled"].items()

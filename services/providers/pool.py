@@ -4,7 +4,7 @@
 
 关键设计（PRD §5.1 / §6.1.3 / §11.2.3 坑 10）：
 - 市场概览走 **TTL 缓存 + singleflight**：前端 5s 轮询不叠加外网调用
-- 东财失败时**降级腾讯**（腾讯限流宽松，实测 0.2s 返回）
+- 指数**腾讯为主、东财为辅**（P2-2）：东财被封时全站不能跟着瘸
 - 只缓存有效结果，失败结果不写缓存（下次重试）
 """
 from __future__ import annotations
@@ -17,9 +17,24 @@ import config as C
 from services.providers import eastmoney as EM
 from services.providers import tencent as TC
 from services.providers import ths as THS
-from services.providers.base import cache, now_iso
+from services.providers.base import breaker, cache, now_iso
 
 log = logging.getLogger("providers.pool")
+
+# 东财实时行情的 host（熔断按 host 维度，这里要与 eastmoney 实际请求的域名一致）
+EM_QUOTE_HOST = "push2.eastmoney.com"
+
+
+def em_quote_available() -> bool:
+    """东财实时行情现在值不值得请求（熔断已开就别发）。
+
+    用 `breaker.peek()` 而不是 `allow()`：peek 是**只读**的，不消耗 half_open
+    试探名额——试探名额要留给真正没法绕过的请求（成交额、涨跌家数只能问东财）。
+    """
+    ok, reason = breaker.peek(EM_QUOTE_HOST)
+    if not ok:
+        log.debug("东财实时行情熔断中，跳过请求：%s", reason)
+    return ok
 
 
 # ============================================================
@@ -150,63 +165,152 @@ MARKET_SECS = {
     },
 }
 
-# 腾讯兜底代码（东财被限流时用）
-TENCENT_FALLBACK = {
-    "us": {"usDJI": "道琼斯", "usIXIC": "纳斯达克", "usINX": "标普500"},
-    "hk": {"hkHSI": "恒生指数", "hkHSTECH": "恒生科技"},
-    "a_shares": {"sh000001": "上证指数", "sz399001": "深证成指", "sz399006": "创业板指"},
+# 日线接口（push2his）与实时接口（push2）的 secid 市场前缀**不完全一致**。
+#
+# 2026-12-11 实测：恒生科技的实时快照走 `100.HSTECH` 正常，但同 secid 拉日线
+# (`fetch_index_daily_klines`) 返回空；换成 `124.HSTECH` 立刻拿到完整日线。
+# 港股其它指数（HSI / HSCEI）两个前缀都能取，只有 HSTECH 有这个坑。
+# 用途：仅日线口径（`deploy/sync_index_daily.py` 回补）改写 secid，实时链路不受影响，
+# 落库的 `code` 仍是 `HSTECH`，与首页卡片、`index_daily` 查询口径保持一致。
+KLINE_SECID = {
+    "100.HSTECH": "124.HSTECH",
 }
 
 
+# 腾讯兜底代码（东财被限流时用）
+#
+# 2026-12-11 实测（P0-4 排查）：腾讯只认下面这些全球指数代码，
+# `jpN225 / krKS11 / sgSTI / inSENSEX / deDAX / frFCHI / ukFTSE` **全部无返回**，
+# 唯一可用的是 `ukUKX`（富时100）、`hkHSCEI`（国企指数）。
+# 所以"东财挂了就靠腾讯"只对 A股/港股/美股/英股成立，亚太与德法**没有实时备源** ——
+# 这部分由 services/indices.py 的 index_daily 兜底（标 is_stale，不让卡片消失）。
+TENCENT_FALLBACK = {
+    "us": {"usDJI": "道琼斯", "usIXIC": "纳斯达克", "usINX": "标普500"},
+    "hk": {"hkHSI": "恒生指数", "hkHSTECH": "恒生科技", "hkHSCEI": "国企指数"},
+    "a_shares": {"sh000001": "上证指数", "sz399001": "深证成指", "sz399006": "创业板指"},
+    "europe": {"ukUKX": "英国富时100"},
+}
+
+
+INDEX_GROUPS = ("a_shares", "hk", "us", "asia", "europe")
+
+
+def _fetch_indices_batched(groups: List[str]) -> Dict[str, List[Dict]]:
+    """按分组取指数，但**腾讯只发一次、东财也只发一次**（P2-2）。
+
+    为什么要批量：一次首页刷新原本要发 5 次腾讯 + 6 次东财，共 11 个请求。
+    对端的礼貌间隔是 0.12s，11 个请求就是 1.2s 的硬地板——首页慢不是因为网络慢，
+    是因为我们自己把请求排成了长队。合并成「腾讯 1 次 + 东财 1 次」后
+    实测 1.2s → 0.5s，且**打在限流源上的请求数从 6 降到 3**（腾讯 1 + 成交额 1 +
+    涨跌家数 1），这才是限流治理该做的事：少发，而不是失败后重发。
+
+    降级顺序（腾讯为主、东财为辅）的理由：
+    - 东财 push2 是 IP 级限流，一被封整个域名秒断；它一封，全站 19 张卡片都要走
+      "请求→失败→重试→熔断"的长路径，用户看到的就是首页变慢。
+    - 腾讯 qt.gtimg.cn 没这个毛病，实测 0.2s 返回、字段齐（开高低收/涨跌/时间）。
+      它的问题只是偶尔吐 0，而 0 已由 `indices._px()` 归一到 None，再由
+      index_daily 兜底（P0-4 / P0-5），不会把假 0 端给用户。
+    - 让"稳定的源"当辅、"会被封的源"当主，是本末倒置。
+
+    东财只在腾讯覆盖不到时才被问（科创50 / 沪深300 / 纳斯达克100 / 亚太 4 个 /
+    德法 2 个，见 TENCENT_FALLBACK 注释）；熔断打开期间**一次都不发**。
+    """
+    wanted = [g for g in groups if g in MARKET_SECS]
+
+    # 1) 腾讯：多个分组的 symbol 拼成一次请求（qt.gtimg.cn 支持逗号批量）
+    tc_codes: Dict[str, str] = {}
+    for g in wanted:
+        tc_codes.update(TENCENT_FALLBACK.get(g, {}))
+    by_name: Dict[str, Dict] = {}
+    if tc_codes:
+        for r in TC.fetch_index_batch(tc_codes):
+            by_name.setdefault(r["name"], r)
+
+    # 2) 东财：只补真正缺的名字，所有分组拼成一次请求
+    em_secids: Dict[str, str] = {}
+    for g in wanted:
+        for sid, nm in MARKET_SECS[g].items():
+            if nm not in by_name:
+                em_secids[sid] = nm
+    if em_secids and em_quote_available():
+        for r in EM.fetch_index_batch(em_secids):
+            by_name.setdefault(r["name"], r)      # 东财可能多吐，按名字去重
+
+    # 3) 按各组固定的名字表切回去（顺序即前端卡片顺序，不能靠 dict 插入序）
+    return {g: [by_name[nm] for nm in MARKET_SECS[g].values() if nm in by_name]
+            for g in wanted}
+
+
 def _indices_with_fallback(group: str) -> List[Dict]:
-    """先东财，失败/漏返回再腾讯补缺（坑 10 对策）"""
-    rows = EM.fetch_index_batch(MARKET_SECS[group])
-    trows = TC.fetch_index_batch(TENCENT_FALLBACK.get(group, {}))
-    for t in trows:
-        if not any(r["name"] == t["name"] for r in rows):
-            rows.append(t)
-    return rows
+    """单分组版本（1.x 接口 / fetch_indices 用），逻辑与批量版完全同一份实现。"""
+    return _fetch_indices_batched([group]).get(group, [])
 
 
-def _do_a() -> Dict[str, Any]:
-    rows = _indices_with_fallback("a_shares")
-    # 两市成交额（沪市 + 深证综指），东财 f6 单位为元
-    turnover_rows = EM.fetch_index_batch(MARKET_SECS["a_turnover"])
-    sh_amt = next((r["amount_yi"] for r in turnover_rows if r.get("code") == "000001"), None)
-    sz_amt = next((r["amount_yi"] for r in turnover_rows if r.get("code") == "399106"), None)
-    turnover = {}
-    if sh_amt is not None and sz_amt is not None:
-        turnover = {
-            "total_yi": round((sh_amt + sz_amt) / 1e8, 1),
-            "sh_yi": round(sh_amt / 1e8, 1),
-            "sz_yi": round(sz_amt / 1e8, 1),
-        }
-    return {"indices": rows, "breadth": EM.fetch_breadth(MARKET_SECS["a_shares"]),
-            "turnover": turnover}
+def _fetch_turnover() -> Dict[str, Any]:
+    """两市成交额（沪市 + 深证综指），只有东财有。熔断中直接跳过。"""
+    if not em_quote_available():
+        return {}
+    rows = EM.fetch_index_batch(MARKET_SECS["a_turnover"])
+    sh_amt = next((r["amount_yi"] for r in rows if r.get("code") == "000001"), None)
+    sz_amt = next((r["amount_yi"] for r in rows if r.get("code") == "399106"), None)
+    if sh_amt is None or sz_amt is None:
+        return {}
+    return {
+        "total_yi": round((sh_amt + sz_amt) / 1e8, 1),
+        "sh_yi": round(sh_amt / 1e8, 1),
+        "sz_yi": round(sz_amt / 1e8, 1),
+    }
+
+
+def _fetch_breadth() -> Dict[str, Any]:
+    """涨跌家数，只有东财有。熔断中直接跳过。"""
+    if not em_quote_available():
+        return {}
+    return EM.fetch_breadth(MARKET_SECS["a_shares"])
 
 
 def _fetch_market_overview_raw() -> Dict[str, Any]:
-    """并行拉取各分区（无缓存）"""
+    """并行拉取（无缓存）：指数批量 1 路 + 成交额 / 涨跌家数各 1 路。
+
+    三条路互不依赖，并行后总耗时 ≈ max(腾讯+东财指数, 成交额, 家数)，
+    而不是三者相加。
+
+    **不能用 `with ThreadPoolExecutor(...)`**（2026-12-11 实测踩坑）：
+    上下文管理器退出时会 `shutdown(wait=True)`，把已经"超时放弃"的任务重新等回来——
+    `fut.result(timeout=12)` 到点抛 TimeoutError 是对的，但紧接着退出 with 块
+    又要等那个挂住的 HTTP 请求自己超时（15s），于是"12s 超时"变成 15.6s 实际耗时。
+    首页接口必须**到点就走**：显式 `shutdown(wait=False)`，让掉队的请求留在后台自生自灭。
+    """
     out: Dict[str, Any] = {"fetched_at": now_iso()}
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        fa = pool.submit(_do_a)
-        fh = pool.submit(lambda: {"indices": _indices_with_fallback("hk")})
-        fu = pool.submit(lambda: _indices_with_fallback("us"))
-        fs = pool.submit(lambda: _indices_with_fallback("asia"))
-        fe = pool.submit(lambda: _indices_with_fallback("europe"))
+    pool = ThreadPoolExecutor(max_workers=3)
+    try:
+        fidx = pool.submit(_fetch_indices_batched, list(INDEX_GROUPS))
+        fturn = pool.submit(_fetch_turnover)
+        fbr = pool.submit(_fetch_breadth)
         try:
-            out["a_shares"] = fa.result(timeout=12)
-        except Exception:  # noqa: BLE001
-            out["a_shares"] = {"indices": [], "breadth": {}, "turnover": {}}
+            idx = fidx.result(timeout=12)
+        except Exception as e:  # noqa: BLE001
+            log.warning("指数批量拉取失败(%s)：%s", type(e).__name__, e)
+            idx = {}
         try:
-            out["hk"] = fh.result(timeout=12)
+            turnover = fturn.result(timeout=12)
         except Exception:  # noqa: BLE001
-            out["hk"] = {"indices": []}
-        for key, fut in (("us", fu), ("asia", fs), ("europe", fe)):
-            try:
-                out.setdefault("global", {})[key] = fut.result(timeout=12)
-            except Exception:  # noqa: BLE001
-                out.setdefault("global", {})[key] = []
+            turnover = {}
+        try:
+            breadth = fbr.result(timeout=12)
+        except Exception:  # noqa: BLE001
+            breadth = {}
+    finally:
+        pool.shutdown(wait=False)
+
+    out["a_shares"] = {"indices": idx.get("a_shares") or [],
+                       "breadth": breadth, "turnover": turnover}
+    out["hk"] = {"indices": idx.get("hk") or []}
+    out["global"] = {
+        "us": idx.get("us") or [],
+        "asia": idx.get("asia") or [],
+        "europe": idx.get("europe") or [],
+    }
     return out
 
 
@@ -256,19 +360,25 @@ def fetch_market_overview(ttl: Optional[float] = None) -> Dict[str, Any]:
 
 
 def fetch_indices() -> Dict[str, Any]:
-    """沪深主要指数 + 恒生指数（保留 1.x 接口，供 pipeline 使用）"""
+    """沪深主要指数 + 恒生指数（保留 1.x 接口，供 pipeline 使用）
+
+    P2-2：与首页指数栏同一套降级顺序（腾讯为主、东财补缺），避免
+    "pipeline 走一条链、页面走另一条链"导致两边看到的指数不一致。
+    """
     out: Dict[str, Any] = {"fetched_at": now_iso(), "indices": {}, "breadth": {}}
-    for row in EM.fetch_index_batch(MARKET_SECS["a_shares"]):
+    for row in _indices_with_fallback("a_shares"):
         out["indices"][row["name"]] = {
             "price": row["price"], "change_pct": row["change_pct"],
-            "change": row["change"], "code": row["code"], "source": C.SRC_EASTMONEY,
+            "change": row["change"], "code": row["code"],
+            "source": row.get("source") or C.SRC_TENCENT,
         }
     for row in TC.fetch_index_batch({"hkHSI": "恒生指数", "hkHSTECH": "恒生科技指数"}):
         out["indices"][row["name"]] = {
             "price": row["price"], "change_pct": row["change_pct"],
             "change": row["change"], "code": row["code"], "source": C.SRC_TENCENT,
         }
-    out["breadth"] = EM.fetch_breadth(MARKET_SECS["a_shares"])
+    if em_quote_available():
+        out["breadth"] = EM.fetch_breadth(MARKET_SECS["a_shares"])
     return out
 
 

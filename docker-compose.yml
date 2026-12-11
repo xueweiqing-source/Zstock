@@ -71,8 +71,16 @@ services:
       DB_PASSWORD: ${MYSQL_PASSWORD}
       TZ: "${TZ:-Asia/Shanghai}"
       PYTHONUNBUFFERED: "1"
-      # worker 只读库 + 纯算，不抓外网；NO_PROXY 保留 mysql 直连
-      NO_PROXY: "localhost,127.0.0.1,mysql"
+      # 定时调度（2.0 整改 P0-2）：调度已从宿主机 crontab 迁进 worker 进程。
+      # 置 0 可关掉（临时排查 / 不想让定时任务插队时用）。
+      SF_SCHEDULER: "${SF_SCHEDULER:-1}"
+      # worker 原先"只读库 + 纯算，不抓外网"，但调度迁入后它要跑
+      # pipeline（抓热股池/K线/新闻）、主数据同步、日历同步、对账结算 —— 全部要出网。
+      # 因此代理配置必须与 web 一致：国外 RSS 走代理，国内数据源走 NO_PROXY 直连
+      # （东财 ulist 经代理会 ProxyError，见 PRD §11.2.3 坑 1）。
+      HTTP_PROXY: "http://zstock-proxy:7890"
+      HTTPS_PROXY: "http://zstock-proxy:7890"
+      NO_PROXY: "localhost,127.0.0.1,mysql,zstock-proxy,eastmoney.com,.eastmoney.com,gtimg.cn,.gtimg.cn,10jqka.com.cn,.10jqka.com.cn"
     volumes:
       - ./data:/app/data
     depends_on:
@@ -83,6 +91,7 @@ services:
     mem_limit: 700m
     networks:
       - zstock
+      - zstock_proxy_net
 
   mysql:
     # 调优配置随镜像 COPY 进去（deploy/mysql/Dockerfile）：mysqld 会静默忽略

@@ -23,6 +23,7 @@ from flask import Blueprint, jsonify, request
 import backtest as B
 import db as D
 from app.security import csrf_required, login_required
+from services import backtest_runner as BTR
 
 log = logging.getLogger("app.backtest")
 
@@ -33,6 +34,29 @@ _pool_cache: dict = {}      # {cache_key: (ts, report)} 全池回测结果 5min 
 MAX_ACTIVE_RUNS = 5         # 同时在队列/执行的异步任务上限，防止把 worker 排队塞爆
 VALID_TYPES = ("single", "pool")
 VALID_STRATEGIES = ("ma", "rsi", "pred")
+
+
+def _attach_coverage(row: Dict[str, Any],
+                     rng: Dict[str, Any] = None) -> Dict[str, Any]:
+    """给回测行挂上「实际数据区间 + 覆盖偏差提示」（P0-6，就地修改并返回）。
+
+    **为什么不在执行时把区间写进 bt_runs**：那样只能覆盖新任务，历史任务永远缺这条信息，
+    而"静默截断"恰恰是历史任务的既有问题。改从 `bt_equity` 的曲线首末日反推，
+    对全部历史任务一次性生效，且不需要 schema 迁移。
+    """
+    if rng is None:
+        try:
+            rng = D.bt_data_range(int(row.get("id")))
+        except Exception as e:  # noqa: BLE001  DB 抖动只影响提示，不影响主数据
+            log.warning("数据区间查询失败 run=%s: %s", row.get("id"), e)
+            rng = None
+    row["data_range"] = rng
+    row["coverage_warning"] = BTR.coverage_warning(
+        row.get("start_date"), row.get("end_date"), rng)
+    # 区间是否被截断，前端据此决定是否要显示警示色（不需要自己再比一遍日期）
+    row["coverage_truncated"] = bool(
+        rng and row["coverage_warning"] and rng.get("start"))
+    return row
 
 
 @bp.route("/api/backtest")
@@ -261,6 +285,7 @@ def api_bt_detail(run_id: int):
             row[key.replace("_json", "")] = json.loads(row.get(key) or "{}")
         except (TypeError, ValueError):
             row[key.replace("_json", "")] = {}
+    _attach_coverage(row)
     return jsonify(row)
 
 
@@ -307,6 +332,103 @@ def api_bt_delete(run_id: int):
     return jsonify({"ok": True, "id": run_id})
 
 
+# ============================================================
+# 对比组（PRD §8.2.4，P1-1）
+# ============================================================
+
+@bp.route("/api/backtest/compare-groups")
+@login_required
+def api_cg_list():
+    """对比组清单。`items` 里带 `alive`/`missing`，前端可直接提示"有成员已失效"。"""
+    groups = D.list_compare_groups()
+    for g in groups:
+        alive, missing = [], []
+        for rid in g["run_ids"]:
+            (alive if D.get_bt_run(rid) else missing).append(rid)
+        g["alive"], g["missing"] = alive, missing
+        g["selectable"] = len(alive) >= D.BT_CG_MIN
+    return jsonify({"items": groups, "total": len(groups),
+                    "min": D.BT_CG_MIN, "max": D.BT_CG_MAX})
+
+
+@bp.route("/api/backtest/compare-groups", methods=["POST"])
+@login_required
+@csrf_required
+def api_cg_create():
+    body = request.get_json(silent=True) or {}
+    try:
+        gid = D.save_compare_group(body.get("name"), body.get("run_ids") or [],
+                                   body.get("note") or "")
+    except ValueError as e:
+        # 重名/数量不对/格式非法都走 400 带可读原因：前端直接展示这句话，
+        # 不要让它掉进通用 500（用户看到"服务器错误"根本不知道该改什么）
+        return _bad(str(e), 409 if "已存在" in str(e) else 400)
+    return jsonify({"ok": True, "id": gid, "group": D.get_compare_group(gid)}), 201
+
+
+@bp.route("/api/backtest/compare-groups/<int:gid>")
+@login_required
+def api_cg_get(gid: int):
+    """展开对比组：直接返回 `bt_compare` 的完整对比数据 + 失效成员说明。
+
+    一键复现的实现放在服务端，而不是让前端"读组 → 再发一次 compare"：
+    两次往返之间任务可能被删，前端会因为 id 不存在而整页报错。
+    """
+    packed = D.compare_group_runs(gid)
+    if not packed:
+        return jsonify({"error": "not_found", "message": f"对比组 {gid} 不存在"}), 404
+    alive = packed["runs"]
+    resp: Dict[str, Any] = {"group": packed["group"], "missing": packed["missing"]}
+    if len(alive) < D.BT_CG_MIN:
+        resp["error"] = "not_enough_runs"
+        resp["message"] = (f"该对比组只剩 {len(alive)} 个有效回测（需 ≥{D.BT_CG_MIN}），"
+                           f"已失效：{packed['missing']}")
+        return jsonify(resp), 409
+    cmp = D.bt_compare(alive)
+    if cmp.get("error"):
+        resp["error"] = cmp["error"]
+        resp["message"] = cmp.get("message") or "对比数据生成失败"
+        return jsonify(resp), 400
+    runs = cmp.get("runs") or []
+    try:
+        ranges = D.bt_data_ranges([r.get("id") for r in runs])
+    except Exception as e:  # noqa: BLE001
+        log.warning("对比组区间查询失败（不显示区间提示）：%s", e)
+        ranges = {}
+    for r in runs:
+        _attach_coverage(r, ranges.get(r.get("id")))
+    resp.update(cmp)
+    return jsonify(resp)
+
+
+@bp.route("/api/backtest/compare-groups/<int:gid>", methods=["PATCH"])
+@login_required
+@csrf_required
+def api_cg_update(gid: int):
+    body = request.get_json(silent=True) or {}
+    if not D.get_compare_group(gid):
+        return jsonify({"error": "not_found"}), 404
+    has = [k for k in ("name", "run_ids", "note") if k in body]
+    if not has:
+        return _bad("至少要提供 name / run_ids / note 之一")
+    try:
+        D.update_compare_group(gid, name=body.get("name") if "name" in body else None,
+                               run_ids=body.get("run_ids") if "run_ids" in body else None,
+                               note=body.get("note") if "note" in body else None)
+    except ValueError as e:
+        return _bad(str(e), 409 if "已存在" in str(e) else 400)
+    return jsonify({"ok": True, "group": D.get_compare_group(gid)})
+
+
+@bp.route("/api/backtest/compare-groups/<int:gid>", methods=["DELETE"])
+@login_required
+@csrf_required
+def api_cg_delete(gid: int):
+    if not D.delete_compare_group(gid):
+        return jsonify({"error": "not_found"}), 404
+    return jsonify({"ok": True, "id": gid})
+
+
 @bp.route("/api/backtest/compare", methods=["POST"])
 @login_required
 @csrf_required
@@ -324,6 +446,16 @@ def api_bt_compare():
     result = D.bt_compare(ids)
     if result.get("error"):
         return jsonify(result), (404 if result["error"] == "not_found" else 400)
+    # P0-6：对比页同样要能看出「这两组跑的不是同一段时间」——
+    # 区间不同的两个策略直接比收益是没有意义的，必须让用户看到偏差在哪。
+    runs = result.get("runs") or result.get("items") or []
+    try:
+        ranges = D.bt_data_ranges([r.get("id") for r in runs])
+    except Exception as e:  # noqa: BLE001  DB 抖动不能让对比页整体 500
+        log.warning("对比页数据区间查询失败（不显示区间提示）：%s", e)
+        ranges = {}
+    for r in runs:
+        _attach_coverage(r, ranges.get(r.get("id")))
     return jsonify(result)
 
 
@@ -335,7 +467,12 @@ def api_bt_compare():
 TASK_WHITELIST = {
     "run_pipeline": ["run_pipeline.py"],
     "sync_calendar": ["deploy/sync_calendar.py"],
-    "sync_stock_master": ["deploy/sync_stock_master.py", "--markets", "A,HK"],
+    # 美股底座落地后（§6.3）必须带 US，否则 13907 只美股主数据永远停在首次同步那天
+    "sync_stock_master": ["deploy/sync_stock_master.py", "--markets", "A,HK,US"],
+    # 2.0 整改 P0-3/P0-5/P0-6 新增的三类定时任务，同样允许手动重跑
+    "settle": ["-m", "services.settle"],
+    "sync_index_daily": ["deploy/sync_index_daily.py"],
+    "backfill_klines": ["deploy/backfill_klines.py", "--auto"],
     "requeue_backtests": None,      # 特殊：直接调 DAO，不起子进程
 }
 TASK_COOLDOWN = 300                 # 手动触发限流：5 分钟（以 task_logs 落库时间判定）
@@ -348,7 +485,13 @@ TASK_META = {
     "sync_calendar": {"label": "交易日历同步", "kind": "subprocess",
                       "note": "同步 A 股 / 港股交易日历"},
     "sync_stock_master": {"label": "股票主数据同步", "kind": "subprocess",
-                          "note": "同步 A 股 / 港股全量代码表与热点标记"},
+                          "note": "同步 A 股 / 港股 / 美股全量代码表与热点标记（约 2.3 万只，2 分钟）"},
+    "settle": {"label": "预测对账结算", "kind": "subprocess",
+               "note": "结算目标日已收盘的预测，回填实际涨跌与命中（历史无目标日的单独计数）"},
+    "sync_index_daily": {"label": "指数日线落库", "kind": "subprocess",
+                         "note": "把 19 个指数当日开收落库，供休市/盘前「前 1 交易日开收」兜底"},
+    "backfill_klines": {"label": "K 线回补", "kind": "subprocess",
+                        "note": "补齐库内 K 线缺口（覆盖不足会让回测静默截断区间）"},
     "requeue_backtests": {"label": "回测重新排队", "kind": "dao",
                           "note": "把卡在 running 的回测任务重置为排队（worker 重启后自救）"},
 }
@@ -360,9 +503,15 @@ TASK_LOG_LABELS = {
     "backtest_run": "回测执行",
     "sync_stock_master": "股票主数据同步（定时）",
     "sync_calendar": "交易日历同步（定时）",
+    "settle": "预测对账结算（定时）",
+    "sync_index_daily": "指数日线落库（定时）",
+    "backfill_klines": "K 线回补（定时）",
     "manual_run_pipeline": "分析流水线（手动）",
     "manual_sync_calendar": "交易日历同步（手动）",
     "manual_sync_stock_master": "股票主数据同步（手动）",
+    "manual_settle": "预测对账结算（手动）",
+    "manual_sync_index_daily": "指数日线落库（手动）",
+    "manual_backfill_klines": "K 线回补（手动）",
 }
 
 

@@ -135,14 +135,16 @@ def api_llm_stats():
 @bp.route("/api/settings/system", methods=["GET"])
 @login_required
 def api_system_get():
+    cfg = C.load_system_config()
     return jsonify({
-        "system": C.load_system_config(),
+        "system": cfg,
         "defaults": C.DEFAULT_SYSTEM,
         "limits": {k: list(v) for k, v in C.SYSTEM_LIMITS.items()},
-        # cron 类调度由宿主机 crontab 管理，只读展示（容器内改不了宿主机调度）
-        "schedules": C.SYSTEM_SCHEDULE_INFO,
-        "schedule_note": "以上定时任务由宿主机 crontab 管理（deploy/install-docker.sh 写入），"
-                         "修改时间需在服务器上调整 crontab；页面内不提供编辑以免给出假能力。",
+        # 2.0 整改 P0-2：调度已迁入 worker 进程内 → 这里的时刻就是真实生效值，可改
+        "schedules": C.schedule_info(cfg),
+        "schedule_note": "定时任务由 worker 内置调度执行（容器内，不再依赖宿主机 crontab）。"
+                         "修改时刻保存后下一轮检查即生效，无需重启；"
+                         "总开关关闭后只有「任务状态」页的手动触发会执行。",
     })
 
 

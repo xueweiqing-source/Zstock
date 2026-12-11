@@ -59,6 +59,32 @@ def _calmar(ann_return_pct: Optional[float], max_dd_pct: Optional[float]) -> Opt
     return _safe(ann_return_pct / abs(max_dd_pct))
 
 
+def coverage_warning(req_start: Any, req_end: Any,
+                     data_range: Optional[Dict[str, Any]]) -> Optional[str]:
+    """请求区间 vs 实际数据区间的偏差提示（P0-6）。
+
+    `get_klines(start, end)` 只做过滤：库里没覆盖到的日期会被**静默丢弃**。
+    2026-12-11 实测：请求 2025-01-01 起、实际从 2025-11-26 开始，界面毫无提示，
+    用户会把"两个多月的回测"当成"近一年的回测"来解读 —— 这是结论级错误，不是显示问题。
+
+    返回 None 表示请求区间完全落在数据覆盖内（或未指定区间，无从判定）。
+    """
+    if not data_range or not data_range.get("start"):
+        return ("无法确认实际数据区间（该任务没有净值曲线：未成功，或所选区间内没有任何 K 线）")
+    ds, de = str(data_range["start"]), str(data_range["end"])
+    notes: List[str] = []
+    rs = str(req_start or "")[:10]
+    re_ = str(req_end or "")[:10]
+    if rs and ds > rs:
+        notes.append(f"所选起点 {rs} 早于库内最早的 K 线，实际自 {ds} 开始")
+    if re_ and de < re_:
+        notes.append(f"所选终点 {re_} 晚于库内最新的 K 线，实际至 {de} 结束")
+    if not notes:
+        return None
+    tail = f"（实际 {data_range['bars']} 根 bar）" if data_range.get("bars") else ""
+    return "数据覆盖不足：" + "；".join(notes) + tail
+
+
 def _metrics_from_stats(stats: Dict[str, Any]) -> Dict[str, Any]:
     """把 `backtest._stats()` 的输出映射成 bt_metrics 的列。"""
     return {
@@ -160,12 +186,17 @@ def _run_single(run: Dict[str, Any], universe: Dict[str, Any],
 
     progress(90)
     snap = _indicator_snapshot(run)
+    data_range = {"start": str(klines[0]["date"]), "end": str(klines[-1]["date"]),
+                  "bars": len(klines)}
     return {
         "metrics": _metrics_from_stats(result["stats"]),
         "equity": eq,
         "trades": trades,
         "per_stock": [],
         "meta": {"label": label, **result["meta"], "bars": len(klines),
+                 "data_range": data_range,
+                 "coverage_warning": coverage_warning(run.get("start_date"),
+                                                     run.get("end_date"), data_range),
                  "indicator_versions": snap.get("versions")},
     }
 
@@ -218,6 +249,10 @@ def _run_pool(run: Dict[str, Any], universe: Dict[str, Any],
     # 真实成交笔数是可汇总的。留 0 会让横向对比显示"这个策略一笔没做"——
     # 那是谎报。胜率/盈亏比在组合层无定义，保持 None 不编造。
     metrics["n_trades"] = sum(int(s.get("n_trades") or 0) for s in rep["per_stock"])
+    # P0-6：全池的实际区间取组合曲线首末日（`meta.start/end` 是预测覆盖区间，
+    # 不等于 K 线覆盖区间——两者都必须说清，用户看的是"实际跑了多久"）
+    data_range = {"start": str(meta["start"]), "end": str(meta["end"]), "bars": None}
+    excluded = int(meta.get("n_candidates") or 0) - int(meta.get("n_stocks") or 0)
     return {
         "metrics": metrics,
         "equity": eq,
@@ -227,9 +262,13 @@ def _run_pool(run: Dict[str, Any], universe: Dict[str, Any],
             "label": f"pred_pool({meta['n_stocks']} 只有效/{meta['n_candidates']} 只候选)",
             "n_stocks": meta["n_stocks"],
             "n_candidates": meta["n_candidates"],
+            "n_excluded": max(excluded, 0),
             "n_preds": meta["n_preds"],
             "direction_stats": rep.get("direction_stats") or {},
             "start": meta["start"], "end": meta["end"],
+            "data_range": data_range,
+            "coverage_warning": coverage_warning(run.get("start_date") or since,
+                                                 run.get("end_date"), data_range),
             "weighted": (rep.get("weighted") or {}).get("stats") if rep.get("weighted") else None,
             "indicator_versions": _indicator_snapshot(run).get("versions"),
         },

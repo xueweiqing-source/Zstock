@@ -15,6 +15,7 @@
 """
 from __future__ import annotations
 
+import json
 import logging
 import time
 from datetime import datetime, timedelta
@@ -163,6 +164,41 @@ def fetch_hk_by_amount(page_size: int = 100) -> List[dict]:
 
 
 @source_gate("eastmoney", [])
+def fetch_us_by_amount(page_size: int = 100) -> List[dict]:
+    """美股热点代理：成交额榜（PRD §6.3.2）。
+
+    美股没有「人气榜」这类接口，成交额是唯一可得的公开热度代理，
+    与港股同口径，`source_detail` 如实标注「热度代理」而不是冒充真实人气。
+
+    2026-12-10 实测：m:105/106/107 合计 13909 只，成交额榜前列为
+    MU / NVDA / SPY / QQQ / TSLA / MSFT —— **含 ETF**（SPY/QQQ 属 m:107/105）。
+    ETF 本身就是美股交投最活跃的标的，纳入热点符合"热度"语义，不做剔除。
+    """
+    query = (
+        f"?pn=1&pz={page_size}&po=1&np=1&fltt=2&invt=2&fid=f6"
+        f"&fs={STOCK_LIST_FS['US']}&fields=f2,f3,f5,f6,f12,f13,f14"
+    )
+    data, delayed = _fetch_clist(query)
+    out: List[dict] = []
+    if not data:
+        return out
+    for i, item in enumerate(data.get("diff") or [], 1):
+        code = str(item.get("f12") or "").strip().upper()
+        if not code:
+            continue
+        out.append({
+            "code": code,
+            "market": "US",
+            "rank": i,
+            "name": item.get("f14"),
+            "source": C.SRC_EASTMONEY,
+            "source_detail": "成交额榜（热度代理，延时行情）" if delayed else "成交额榜（热度代理）",
+            "amount": item.get("f6"),
+        })
+    return out
+
+
+@source_gate("eastmoney", [])
 def fetch_hk_by_change(page_size: int = 50) -> List[dict]:
     """港股热点代理补充：涨幅榜"""
     query = (
@@ -286,7 +322,10 @@ def fetch_index_batch(secmap: Dict[str, str]) -> List[Dict]:
         f"?fltt=2&secids={secids}"
         "&fields=f2,f3,f4,f5,f6,f12,f13,f14,f15,f16,f17,f18,f124"
     )
-    data = http.get(url, headers=EM_HEADERS)
+    # retries=1：指数卡片有 index_daily 兜底（P0-5），丢一次由下次刷新补；
+    # 而对一个正在限流的对端重试三次，正是把自己的封禁时间拉长的行为（P2-2）
+    data = http.get(url, headers=EM_HEADERS, retries=1,
+                    timeout=C.INDEX_HTTP_TIMEOUT)
     rows: List[Dict] = []
     if not isinstance(data, dict):
         return rows
@@ -331,6 +370,8 @@ def fetch_breadth(secmap: Dict[str, str]) -> Dict[str, Any]:
         "https://push2.eastmoney.com/api/qt/ulist.np/get"
         f"?fltt=2&secids={secids}&fields=f12,f14,f104,f105,f106",
         headers=EM_HEADERS,
+        retries=1,          # 涨跌家数缺了只是少一块展示，不值得为它重试（P2-2）
+        timeout=C.INDEX_HTTP_TIMEOUT,
     )
     if not isinstance(data, dict):
         return {}
@@ -397,12 +438,25 @@ _US_EXCHANGE_PREFIX = {"OQ": "105", "N": "106", "A": "107", "P": "107"}
 
 
 def _us_secid(code: str) -> List[str]:
-    """美股 secid 候选（按后缀定位交易所；无后缀时给三所候选让调用方试）。"""
+    """美股 secid 候选（按后缀定位交易所；无后缀时给三所候选让调用方试）。
+
+    2026-12-10 实测两个坑：
+    1. **`BRK.B` 的点号是股票类别不是交易所**。原来见点就 rsplit，把 BRK.B 切成
+       base='BRK' + ex='B'，'B' 不在映射里 → 退化成三所试 `105.BRK`，
+       而 BRK（A 类股）是另一只股票，价格差 1000 倍。现只对已知交易所后缀剥离。
+    2. **东财用下划线表示类别股**：`106.BRK_B` 有数据（3949 根），
+       `106.BRK.B` 返回 rc=100 空。所以剥不掉后缀时把 `.` 换成 `_` 再试。
+    """
     c = (code or "").strip().upper()
     if "." in c:
         base, ex = c.rsplit(".", 1)
         p = _US_EXCHANGE_PREFIX.get(ex)
-        return [f"{p}.{base}"] if p else [f"105.{base}", f"106.{base}", f"107.{base}"]
+        if p:
+            return [f"{p}.{base}"]
+        # 不是交易所后缀 → 类别股（BRK.B）：东财用下划线
+        under = c.replace(".", "_")
+        return [f"106.{under}", f"105.{under}", f"107.{under}",
+                f"105.{c}", f"106.{c}", f"107.{c}"]
     return [f"105.{c}", f"106.{c}", f"107.{c}"]
 
 
@@ -432,6 +486,111 @@ def fetch_week52(market: str, code: str) -> Dict[str, Any]:
             continue
         return {"high": hi, "low": lo, "source": C.SRC_EASTMONEY}
     return {}
+
+
+# ============================================================
+# 3c. 美股 K 线（PRD §6.3.3 / Q10：**腾讯 us 通道已退化，东财为唯一可用源**）
+# ============================================================
+
+# 2026-12-10 实测结论：
+#   腾讯 us 的 fqkline / usfqkline / newfqkline / kline 四个通道**都只回 2 根**
+#   （2011-06-02 + 当日），且 qfq/hfq 请求一律落到 `day`。同参数下 hk00700 回 300 根、
+#   sh600519 回 301 根 —— 证明不是参数写错，是腾讯美股历史通道退化。
+#   东财 push2his 可用：AAPL 10648 根全历史，日/周/月齐全，fqt=0/1/2 三口径齐全，
+#   末根 OHLC 与腾讯快照逐值吻合（353.560/352.270/353.850/348.140）。
+#
+# **参数关键**：必须 `beg=0&end=20500101`（开区间）。用具体日期区间
+# （beg=20250101&end=20261210）会被服务端直接断连（RemoteDisconnected）。
+_US_KLINE_HOSTS = (
+    "http://push2his.eastmoney.com",
+    "https://push2his.eastmoney.com",
+)
+# fqt: 0=不复权 1=前复权 2=后复权（与腾讯 fq 语义对齐）
+_US_FQT = {"": 0, "qfq": 1, "hfq": 2}
+_US_KLT = {"day": 101, "week": 102, "month": 103}
+
+
+def _us_kline_raw(secid: str, fqt: int, klt: int, lmt: int) -> Optional[dict]:
+    """拉美股 K 线原始 data 节点。全部 host 失败返回 None。"""
+    q = (f"?secid={secid}&fields1=f1,f2,f3,f4,f5,f6"
+         "&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61"
+         f"&klt={klt}&fqt={fqt}&beg=0&end=20500101&lmt={lmt}")
+    for host in _US_KLINE_HOSTS:
+        data = http.get(f"{host}/api/qt/stock/kline/get{q}")
+        if isinstance(data, str):
+            try:
+                data = json.loads(data)
+            except (ValueError, TypeError):
+                continue
+        if isinstance(data, dict) and data.get("data"):
+            return data["data"]
+    return None
+
+
+def _parse_us_klines(klines: List[str]) -> List[dict]:
+    """东财 klines 是逗号串：日期,开,收,高,低,量,额,振幅,涨跌幅,涨跌额,换手。
+
+    **注意顺序是 开,收,高,低**（不是 OHLC），与腾讯一致但容易看错。
+    """
+    out: List[dict] = []
+    for line in klines or []:
+        p = str(line).split(",")
+        if len(p) < 6:
+            continue
+        try:
+            out.append({
+                "date": p[0],
+                "open": float(p[1]),
+                "close": float(p[2]),
+                "high": float(p[3]),
+                "low": float(p[4]),
+                "volume": float(p[5]),
+            })
+        except (ValueError, TypeError):
+            continue
+    return out
+
+
+@source_gate("eastmoney", [])
+def fetch_index_daily_klines(secid: str, days: int = 120) -> List[dict]:
+    """指数日线（复权口径 fqt=0，指数无复权概念）。
+
+    与美股个股走的是**同一个 push2his 接口**（`_us_kline_raw` 只是历史命名），
+    实测 `1.000001`（上证）/`100.HSI`（恒生）/`100.N225`（日经）都能返回完整历史。
+    用途：一次性回补 `index_daily`，让休市/盘前能取到「前 1 交易日开收」。
+    取不到返回 []，**不编造**。
+    """
+    data = _us_kline_raw(secid, fqt=0, klt=101, lmt=max(int(days), 1))
+    if not data:
+        return []
+    return _parse_us_klines(data.get("klines") or [])[-int(days):]
+
+
+@source_gate("eastmoney", {"rows": [], "fq": ""})
+def fetch_us_kline_ex(code: str, days: int = C.KLINE_DAYS, fq: str = "qfq",
+                      period: str = "day") -> Dict[str, Any]:
+    """美股 K 线 + **实际生效的复权口径**。返回 `{"rows": [...], "fq": ..., "source": ...}`。
+
+    与 `tencent.fetch_kline_ex` 同契约，方便上层统一消费。
+    `fq` 返回实际口径：东财 fqt 请求什么就给什么，但仍按"实际拿到的"标注，
+    不写死请求值 —— 保持与 A/港股一致的防口径污染约定。
+
+    period: day / week / month（前端 K 线四面板的日/周/月切换）。
+    取不到返回 `{"rows": [], "fq": ""}`，**不拿 2 根残数据冒充完整历史**。
+    """
+    fqt = _US_FQT.get(fq, 0)
+    klt = _US_KLT.get(period, 101)
+    for secid in _us_secid(code):
+        d = _us_kline_raw(secid, fqt, klt, max(1, int(days)))
+        if not d:
+            continue
+        rows = _parse_us_klines(d.get("klines") or [])
+        if not rows:
+            continue
+        return {"rows": rows, "fq": fq if fqt else "",
+                "source": C.SRC_EASTMONEY, "secid": secid,
+                "name": d.get("name")}
+    return {"rows": [], "fq": ""}
 
 
 # ============================================================
