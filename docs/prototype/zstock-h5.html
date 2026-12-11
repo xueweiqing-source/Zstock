@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Zstock 移动端 H5 交互原型</title>
+<style>
+:root{--primary:#1677ff;--primary-bg:#e6f4ff;--primary-bd:#91caff;--success:#52c41a;--warning:#faad14;--error:#cf1322;
+--text:rgba(0,0,0,.88);--text2:rgba(0,0,0,.65);--text3:rgba(0,0,0,.45);--text4:rgba(0,0,0,.25);
+--border:#e8e8e8;--bg:#f4f5f7;--card:#fff;--radius:10px;
+--up:#cf1322;--down:#389e0d;--flat:#8c8c8c;--nav:#fff;--safe-b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:14px;color:var(--text);background:#e9ecf1;line-height:1.5}
+.stage{min-height:100vh;display:flex;align-items:flex-start;justify-content:center;gap:28px;padding:24px 16px 40px;flex-wrap:wrap}
+.proto-note{max-width:280px;background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;font-size:12.5px;color:var(--text2);line-height:1.75}
+.proto-note h1{font-size:15px;color:var(--text);margin:0 0 10px;font-weight:500}
+.proto-note b{color:var(--primary);font-weight:500}
+.proto-note .hint{display:inline-block;margin-top:10px;padding:6px 10px;background:var(--primary-bg);color:#0958d9;border-radius:6px}
+.proto-note ul{padding-left:18px;margin:8px 0}
+.phone{width:390px;height:844px;max-height:calc(100vh - 48px);background:var(--bg);border-radius:36px;box-shadow:0 12px 40px rgba(0,0,0,.18);position:relative;overflow:hidden;border:8px solid #1b1d22;flex:0 0 auto}
+.statusbar{height:36px;background:var(--nav);display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:12px;color:var(--text);font-weight:500;position:relative;z-index:6}
+.statusbar .notch{position:absolute;left:50%;top:0;transform:translateX(-50%);width:110px;height:24px;background:#1b1d22;border-radius:0 0 14px 14px}
+.navbar{height:46px;background:var(--nav);display:flex;align-items:center;padding:0 14px;gap:10px;border-bottom:1px solid var(--border);position:relative;z-index:5}
+.navbar .back{font-size:22px;color:var(--text2);width:26px;cursor:pointer;line-height:1}
+.navbar .title{font-size:16px;font-weight:500;flex:1}
+.navbar .act{font-size:13px;color:var(--primary);cursor:pointer}
+.app{position:absolute;top:36px;left:0;right:0;bottom:0;display:flex;flex-direction:column}
+.page{flex:1;overflow-y:auto;overflow-x:hidden;padding:12px 12px 76px;scrollbar-width:none}
+.page::-webkit-scrollbar{display:none}
+.page.show{display:block}.page{display:none}
+.tabbar{position:absolute;bottom:0;left:0;right:0;height:58px;background:var(--nav);border-top:1px solid var(--border);display:flex;z-index:8;padding-bottom:var(--safe-b)}
+.tabbar .tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--text3);font-size:10.5px;cursor:pointer}
+.tabbar .tab .ic{width:22px;height:22px;display:flex;align-items:center;justify-content:center}
+.tabbar .tab .ic i{width:18px;height:18px;border:1.8px solid currentColor;border-radius:5px;display:block}
+.tabbar .tab .ic i.circle{border-radius:50%}
+.tabbar .tab .ic i.tri{border:none;width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:16px solid currentColor}
+.tabbar .tab .ic i.bars{border:none;background:currentColor;height:16px;width:16px;-webkit-mask:repeating-linear-gradient(to right,#000 0 3px,transparent 3px 6px);mask:repeating-linear-gradient(to right,#000 0 3px,transparent 3px 6px)}
+.tabbar .tab .ic i.user{border-radius:50% 50% 7px 7px}
+.tabbar .tab.active{color:var(--primary)}
+.card{background:var(--card);border-radius:var(--radius);margin-bottom:12px;overflow:hidden;border:1px solid var(--border)}
+.card-hd{padding:11px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border)}
+.card-hd .t{font-size:14px;font-weight:500;display:flex;align-items:center;gap:6px}
+.card-hd .t:before{content:"";width:3px;height:13px;background:var(--primary);border-radius:2px}
+.card-hd .x{font-size:11.5px;color:var(--text3)}
+.card-bd{padding:0 14px}
+.sec-gap{height:2px}
+.chips{display:flex;gap:8px;padding:10px 14px;overflow-x:auto;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;padding:5px 13px;border-radius:16px;background:#f5f5f5;color:var(--text2);font-size:12.5px;cursor:pointer;border:1px solid transparent}
+.chip.active{background:var(--primary-bg);color:#0958d9;border-color:var(--primary-bd);font-weight:500}
+.tag{display:inline-block;padding:0 7px;border-radius:4px;font-size:11px;line-height:18px;white-space:nowrap}
+.tag-red{background:#fff1f0;color:var(--up)}.tag-green{background:#f6ffed;color:var(--down)}
+.tag-blue{background:var(--primary-bg);color:#0958d9}.tag-gray{background:#f5f5f5;color:var(--text2)}
+.tag-orange{background:#fff7e6;color:#d46b08}.tag-purple{background:#f9f0ff;color:#722ed1}
+.up{color:var(--up)}.down{color:var(--down)}.flat{color:var(--flat)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.idx-scroll{display:flex;gap:10px;overflow-x:auto;padding:12px 14px;scrollbar-width:none}
+.idx-scroll::-webkit-scrollbar{display:none}
+.idx{flex:0 0 148px;background:#fafafa;border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+.idx .nm{font-size:12px;color:var(--text2);display:flex;justify-content:space-between;align-items:center}
+.idx .dot{width:6px;height:6px;border-radius:50%;background:var(--success);display:inline-block;margin-right:4px}
+.idx .dot.off{background:#bfbfbf}
+.idx .px{font-size:20px;font-weight:600;margin:5px 0 1px;font-variant-numeric:tabular-nums}
+.idx .chg{font-size:12px;font-variant-numeric:tabular-nums}
+.idx .kv{font-size:10.5px;color:var(--text3);margin-top:6px;padding-top:6px;border-top:1px dashed var(--border)}
+.news{display:flex;flex-direction:column}
+.news-item{display:flex;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border)}
+.news-item:last-child{border:0}
+.news-item .rk{width:18px;flex:0 0 18px;font-size:12px;color:var(--text4);font-weight:600;padding-top:2px;text-align:center}
+.news-item .rk.top{color:var(--up)}
+.news-item .tt{flex:1;min-width:0}
+.news-item .tt .s{font-size:13px;color:var(--text);line-height:1.45;display:block}
+.news-item .tt .m{font-size:10.5px;color:var(--text3);margin-top:3px;display:flex;gap:8px}
+.kpi{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:12px 14px}
+.kpi .cell{background:#fafafa;border-radius:8px;padding:9px 11px}
+.kpi .k{font-size:11px;color:var(--text3)}
+.kpi .v{font-size:17px;font-weight:600;margin-top:2px}
+.kpi .v.sm{font-size:14px}
+.pred{display:flex;flex-direction:column}
+.pred-item{padding:11px 14px;border-bottom:1px solid var(--border);cursor:pointer}
+.pred-item:last-child{border:0}
+.pred-item:active{background:#fafafa}
+.pred-top{display:flex;align-items:center;gap:8px}
+.pred-top .code{font-size:14px;font-weight:500}
+.pred-top .name{font-size:12px;color:var(--text2);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pred-top .dir{padding:1px 8px;border-radius:4px;font-size:11.5px}
+.pred-mid{display:flex;align-items:baseline;gap:12px;margin-top:7px}
+.pred-mid .price{font-size:15px;font-weight:600}
+.pred-mid .pct{font-size:12.5px}
+.pred-mid .score{margin-left:auto;font-size:11.5px;color:var(--text3)}
+.pred-bot{display:flex;align-items:center;gap:6px;margin-top:7px;font-size:11px;color:var(--text3)}
+.pred-bot .brief{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.wl-item{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+.wl-item:last-child{border:0}
+.wl-main{flex:1;min-width:0}
+.wl-main .l1{display:flex;align-items:center;gap:6px}
+.px-col{text-align:right;min-width:88px}
+.px .p{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.px .c{font-size:11.5px;font-variant-numeric:tabular-nums}
+.wl-meta{font-size:10.5px;color:var(--text3);margin-top:4px;display:flex;gap:10px}
+.searchbar{display:flex;gap:8px;padding:10px 12px}
+.searchbar .box{flex:1;height:36px;background:#f5f5f5;border-radius:18px;display:flex;align-items:center;padding:0 12px;gap:8px;color:var(--text3);font-size:13px}
+.stock-row{padding:11px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+.stock-row:last-child{border:0}
+.stock-row .info{flex:1;min-width:0}
+.stock-row .info .n{font-size:14px;font-weight:500}
+.stock-quote{padding:16px;background:linear-gradient(180deg,#fff,#fafafa)}
+.stock-price{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums}
+.stock-chg{font-size:14px;margin-top:2px}
+.desc-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:0;padding:4px 14px 12px}
+.desc-grid .d{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:12.5px}
+.card-hd .link{font-size:12px;color:var(--primary)}
+.kline-legend{display:flex;gap:8px;flex-wrap:wrap;padding:9px 14px;font-size:11px;color:var(--text3)}
+.kchart{height:170px;position:relative;margin:0 8px 4px;border:1px solid var(--border);border-radius:8px;background:#fff;overflow:hidden}
+.kchart svg{width:100%;height:100%}
+.bar{padding:10px 14px;display:flex;align-items:center;justify-content:space-between;font-size:12.5px;border-bottom:1px solid var(--border)}
+.bar .more{color:var(--primary);font-size:12px}
+.rpt-list{display:flex;flex-direction:column}
+.rpt-item{padding:12px 14px;border-bottom:1px solid var(--border);cursor:pointer}
+.rpt-item:last-child{border:0}
+.rpt-item .l1{display:flex;align-items:center;gap:8px}
+.rpt-item .id{font-size:13.5px;font-weight:500}
+.pull{text-align:center;font-size:11px;color:var(--text3);padding:8px 0 2px}
+.mine-head{background:linear-gradient(135deg,#1677ff,#4096ff);margin:0 -12px 12px;padding:26px 18px 22px;color:#fff;border-radius:0 0 20px 20px}
+.mine-head .u{font-size:18px;font-weight:500}
+.mine-head .sub{font-size:12px;opacity:.85;margin-top:3px}
+.mine-list .item{display:flex;align-items:center;padding:13px 14px;border-bottom:1px solid var(--border);font-size:14px;cursor:pointer}
+.mine-list .item:last-child{border:0}
+.mil{color:var(--text3);margin-left:auto;font-size:12px}
+.mask{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:20;display:none;align-items:flex-end}
+.mask.show{display:flex}
+.sheet{width:100%;background:#fff;border-radius:16px 16px 0 0;padding:16px 18px calc(18px + var(--safe-b));animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(100%)}to{transform:translateY(0)}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.sheet h3{margin:0 0 4px;font-size:16px;font-weight:500}
+.sheet .desc{font-size:12px;color:var(--text3);margin-bottom:14px}
+.sheet .grp{border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px;font-size:13.5px}
+.sheet .grp.checked{border-color:var(--primary-bd);background:var(--primary-bg)}
+.sheet .box{width:18px;height:18px;border:1.5px solid var(--border);border-radius:4px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px}
+.sheet .grp.checked .box{background:var(--primary);border-color:var(--primary)}
+.sheet .btn-primary{width:100%;height:42px;background:var(--primary);color:#fff;border:none;border-radius:8px;font-size:15px;margin-top:8px;cursor:pointer}
+.sheet .note-in{width:100%;height:38px;border:1px solid var(--border);border-radius:8px;padding:0 12px;font-size:13.5px;outline:none;margin-top:8px}
+.toast{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.8);color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;z-index:30;display:none;white-space:nowrap}
+.toast.show{display:block;animation:fade .2s}
+.kline-wrap{position:absolute;top:0;left:0;right:0;bottom:0;background:var(--bg);z-index:20;display:none;flex-direction:column}
+.kline-wrap.show{display:flex;animation:fade .2s}
+.kline-wrap .kh{height:82px;background:#fff;padding:10px 14px;border-bottom:1px solid var(--border);position:relative}
+.kclose{position:absolute;right:12px;top:50%;transform:translateY(-50%);width:32px;height:32px;border-radius:50%;background:#f5f5f5;color:var(--text2);display:flex;align-items:center;justify-content:center;font-size:20px;cursor:pointer}
+.sheet-handle{width:36px;height:4px;border-radius:2px;background:#d9d9d9;margin:0 auto 10px;cursor:grab}
+.btn:active,.chip:active,.tab:active,.tag:active,.pred-item:active,.sheet .grp:active{opacity:.65}
+.tabbar .tab,.chip,.btn{transition:opacity .12s,color .12s}
+.kline-wrap .kh .nm{font-size:15px;font-weight:500}
+.kline-wrap .kh .px{font-size:22px;font-weight:600;margin-top:3px}
+.kline-wrap .kh .sub{font-size:11.5px;color:var(--text3)}
+.kline-ctrl{display:flex;gap:8px;padding:9px 12px;background:#fff;flex-wrap:wrap}
+.kline-ctrl .chip{padding:4px 11px;font-size:12px}
+.kline-chart{flex:1;margin:10px 12px;background:#fff;border-radius:8px;border:1px solid var(--border);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--text3);font-size:12px}
+.candle{position:absolute;bottom:26%;width:6px}
+.wk{position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.35);z-index:15;display:none;align-items:center;justify-content:center}
+.wk.show{display:flex}
+.wk .wd{background:#fff;padding:22px 30px;border-radius:12px;text-align:center;font-size:14px}
+.wk .spin{width:26px;height:26px;border:3px solid var(--primary-bd);border-top-color:var(--primary);border-radius:50%;margin:0 auto 12px;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="proto-note">
+    <h1>Zstock 移动端 H5 交互原型</h1>
+    <div>基于 Web 端 12 个页面重新设计的<b>拇指优先</b>移动交互，非等比缩放。</div>
+    <ul>
+      <li>底部 6 Tab：首页 / 自选 / 行情 / 回测 / 报告 / 我的</li>
+      <li>宽表 → 卡片流；抽屉 → 全屏页</li>
+      <li>筛选 → 横滑 chips；加自选 → 底部面板</li>
+      <li>涨红跌绿（A 股惯例，与 Web 一致）</li>
+    </ul>
+    <b>返回机制（三层）：</b>
+    <ul>
+      <li>Tab 页 → 底部 Tab 横切，无返回箭头</li>
+      <li>详情页 → 左上 ‹ 返回到<b>来源页</b>（非硬编码）</li>
+      <li>浮层 → K线右上 × / 右滑关闭；面板下滑 / 点遮罩关闭</li>
+    </ul>
+    <b>可点击体验：</b>
+    <ul>
+      <li>底部 Tab 切页；详情页按 ‹ 或 Esc 返回</li>
+      <li>首页「预测栏」点条目 → K 线全屏 → 右上 × 关闭</li>
+      <li>「加自选」→ 底部面板 → 拖手柄下滑或点遮罩关闭</li>
+      <li>「回测」Tab：新建 / 详情 / 对比 / 对账</li>
+    </ul>
+    <div class="hint">↑ 右侧手机屏内直接交互</div>
+  </div>
+
+  <div class="phone" id="phone">
+    <div class="statusbar"><span>9:41</span><div class="notch"></div><span>▮▮▮ 100%</span></div>
+    <div class="navbar" id="navbar"><div class="title" id="navTitle">首页</div><div class="act" id="navAct"></div></div>
+    <div class="app">
+      <!-- 首页 -->
+      <div class="page show" id="p-home">
+        <div class="card">
+          <div class="card-hd"><div class="t">指数栏</div><div class="x">交易中 · 10s 刷新 <span style="color:var(--primary)">↻</span></div></div>
+          <div class="chips"><span class="chip active">A股</span><span class="chip">港股</span><span class="chip">美股</span><span class="chip">全球</span></div>
+          <div class="idx-scroll">
+            <div class="idx"><div class="nm"><span>上证指数</span><span><i class="dot"></i>交易中</span></div><div class="px up">3,412.68</div><div class="chg up">+18.32 +0.54%</div><div class="kv">今开 3,398 · 昨收 3,394</div></div>
+            <div class="idx"><div class="nm"><span>深证成指</span><span><i class="dot"></i>交易中</span></div><div class="px up">10,928.4</div><div class="chg up">+92.6 +0.85%</div><div class="kv">今开 10,850 · 昨收 10,836</div></div>
+            <div class="idx"><div class="nm"><span>创业板指</span><span><i class="dot off"></i>休市</span></div><div class="px down">2,214.09</div><div class="chg down">-12.4 -0.56%</div><div class="kv">今开 2,230 · 昨收 2,226</div></div>
+            <div class="idx"><div class="nm"><span>科创50</span><span><i class="dot"></i>交易中</span></div><div class="px up">1,088.20</div><div class="chg up">+6.30 +0.58%</div><div class="kv">两市成交 1.86 万亿</div></div>
+          </div>
+          <div style="padding:0 14px 11px;font-size:10.5px;color:var(--text3)">横向滑动查看更多 · 涨跌家数 <span class="up">涨 2,914</span> / <span class="down">跌 1,865</span></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd"><div class="t">消息栏</div><div class="x">5 分钟自动刷新 <span style="color:var(--primary)">↻</span></div></div>
+          <div class="chips"><span class="chip active">国内</span><span class="chip">国外</span></div>
+          <div class="news">
+            <div class="news-item"><span class="rk top">1</span><div class="tt"><span class="s">央行开展 4000 亿元逆回购操作，净投放 1200 亿元</span><div class="m"><span>东方财富</span><span>3 分钟前</span></div></div></div>
+            <div class="news-item"><span class="rk top">2</span><div class="tt"><span class="s">沪深两市成交额突破 1.9 万亿元，较昨日同期放量 8%</span><div class="m"><span>财联社</span><span>9 分钟前</span></div></div></div>
+            <div class="news-item"><span class="rk top">3</span><div class="tt"><span class="s">半导体板块集体走强，存储芯片方向领涨</span><div class="m"><span>证券时报</span><span>14 分钟前</span></div></div></div>
+          </div>
+          <div class="bar"><span style="color:var(--text3);font-size:11px">TOP10 · 标题归一化去重</span><span class="more">查看全部 ›</span></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd"><div class="t">预测栏</div><div class="x">20251210 期 · <span style="color:#722ed1">LLM 研判</span></div></div>
+          <div class="kpi">
+            <div class="cell"><div class="k">大盘判断</div><div class="v up">偏多</div></div>
+            <div class="cell"><div class="k">样本股 / 缺口</div><div class="v">98 <span style="font-size:12px;color:var(--text3)">/ 6 只</span></div></div>
+          </div>
+          <div class="chips"><span class="chip active">全部</span><span class="chip">A股</span><span class="chip">港股</span><span class="chip">美股</span><span class="chip">仅缺口 ▾</span></div>
+          <div class="pred" id="predList">
+            <div class="pred-item" onclick="openKline('贵州茅台','600519','SH')"><div class="pred-top"><span class="code mono">600519</span><span class="name">贵州茅台</span><span class="dir tag-red">看涨</span><span class="tag tag-purple">高</span></div><div class="pred-mid"><span class="price up">1,428.50</span><span class="pct up">+1.82%</span><span class="score">综合分 82.4</span></div><div class="pred-bot"><span class="brief">基本面向好 · 估值合理 · 技术面偏强</span><span class="tag tag-blue" onclick="event.stopPropagation();openSheet('贵州茅台','600519','SH')">＋自选</span></div></div>
+            <div class="pred-item" onclick="openKline('宁德时代','300750','SZ')"><div class="pred-top"><span class="code mono">300750</span><span class="name">宁德时代</span><span class="dir tag-green">看跌</span><span class="tag tag-orange">中</span></div><div class="pred-mid"><span class="price down">258.30</span><span class="pct down">-2.14%</span><span class="score">综合分 61.7</span></div><div class="pred-bot"><span class="brief">基本面稳健 · 估值偏高 · 技术面走弱</span><span class="tag tag-blue" onclick="event.stopPropagation();openSheet('宁德时代','300750','SZ')">＋自选</span></div></div>
+            <div class="pred-item" onclick="openKline('腾讯控股','00700','HK')"><div class="pred-top"><span class="code mono">00700</span><span class="name">腾讯控股</span><span class="dir tag-red">看涨</span><span class="tag tag-purple">高</span></div><div class="pred-mid"><span class="price up">412.60</span><span class="pct up">+0.93%</span><span class="score">综合分 78.1</span></div><div class="pred-bot"><span class="brief">业绩超预期 · 估值偏低 · 技术面转强</span><span class="tag tag-orange">缺口1</span></div></div>
+          </div>
+          <div class="bar"><span style="color:var(--text3);font-size:11px">共 98 条 · 下拉加载更多</span><span class="more" onclick="go('report')">报告明细 ›</span></div>
+        </div>
+        <div class="pull">— 下拉刷新 · 上滑加载更多 —</div>
+      </div>
+
+      <!-- 自选 -->
+      <div class="page" id="p-watch">
+        <div class="card" style="margin-top:2px">
+          <div class="card-hd"><div class="t">自选池</div><div class="x"><span style="color:var(--up)">●</span> 交易中 · 5s 刷新</div></div>
+          <div class="chips"><span class="chip active">全部 12</span><span class="chip">长期跟踪 5</span><span class="chip">财报观察 3</span><span class="chip">＋ 新建分组</span></div>
+          <div class="wl-item" onclick="openKline('贵州茅台','600519','SH')"><div class="wl-main"><div class="l1"><span class="mono" style="font-size:13px">600519</span><span style="font-size:13.5px;font-weight:500">贵州茅台</span><span class="tag tag-blue">SH</span></div><div class="wl-meta"><span>PE 28.4</span><span>量比 1.32</span><span class="tag tag-red" style="line-height:15px">看涨·高</span></div></div><div class="px-col"><div class="p up">1,428.50</div><div class="c up">+1.82%</div></div></div>
+          <div class="wl-item" onclick="openKline('宁德时代','300750','SZ')"><div class="wl-main"><div class="l1"><span class="mono" style="font-size:13px">300750</span><span style="font-size:13.5px;font-weight:500">宁德时代</span><span class="tag tag-blue">SZ</span></div><div class="wl-meta"><span>PE 22.1</span><span>量比 0.87</span><span class="tag tag-gray" style="line-height:15px">不在当期池</span></div></div><div class="px-col"><div class="p down">258.30</div><div class="c down">-2.14%</div></div></div>
+          <div class="wl-item" onclick="openKline('腾讯控股','00700','HK')"><div class="wl-main"><div class="l1"><span class="mono" style="font-size:13px">00700</span><span style="font-size:13.5px;font-weight:500">腾讯控股</span><span class="tag tag-purple">HK</span></div><div class="wl-meta"><span>PE 15.2</span><span>52周位置 62%</span><span class="tag tag-red" style="line-height:15px">看涨·高</span></div></div><div class="px-col"><div class="p up">412.60</div><div class="c up">+0.93%</div></div></div>
+          <div class="wl-item" onclick="openKline('苹果','AAPL','US')"><div class="wl-main"><div class="l1"><span class="mono" style="font-size:13px">AAPL</span><span style="font-size:13.5px;font-weight:500">苹果</span><span class="tag tag-gray">US</span></div><div class="wl-meta"><span>USD</span><span>暂未纳入预测</span></div></div><div class="px-col"><div class="p up">238.47</div><div class="c up">+0.42%</div></div></div>
+          <div style="padding:12px 14px;text-align:center;color:var(--text3);font-size:11px">左滑单条可删除 · 长按批量管理</div>
+        </div>
+      </div>
+
+      <!-- 行情/选股 -->
+      <div class="page" id="p-market">
+        <div class="searchbar" onclick="doSearch()"><div class="box"><span>🔍</span><span>代码 / 名称 / 拼音 / 行业</span></div></div>
+        <div class="card">
+          <div class="chips"><span class="chip active">热门</span><span class="chip">全部</span><span class="chip">A股 ▾</span><span class="chip">含停牌/退市</span></div>
+          <div class="stock-row"><div class="info"><div class="n">贵州茅台 <span class="tag tag-red">热 #1</span></div><div style="font-size:11.5px;color:var(--text3);margin-top:2px">600519 · SH · 白酒</div></div><span class="tag tag-blue" style="cursor:pointer" onclick="openSheet('贵州茅台','600519','SH')">＋自选</span></div>
+          <div class="stock-row"><div class="info"><div class="n">东方财富 <span class="tag tag-red">热 #2</span></div><div style="font-size:11.5px;color:var(--text3);margin-top:2px">300059 · SZ · 证券</div></div><span class="tag tag-blue" style="cursor:pointer" onclick="openSheet('东方财富','300059','SZ')">＋自选</span></div>
+          <div class="stock-row"><div class="info"><div class="n">中芯国际 <span class="tag tag-red">热 #3</span></div><div style="font-size:11.5px;color:var(--text3);margin-top:2px">688981 · SH · 半导体</div></div><span class="tag tag-blue" style="cursor:pointer" onclick="openSheet('中芯国际','688981','SH')">＋自选</span></div>
+          <div class="stock-row"><div class="info"><div class="n">比亚迪 <span class="tag tag-gray">在市</span></div><div style="font-size:11.5px;color:var(--text3);margin-top:2px">002594 · SZ · 汽车</div></div><span class="tag tag-blue" style="cursor:pointer" onclick="openSheet('比亚迪','002594','SZ')">＋自选</span></div>
+          <div class="bar"><span style="color:var(--text3);font-size:11px">共 22,839 只 · 搜索命中即时返回</span></div>
+        </div>
+        <div class="card"><div class="card-hd"><div class="t">数据口径</div></div><div style="padding:11px 14px;font-size:11.5px;color:var(--text3);line-height:1.7">A股 5,935 / 港股 2,934 / 美股 13,909 · 代码 / 名称 / 拼音首字母 / 行业四路搜索。美股仅行情，不纳入预测。</div></div>
+      </div>
+
+      <!-- 报告 -->
+      <div class="page" id="p-report">
+        <div class="kpi" style="margin-top:2px">
+          <div class="cell"><div class="k">报告期数</div><div class="v">48</div></div>
+          <div class="cell"><div class="k">整体命中率</div><div class="v up">63.2%</div></div>
+          <div class="cell"><div class="k">已对账</div><div class="v">41</div></div>
+          <div class="cell"><div class="k">待对账</div><div class="v">7</div></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><div class="t">报告列表</div><div class="x">仅看已对账 ☐</div></div>
+          <div class="rpt-list">
+            <div class="rpt-item" onclick="go('reportdetail')"><div class="l1"><span class="id mono">20251210</span><span class="tag tag-gray">交易日</span><span style="margin-left:auto" class="up" style="font-size:13px">65.8%</span></div><div style="font-size:11.5px;color:var(--text3);margin-top:5px">偏多 · 98 只样本 · 命中 25/38 · 12-10 22:00</div></div>
+            <div class="rpt-item" onclick="go('reportdetail')"><div class="l1"><span class="id mono">20251209</span><span class="tag tag-gray">交易日</span><span style="margin-left:auto" class="up">61.5%</span></div><div style="font-size:11.5px;color:var(--text3);margin-top:5px">震荡 · 96 只样本 · 命中 24/39 · 12-09 22:00</div></div>
+            <div class="rpt-item" onclick="go('reportdetail')"><div class="l1"><span class="id mono">20251208</span><span class="tag tag-gray">交易日</span><span style="margin-left:auto" class="down">52.6%</span></div><div style="font-size:11.5px;color:var(--text3);margin-top:5px">偏空 · 94 只样本 · 命中 20/38 · 12-08 22:00</div></div>
+            <div class="rpt-item" onclick="go('reportdetail')"><div class="l1"><span class="id mono">20251207</span><span class="tag tag-orange">未对账</span><span style="margin-left:auto;color:var(--text3)">—</span></div><div style="font-size:11.5px;color:var(--text3);margin-top:5px">t+1 目标日未到 · 不假报 0%</div></div>
+          </div>
+        </div>
+        <div style="font-size:11px;color:var(--text3);padding:2px 4px;line-height:1.6">命中率分母为已对账数，未结算不计 0%。</div>
+      </div>
+
+      <!-- 回测 -->
+      <div class="page" id="p-backtest">
+        <div class="chips" style="margin-top:2px;padding:10px 12px 4px"><span class="chip active" onclick="btTab('tasks',this)">回测任务</span><span class="chip" onclick="btTab('accuracy',this)">预测对账</span></div>
+        <div id="bt-pane-tasks">
+          <div class="card">
+            <div class="card-hd"><div class="t">任务列表</div><div class="x"><span style="color:var(--primary)" onclick="openCreate()">＋新建</span></div></div>
+            <div class="chips"><span class="chip active">全部</span><span class="chip">排队中</span><span class="chip">执行中</span><span class="chip">成功</span><span class="chip">失败</span></div>
+            <div class="rpt-item" onclick="go('btdetail')"><div class="l1"><span style="font-size:13.5px;font-weight:500">茅台 MA5/20 止损8%</span><span class="tag tag-green" style="margin-left:auto">成功</span></div><div style="font-size:11.5px;color:var(--text3);margin-top:5px">#128 · 单标的 双均线 · 12-11 09:32</div><div style="display:flex;gap:14px;margin-top:7px;font-size:12px"><span>收益 <b class="up">+24.6%</b></span><span>回撤 <b class="down">-8.3%</b></span><span>夏普 <b>1.42</b></span></div></div>
+            <div class="rpt-item" onclick="go('btdetail')"><div class="l1"><span style="font-size:13.5px;font-weight:500">全池预测跟随 等权</span><span class="tag tag-blue" style="margin-left:auto">执行中 62%</span></div><div style="font-size:11.5px;color:var(--text3);margin-top:5px">#127 · 全池 · 12-11 08:15 · 每 5s 刷新</div><div style="height:4px;background:#f0f0f0;border-radius:2px;margin-top:8px"><div style="width:62%;height:100%;background:var(--primary);border-radius:2px"></div></div></div>
+            <div class="rpt-item"><div class="l1"><span style="font-size:13.5px;font-weight:500">宁德 RSI 均值回归</span><span class="tag tag-red" style="margin-left:auto">失败</span></div><div style="font-size:11.5px;color:var(--text3);margin-top:5px">#126 · 单标的 RSI · 数据区间不足</div></div>
+            <div class="bar"><span style="color:var(--text3);font-size:11px">共 128 个任务</span><span class="more" onclick="go('btcompare')">对比所选 ›</span></div>
+          </div>
+          <div class="card" style="padding:12px 14px;font-size:11.5px;color:var(--text3);line-height:1.7">勾选 2–5 个成功任务可对比。异步执行：提交 → worker → 结果落库，参数快照可复现。</div>
+        </div>
+        <div id="bt-pane-accuracy" style="display:none">
+          <div class="kpi" style="padding:0">
+            <div class="cell"><div class="k">已对账样本</div><div class="v">3,204</div></div>
+            <div class="cell"><div class="k">总命中率</div><div class="v up">61.8%</div></div>
+            <div class="cell"><div class="k">命中数</div><div class="v">1,980</div></div>
+            <div class="cell"><div class="k">平均实际涨跌</div><div class="v sm up">+0.42%</div></div>
+          </div>
+          <div class="card"><div class="card-hd"><div class="t">按方向统计</div></div><div style="padding:6px 14px 10px">
+            <div class="bar" style="padding:9px 0"><span>看涨</span><span>1,402 条 · 命中 <b class="up">68.4%</b> · 均涨 +0.9%</span></div>
+            <div class="bar" style="padding:9px 0"><span>震荡</span><span>1,006 条 · 命中 <b>56.2%</b> · 均涨 +0.1%</span></div>
+            <div class="bar" style="padding:9px 0;border:0"><span>看跌</span><span>796 条 · 命中 <b class="down">57.8%</b> · 均涨 -0.6%</span></div>
+          </div></div>
+          <div class="card"><div class="card-hd"><div class="t">按置信度统计</div></div><div style="padding:6px 14px 10px">
+            <div class="bar" style="padding:9px 0"><span>高</span><span>命中 <b class="up">74.1%</b></span></div>
+            <div class="bar" style="padding:9px 0"><span>中</span><span>命中 <b>60.5%</b></span></div>
+            <div class="bar" style="padding:9px 0;border:0"><span>低</span><span>命中 <b class="down">48.2%</b></span></div>
+          </div></div>
+          <div style="font-size:11px;color:var(--text3);padding:2px 4px;line-height:1.6">口径：目标日已收盘才进分母；未到目标日不计入。历史绩效不代表未来表现。</div>
+        </div>
+      </div>
+
+      <!-- 回测任务详情 -->
+      <div class="page" id="p-btdetail">
+        <div class="card" style="margin-top:2px">
+          <div class="card-hd"><div class="t">茅台 MA5/20</div><div class="x"><span class="tag tag-green">成功</span></div></div>
+          <div style="font-size:11.5px;color:var(--text3);padding:8px 14px 0">#128 · 单标的 双均线 · 2023-01-01 → 最新 · 耗时 42s</div>
+          <div class="kpi">
+            <div class="cell"><div class="k">累计收益</div><div class="v up">+24.6%</div></div>
+            <div class="cell"><div class="k">超额</div><div class="v up">+9.8%</div></div>
+            <div class="cell"><div class="k">最大回撤</div><div class="v down">-8.3%</div></div>
+            <div class="cell"><div class="k">夏普 / Calmar</div><div class="v sm">1.42 / 2.96</div></div>
+            <div class="cell"><div class="k">交易 / 胜率</div><div class="v sm">28 / 57.1%</div></div>
+            <div class="cell"><div class="k">买入持有</div><div class="v sm up">+14.8%</div></div>
+          </div>
+        </div>
+        <div class="card"><div class="card-hd"><div class="t">净值曲线</div><div class="x">策略 vs 买入持有</div></div><div class="kline-chart-mini" style="height:150px;margin:12px;border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--text3);font-size:12px;background:linear-gradient(#fff,#fafafa)">净值曲线（触摸缩放 / 拖动查看）</div></div>
+        <div class="card"><div class="card-hd"><div class="t">参数快照</div><div class="x">创建时冻结</div></div><div class="desc-grid">
+          <div class="d"><span>策略</span><span class="mono">MA 5/20</span></div><div class="d"><span>初始资金</span><span class="mono">¥1,000,000</span></div>
+          <div class="d"><span>止损</span><span class="mono">8%</span></div><div class="d"><span>费率</span><span class="mono">万三/万五</span></div>
+          <div class="d"><span>指标版本</span><span class="mono">规则 v12 · 技术 v8</span></div><div class="d"><span>实际区间</span><span class="mono">2023-01-03 ~ 12-08</span></div>
+        </div></div>
+        <div class="card"><div class="card-hd"><div class="t">交易明细（28 笔）</div></div>
+          <div class="stock-row" style="padding:9px 14px"><span class="mono" style="font-size:12px">#01</span><span style="font-size:12px;flex:1">03-15 买入 → 04-02 卖出</span><span class="up" style="font-size:12px">+3.8%</span></div>
+          <div class="stock-row" style="padding:9px 14px"><span class="mono" style="font-size:12px">#02</span><span style="font-size:12px;flex:1">04-18 买入 → 05-06 卖出</span><span class="down" style="font-size:12px">-1.2%</span></div>
+        </div>
+      </div>
+
+      <!-- 回测对比 -->
+      <div class="page" id="p-btcompare">
+        <div class="card" style="margin-top:2px"><div class="card-hd"><div class="t">回测对比（3 组）</div></div><div style="padding:8px 14px;font-size:11.5px;color:var(--text3)">按累计收益排名 · 最优值高亮 · 区间不同会提示</div></div>
+        <div class="card"><div class="card-hd"><div class="t">指标横向对比</div></div><div class="table-wrap" style="padding:6px 10px;overflow-x:auto"><table class="t" style="min-width:420px;font-size:11.5px"><thead><tr><th style="text-align:left;padding:8px">指标</th><th style="text-align:right;padding:8px">MA5/20</th><th style="text-align:right;padding:8px">RSI</th><th style="text-align:right;padding:8px">全池</th></tr></thead><tbody>
+          <tr><td style="padding:8px">累计收益</td><td style="text-align:right;padding:8px;background:#fffbe6" class="up">+24.6%</td><td style="text-align:right;padding:8px" class="up">+12.3%</td><td style="text-align:right;padding:8px" class="up">+18.9%</td></tr>
+          <tr><td style="padding:8px">最大回撤</td><td style="text-align:right;padding:8px" class="down">-8.3%</td><td style="text-align:right;padding:8px;background:#fffbe6" class="down">-5.1%</td><td style="text-align:right;padding:8px" class="down">-11.2%</td></tr>
+          <tr><td style="padding:8px">夏普</td><td style="text-align:right;padding:8px;background:#fffbe6">1.42</td><td style="text-align:right;padding:8px">1.05</td><td style="text-align:right;padding:8px">1.21</td></tr>
+          <tr><td style="padding:8px">胜率</td><td style="text-align:right;padding:8px;background:#fffbe6">57.1%</td><td style="text-align:right;padding:8px">52.4%</td><td style="text-align:right;padding:8px">54.8%</td></tr>
+        </tbody></table></div></div>
+        <div class="card"><div class="card-hd"><div class="t">净值曲线叠加</div><div class="x">对数坐标 ☐</div></div><div style="height:150px;margin:12px;border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--text3);font-size:12px;background:#fff">3 条曲线叠加（可切对数倍数视角）</div></div>
+        <div class="card"><div class="card-hd"><div class="t">参数差异</div></div><div style="padding:10px 14px;font-size:12px;color:var(--text2);line-height:1.8">仅策略参数不同：MA 5/20 vs RSI 14/30/70 vs 全池等权。区间、资金、费率一致。</div></div>
+      </div>
+
+      <!-- 报告详情 -->
+      <div class="page" id="p-reportdetail">
+        <div class="card" style="margin-top:2px">
+          <div class="card-hd"><div class="t">20251210 期</div><div class="x">12-10 22:00</div></div>
+          <div class="kpi">
+            <div class="cell"><div class="k">大盘判断</div><div class="v up">偏多</div></div>
+            <div class="cell"><div class="k">综合分</div><div class="v">72.4</div></div>
+            <div class="cell"><div class="k">消息面情绪</div><div class="v sm">偏暖 · +36</div></div>
+            <div class="cell"><div class="k">命中率</div><div class="v up">65.8%</div></div>
+          </div>
+          <div style="padding:0 14px 12px"><span class="tag tag-blue" style="cursor:pointer" onclick="go('home')">在首页看本期预测 ›</span></div>
+        </div>
+        <div class="card"><div class="card-hd"><div class="t">大盘影响因素</div></div><div style="padding:10px 14px;font-size:12.5px;line-height:1.9;color:var(--text2)">• 指数趋势：主要指数站上 MA20<br>• 市场广度：涨跌家数 2914/1865<br>• 消息面：净投放流动性偏暖</div></div>
+        <div class="card"><div class="card-hd"><div class="t">风险提示</div></div><div style="padding:10px 14px;font-size:12.5px;line-height:1.9;color:var(--up)">• 成交额若回落需警惕冲高<br>• 部分标的估值处于高位</div></div>
+        <div class="card"><div class="card-hd"><div class="t">个股预测（98）</div><div class="x"><span style="color:var(--primary)">完整报告 ›</span></div></div>
+          <div class="pred-item" onclick="go('stock')"><div class="pred-top"><span class="code mono">600519</span><span class="name">贵州茅台</span><span class="dir tag-red">看涨</span><span class="tag tag-purple">高</span></div><div class="pred-mid"><span class="price up">1,428.50</span><span class="pct up">+1.82%</span><span class="score">综合分 82.4</span></div></div>
+          <div class="pred-item" onclick="go('stock')"><div class="pred-top"><span class="code mono">300750</span><span class="name">宁德时代</span><span class="dir tag-green">看跌</span><span class="tag tag-orange">中</span></div><div class="pred-mid"><span class="price down">258.30</span><span class="pct down">-2.14%</span><span class="score">综合分 61.7</span></div></div>
+        </div>
+      </div>
+
+      <!-- 个股详情 -->
+      <div class="page" id="p-stock">
+        <div class="stock-quote"><div class="nm" style="font-size:16px;font-weight:500">贵州茅台 <span class="mono" style="font-size:12px;color:var(--text3)">600519.SH</span></div><div class="stock-price up">1,428.50</div><div class="stock-chg up">+18.30　+1.82%</div><div style="margin-top:8px;display:flex;gap:8px"><span class="tag tag-red">看涨</span><span class="tag tag-purple">高置信</span><span class="tag tag-blue" style="cursor:pointer" onclick="openSheet('贵州茅台','600519','SH')">＋加自选</span></div></div>
+        <div class="card">
+          <div class="card-hd"><div class="t">K 线图</div><div class="x" onclick="openKline('贵州茅台','600519','SH')" style="color:var(--primary)">全屏 ›</div></div>
+          <div class="chips" style="padding:9px 12px"><span class="chip active">日线</span><span class="chip">周线</span><span class="chip">月线</span><span style="flex:1"></span><span class="chip active">MACD</span><span class="chip">KDJ</span><span class="chip">RSI</span></div>
+          <div class="kline-chart-mini" id="miniChart"></div>
+        </div>
+        <div class="card"><div class="card-hd"><div class="t">三层评分</div><div class="x">最近预测 20251210</div></div><div class="desc-grid"><div class="d"><span>基本面</span><span class="mono">88.0 优秀</span></div><div class="d"><span>估值</span><span class="mono">76.0 合理</span></div><div class="d"><span>技术面</span><span class="mono">83.0 偏强</span></div><div class="d"><span>综合分</span><span class="mono up">82.4</span></div></div></div>
+        <div class="card"><div class="card-hd"><div class="t">实时快照</div></div><div class="desc-grid"><div class="d"><span>今开 / 昨收</span><span class="mono">1,410 / 1,410.2</span></div><div class="d"><span>最高 / 最低</span><span class="mono">1,436 / 1,405</span></div><div class="d"><span>PE(TTM)</span><span class="mono">28.4</span></div><div class="d"><span>PB</span><span class="mono">8.2</span></div><div class="d"><span>成交额</span><span class="mono">52.6 亿</span></div><div class="d"><span>52周高/低</span><span class="mono">1,520 / 1,180</span></div></div></div>
+        <div class="card"><div class="card-hd"><div class="t">历史预测与对账</div></div>
+          <div class="pred-item"><div class="pred-top"><span class="mono" style="font-size:12px">20251205</span><span class="tag tag-red">看涨</span><span class="tag tag-gray">高</span><span style="margin-left:auto" class="tag tag-green">命中</span></div><div class="pred-bot" style="margin-top:5px"><span>预测价 1,392 · 实际 <span class="up">+2.6%</span></span></div></div>
+          <div class="pred-item"><div class="pred-top"><span class="mono" style="font-size:12px">20251128</span><span class="tag tag-red">看涨</span><span class="tag tag-gray">中</span><span style="margin-left:auto" class="tag tag-red">未中</span></div><div class="pred-bot" style="margin-top:5px"><span>预测价 1,410 · 实际 <span class="down">-1.1%</span></span></div></div>
+        </div>
+      </div>
+
+      <!-- 我的 -->
+      <div class="page" id="p-mine">
+        <div class="mine-head"><div class="u">admin</div><div class="sub">内部参考工具 · 仅供个人研判</div></div>
+        <div class="card mine-list">
+          <div class="item">账号与安全 <span class="mil">已登录 ›</span></div>
+          <div class="item">修改密码 <span class="mil">›</span></div>
+          <div class="item">数据来源与免责声明 <span class="mil">›</span></div>
+          <div class="item">PWA：添加到主屏幕 <span class="mil">›</span></div>
+        </div>
+        <div class="card mine-list"><div class="item" style="color:var(--text3)">回测配置 / 指标调参 / 系统设置<span class="mil">请在 PC 端操作 ›</span></div></div>
+        <div style="text-align:center;font-size:11px;color:var(--text3);line-height:1.7;padding:10px">Zstock 预测分析平台<br>本工具输出仅供参考，不构成投资建议</div>
+      </div>
+
+      <div class="tabbar" id="tabbar">
+        <div class="tab active" data-p="home"><div class="ic"><i class="circle"></i></div>首页</div>
+        <div class="tab" data-p="watch"><div class="ic"><i></i></div>自选</div>
+        <div class="tab" data-p="market"><div class="ic"><i class="tri"></i></div>行情</div>
+        <div class="tab" data-p="backtest"><div class="ic"><i class="bars"></i></div>回测</div>
+        <div class="tab" data-p="report"><div class="ic"><i class="bars"></i></div>报告</div>
+        <div class="tab" data-p="mine"><div class="ic"><i class="user"></i></div>我的</div>
+      </div>
+
+      <!-- 加自选底部面板 -->
+      <div class="mask" id="mask" onclick="if(event.target===this)closeSheet()">
+        <div class="sheet">
+          <div class="sheet-handle" onpointerdown="sheetDragStart(event,'mask')" onpointerup="sheetDragEnd(event,'mask')"></div>
+          <h3 id="sheetTitle">添加自选</h3>
+          <div class="desc" id="sheetCode">600519.SH</div>
+          <div class="grp checked" onclick="togGrp(this)"><span class="box">✓</span>长期跟踪</div>
+          <div class="grp" onclick="togGrp(this)"><span class="box"></span>财报观察</div>
+          <div class="grp" onclick="togGrp(this)"><span class="box"></span>高股息</div>
+          <input class="note-in" placeholder="备注（可选），如：长期跟踪">
+          <button class="btn-primary" onclick="doAdd()">确认添加</button>
+        </div>
+      </div>
+
+      <!-- 新建回测底部面板 -->
+      <div class="mask" id="createMask" onclick="if(event.target===this)closeCreate()">
+        <div class="sheet" style="max-height:82%;overflow-y:auto">
+          <div class="sheet-handle" onpointerdown="sheetDragStart(event,'createMask')" onpointerup="sheetDragEnd(event,'createMask')"></div>
+          <h3>新建回测任务</h3>
+          <div class="desc">提交后由 worker 异步执行，结果落库可复现</div>
+          <div style="font-size:12px;color:var(--text3);margin-bottom:4px">类型</div>
+          <div class="chips" style="padding:0 0 10px"><span class="chip active">单标的策略</span><span class="chip">全池预测跟随</span></div>
+          <div style="font-size:12px;color:var(--text3);margin-bottom:4px">标的</div>
+          <input class="note-in" style="margin:0 0 10px" value="600519.SH" placeholder="代码.市场">
+          <div style="font-size:12px;color:var(--text3);margin-bottom:4px">策略</div>
+          <div class="chips" style="padding:0 0 10px"><span class="chip active">双均线</span><span class="chip">RSI</span><span class="chip">预测跟随</span></div>
+          <div style="display:flex;gap:8px"><input class="note-in" style="margin:0" value="5"><input class="note-in" style="margin:0" value="20"></div>
+          <div style="font-size:12px;color:var(--text3);margin:10px 0 4px">区间（可空）</div>
+          <div style="display:flex;gap:8px"><input class="note-in" style="margin:0" placeholder="起始日"><input class="note-in" style="margin:0" placeholder="结束日"></div>
+          <div style="font-size:12px;color:var(--text3);margin:10px 0 4px">资金与费率（默认值已预填，可展开修改）</div>
+          <div style="padding:8px 12px;border:1px solid var(--border);border-radius:8px;font-size:12px;color:var(--text2)">初始资金 ¥1,000,000 · 佣金万三 · 印花税万五 · 止损 8%</div>
+          <button class="btn-primary" onclick="closeCreate();toast('任务已入队，worker 将接手')">提交任务</button>
+        </div>
+      </div>
+
+      <!-- K线全屏 -->
+      <div class="kline-wrap" id="kline">
+        <div class="kh" id="klineHead" style="padding-right:56px;position:relative"><div class="nm" id="kName">贵州茅台 600519.SH</div><div class="px up" id="kPx">1,428.50 <span style="font-size:13px">+1.82%</span></div><div class="sub" id="kMeta">日线 · 前复权 · 120 根</div><div class="kclose" onclick="closeKline()" title="关闭">×</div></div>
+        <div class="kline-ctrl"><span class="chip active">日线</span><span class="chip">周线</span><span class="chip">月线</span><span class="chip">120</span><span class="chip">250</span></div>
+        <div class="kline-legend"><span>MA5</span><span>MA10</span><span>MA20</span><span style="color:var(--up)">█ 涨</span><span style="color:var(--down)">█ 跌</span><span style="margin-left:auto">MACD / KDJ / RSI 可切</span></div>
+        <div class="kchart" id="kchart"><svg viewBox="0 0 360 170" preserveAspectRatio="none" id="ksvg"></svg></div>
+        <div style="padding:10px 14px;text-align:center;color:var(--text3);font-size:11px">↔ 双指缩放 K 线 · 从左侧右滑关闭</div>
+      </div>
+
+      <!-- 加载遮罩 -->
+      <div class="wk" id="wk"><div class="wd"><div class="spin"></div>加载中…</div></div>
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+</div>
+<script>
+var titles={home:'首页',watch:'自选',market:'行情',backtest:'回测',btdetail:'任务详情',btcompare:'回测对比',report:'报告',reportdetail:'报告详情',stock:'个股详情',mine:'我的'};
+var TABS=['home','watch','market','backtest','report','mine'];
+var SUBS=['btdetail','btcompare','reportdetail','stock'];
+var navStack=[];
+function go(p,from){
+  var cur=currentPage();
+  if(SUBS.indexOf(p)>=0){navStack.push({page:cur,scroll:document.getElementById('p-'+cur).scrollTop})}
+  if(TABS.indexOf(p)>=0){navStack=[];document.getElementById('p-'+p).scrollTop=(from&&from.scroll)||0}
+  document.querySelectorAll('.page').forEach(function(el){el.classList.remove('show')});
+  document.getElementById('p-'+p).classList.add('show');
+  document.getElementById('navTitle').textContent=titles[p]||'首页';
+  var isSub = SUBS.indexOf(p)>=0;
+  var nb=document.querySelector('#navbar .back');
+  if(!nb){nb=document.createElement('div');nb.className='back';nb.textContent='‹';document.getElementById('navbar').insertBefore(nb,document.getElementById('navTitle'))}
+  nb.style.display=isSub?'block':'none';
+  nb.onclick=goBack;
+  document.querySelectorAll('#tabbar .tab').forEach(function(t){t.classList.toggle('active',t.dataset.p===p)});
+  document.getElementById('navAct').textContent='';
+  if(!isSub)document.getElementById('p-'+p).scrollTop=0;
+}
+function currentPage(){var el=document.querySelector('.page.show');return el?el.id.replace('p-',''):'home'}
+function goBack(){
+  var last=navStack.pop();
+  if(last){go(last.page,{scroll:last.scroll})}
+  else{go('home')}
+}
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(document.getElementById('kline').classList.contains('show'))closeKline();else if(document.getElementById('mask').classList.contains('show'))closeSheet();else if(document.getElementById('createMask').classList.contains('show'))closeCreate();else goBack()}});
+document.querySelectorAll('#tabbar .tab').forEach(function(t){t.onclick=function(){go(t.dataset.p)}});
+function btTab(which,el){
+  document.getElementById('bt-pane-tasks').style.display = which==='tasks'?'block':'none';
+  document.getElementById('bt-pane-accuracy').style.display = which==='accuracy'?'block':'none';
+  var chips=el.parentNode.querySelectorAll('.chip');
+  chips.forEach(function(c){c.classList.remove('active')});
+  el.classList.add('active');
+}
+function openCreate(){document.getElementById('createMask').classList.add('show')}
+function closeCreate(){document.getElementById('createMask').classList.remove('show')}
+function openSheet(name,code,mkt){
+  document.getElementById('sheetTitle').textContent='添加自选';
+  document.getElementById('sheetCode').textContent=code+'.'+mkt+' · '+(name||'');
+  document.getElementById('mask').classList.add('show');
+}
+function togGrp(el){el.classList.toggle('checked');var b=el.querySelector('.box');b.textContent=el.classList.contains('checked')?'✓':''}
+function closeSheet(){document.getElementById('mask').classList.remove('show')}
+var _dragY=0;
+function sheetDragStart(e,id){_dragY=e.clientY|| (e.touches&&e.touches[0].clientY)||0}
+function sheetDragEnd(e,id){var y=e.clientY|| (e.changedTouches&&e.changedTouches[0].clientY)||_dragY;if(y-_dragY>60){if(id==='mask')closeSheet();else closeCreate()}}
+function doAdd(){closeSheet();toast('已加入自选')}
+function doSearch(){toast('搜索：代码 / 名称 / 拼音 / 行业')}
+function toast(t){var e=document.getElementById('toast');e.textContent=t;e.classList.add('show');setTimeout(function(){e.classList.remove('show')},1400)}
+function drawMini(){var s=document.getElementById('miniChart');if(!s)return;
+  s.style.height='150px';s.style.margin='4px 12px 12px';s.style.border='1px solid #e8e8e8';s.style.borderRadius='8px';
+  s.style.background='linear-gradient(#fff, #fafafa)';s.innerHTML='<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#bbb;font-size:12px">K 线缩略（点击全屏查看交互）</div>';
+}
+function openKline(name,code,mkt){
+  document.getElementById('kName').textContent=(name||'')+' '+code+'.'+mkt;
+  var w=document.getElementById('kline');w.classList.add('show');drawCandles();
+}
+function closeKline(){document.getElementById('kline').classList.remove('show')}
+(function(){
+  var sx=0,sy=0,active=false;
+  var k=document.getElementById('kline');
+  k.addEventListener('touchstart',function(e){if(e.touches.length!==1)return;sx=e.touches[0].clientX;sy=e.touches[0].clientY;active=true},{passive:true});
+  k.addEventListener('touchend',function(e){if(!active)return;active=false;var dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(dx>80&&Math.abs(dx)>Math.abs(dy)*1.5)closeKline()},{passive:true});
+})();
+function drawCandles(){
+  var svg=document.getElementById('ksvg'),s='';
+  var vals=[42,45,44,48,47,50,53,51,55,58,56,60,59,63,66,64,68,71,69,73,76,74,78,81,79,84,82,86,88,86];
+  var x=8;
+  for(var i=0;i<vals.length;i++){var v=vals[i],y=150-v;var up=i%5!==2;var c=up?'#cf1322':'#389e0d';
+    s+='<line x1="'+(x+3)+'" y1="'+(y-8)+'" x2="'+(x+3)+'" y2="'+(y+8)+'" stroke="'+c+'" stroke-width="1"/>';
+    s+='<rect x="'+x+'" y="'+y+'" width="6" height="12" fill="'+(up?c:'#fff')+'" stroke="'+c+'" stroke-width="1"/>';
+    x+=11.5;
+  }
+  svg.innerHTML=s;
+}
+drawMini();
+</script>
+</body>
+</html>
