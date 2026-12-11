@@ -56,14 +56,41 @@ import config as C        # noqa: E402
 import llm as L           # noqa: E402
 
 
+# ------------------------------------------------------- 本套件自造数据的边界（clean 用）
+# F 段造的 4 期假 run。取 1900-01-01：不可能存在真实期，也不会与真实期号撞车；
+# 同时保持「数字 + 下划线」形态，以通过 /api/report/<run_id> 的 isdigit 校验。
+RUN_LLM_A = "19000101_000001"   # llm:fake-model 期
+RUN_LLM_B = "19000101_000002"   # rule 期（LLM 降级）
+RUN_LLM_C = "19000101_000003"   # 历史期（engine 为 NULL）
+RUN_LLM_N = "19000101_000004"   # 非交易日
+_OWN_RUNS = (RUN_LLM_A, RUN_LLM_B, RUN_LLM_C, RUN_LLM_N)
+# 本套件写 llm_calls 时用到的**全部** model 取值（m1 / fake-model / old）。
+# 真实研判取配置里的模型名，不会与之重合，因此这三个值足以圈定本套件的行。
+_OWN_MODELS = ("m1", "fake-model", "old")
+# 专用临时账号（对齐 verify_system_config 的 zz_syscfg_probe 做法），绝不动真实 admin
+_PROBE, _PW = "zz_llm_probe", "LlmProbe_2026"
+
+
 def clean():
+    """只清本套件自己造的数据，**绝不整表清空**。
+
+    原实现是 6 条无 WHERE 的 DELETE（llm_calls / reports / predictions /
+    pool_items / runs / users 全表清掉）。`_guard.require_test_db()` 本意是拦住
+    业务库，但 `SF_TEST_ALLOW_PROD=1` 一放行，这 6 条就会在业务库照常执行 ——
+    2026-12-11 评估期间误跑一次，1,645 条历史预测 + 全部 reports/runs 被清空
+    （见 CHANGELOG 2.0.0-M5「已知限制」）。
+
+    改为按数据特征收窄：run_id 只认本套件的 4 个假期号；llm_calls 按本套件写过的
+    model 取值；账号只删专用探针。守卫再被绕过时，破坏面仅限本套件自己的行，
+    而且 C 段的统计断言会因库里仍有真实数据而**失败**——把「静默清库」变成「响亮报错」。
+    """
+    marks = ",".join(["%s"] * len(_OWN_RUNS))
     with D.get_conn() as conn:
-        D._exec(conn, "DELETE FROM llm_calls")
-        D._exec(conn, "DELETE FROM reports")
-        D._exec(conn, "DELETE FROM predictions")
-        D._exec(conn, "DELETE FROM pool_items")
-        D._exec(conn, "DELETE FROM runs")
-        D._exec(conn, "DELETE FROM users")
+        D._exec(conn, "DELETE FROM llm_calls WHERE model IN (%s,%s,%s)", _OWN_MODELS)
+        # reports 对 runs 有 FK 级联，必须先删子表再删 runs，顺序不能反
+        for tb in ("reports", "predictions", "pool_items", "runs"):
+            D._exec(conn, f"DELETE FROM {tb} WHERE run_id IN ({marks})", _OWN_RUNS)
+        D._exec(conn, "DELETE FROM users WHERE username=%s", (_PROBE,))
 
 
 # ---------------------------------------------------------------- 假 HTTP 层
@@ -316,39 +343,39 @@ def main():
                 "market_forecast": market, "pool": {}, "stocks": [], "news": {},
             }
 
-        D.save_run(mk_result("20261210_090000", {
+        D.save_run(mk_result(RUN_LLM_A, {
             "trend": "偏多", "composite_score": 60, "engine": "llm:fake-model",
             "llm_used": True, "engine_note": ""}))
-        D.save_run(mk_result("20261210_090001", {
+        D.save_run(mk_result(RUN_LLM_B, {
             "trend": "震荡", "composite_score": 50, "engine": "rule",
             "llm_used": False, "engine_note": "LLM 已启用但降级：HTTP 500"}))
-        D.save_run(mk_result("20261210_090002", {"trend": "震荡"}))   # 历史期：无 engine
+        D.save_run(mk_result(RUN_LLM_C, {"trend": "震荡"}))   # 历史期：无 engine
         D.save_run({
-            "meta": {"run_id": "20261210_090003", "generated_at": "2026-12-10 09:00:00",
+            "meta": {"run_id": RUN_LLM_N, "generated_at": "2026-12-10 09:00:00",
                      "run_weekday": "周六", "news_window": "—", "is_trading_day": 0,
                      "skipped_reason": "周末", "run_type": "scheduled"},
             "market_forecast": {"engine_note": "非交易日未研判"},
             "pool": {}, "stocks": [], "news": {},
         })
-        runs = {r["run_id"]: r for r in D.list_runs(50)}
-        a = runs["20261210_090000"]
+        # 按 run_id 精确取（不再依赖 list_runs 的排序/条数，库里允许有真实期）
+        a = D.get_run(RUN_LLM_A)
         check("LLM 期 engine 落 llm:model", a["engine"] == "llm:fake-model", str(a["engine"]))
         check("LLM 期 llm_used=1", a["llm_used"] == 1)
-        b = runs["20261210_090001"]
+        b = D.get_run(RUN_LLM_B)
         check("规则期 engine=rule", b["engine"] == "rule")
         check("规则期 llm_used=0", b["llm_used"] == 0)
         check("降级原因如实落库", "HTTP 500" in (b["engine_note"] or ""), str(b["engine_note"]))
-        c = runs["20261210_090002"]
+        c = D.get_run(RUN_LLM_C)
         check("历史期 engine 为 NULL（不回填猜测）", c["engine"] is None, str(c["engine"]))
         check("历史期 llm_used 为 NULL（不等于 0）", c["llm_used"] is None, str(c["llm_used"]))
-        d = runs["20261210_090003"]
+        d = D.get_run(RUN_LLM_N)
         check("非交易日 engine 为 NULL（不假标 rule）", d["engine"] is None, str(d["engine"]))
         check("非交易日说明未研判", "未研判" in (d["engine_note"] or ""), str(d["engine_note"]))
 
         # upsert 覆盖
-        D.save_run(mk_result("20261210_090002", {
+        D.save_run(mk_result(RUN_LLM_C, {
             "trend": "偏空", "engine": "rule", "llm_used": False, "engine_note": "未启用"}))
-        c2 = {r["run_id"]: r for r in D.list_runs(50)}["20261210_090002"]
+        c2 = D.get_run(RUN_LLM_C)
         check("重跑同期引擎字段被更新", c2["engine"] == "rule" and c2["llm_used"] == 0)
 
         # ============================================ G. API
@@ -356,15 +383,14 @@ def main():
         from app import create_app
         app = create_app()
         app.config.update(TESTING=True)
-        pw = "LlmStats_2026_pwd"
-        D.ensure_admin_user("admin", pw)
-        with D.get_conn() as conn:
-            D._exec(conn, "UPDATE users SET password_hash=%s, must_change=0 WHERE username='admin'",
-                    (D._hash_password(pw),))
+        # 专用探针账号：不再 ensure_admin_user("admin") + UPDATE 真实口令。
+        # 原写法会把真实 admin 的口令改成测试值（2026-12-11 事故的一部分）。
+        D.upsert_user(_PROBE, D._hash_password(_PW),
+                      note="LLM 统计验收临时账号", must_change=0)
         cli = app.test_client()
         r = cli.get("/api/settings/llm/stats")
         check("统计接口未登录 401", r.status_code == 401, str(r.status_code))
-        r = cli.post("/api/login", json={"username": "admin", "password": pw})
+        r = cli.post("/api/login", json={"username": _PROBE, "password": _PW})
         check("登录成功", r.status_code == 200, r.get_data(as_text=True)[:120])
         token = (r.get_json() or {}).get("csrf_token") or ""
         hdr = {"X-CSRF-Token": token} if token else {}
@@ -396,13 +422,13 @@ def main():
         j = cli.get("/api/settings/llm/stats").get_json()
         check("配置齐全 state=enabled", j["state"] == "enabled", str(j["state"]))
 
-        r = cli.get("/api/predictions?run_id=20261210_090000")
+        r = cli.get(f"/api/predictions?run_id={RUN_LLM_A}")
         check("预测接口 200", r.status_code == 200, str(r.status_code))
         run = (r.get_json() or {}).get("run") or {}
         check("预测接口下发 engine", run.get("engine") == "llm:fake-model", str(run.get("engine")))
         check("预测接口下发 llm_used", run.get("llm_used") == 1)
         check("预测接口下发 engine_note", "engine_note" in run)
-        r = cli.get("/api/predictions?run_id=20261210_090002")
+        r = cli.get(f"/api/predictions?run_id={RUN_LLM_C}")
         run = (r.get_json() or {}).get("run") or {}
         check("规则期下发 engine=rule", run.get("engine") == "rule", str(run.get("engine")))
 
