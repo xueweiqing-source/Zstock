@@ -31,6 +31,15 @@ const POOL_SEARCH = {
   total: 1, page: 1, page_size: 20, query: 'GZMT', sync_at: '2026-12-09 08:00:12', syncing: false,
   items: [POOL_STOCKS.items[0]],
 };
+// P1-3：受限市场（KOSPI）——空表 + 服务端下发的口径说明，**不许塞个股**
+// 文案与服务端 `pool.MARKET_LIMITS["kr"]` 保持一致，避免夹具比实现"宽松"
+const POOL_KR_LIMIT = '韩国 KOSPI 个股数据源（东财/腾讯）不稳定，本期不提供个股列表，'
+  + '以免返回对不上的行情。指数不受影响：首页「亚太」栏的 KOSPI 指数照常显示。'
+  + '如需跟踪个别韩股，可用「自选」按代码手动添加并自行核对代码有效性。';
+const POOL_KR = {
+  total: 0, page: 1, page_size: 20, sync_at: '2026-12-09 08:00:12', syncing: false,
+  items: [], market_limited: true, market_limit: POOL_KR_LIMIT, hint: POOL_KR_LIMIT,
+};
 const POOL_STATS = {
   markets: [
     { market: 'SH', total: 2300, active: 2200, suspended: 60, delisted: 40, hot: 60, st: 30,
@@ -66,6 +75,10 @@ const BT_DETAIL = {
   total_return_pct: 12.5, ann_return_pct: 4.1, max_drawdown_pct: 8.3, sharpe: 1.1, calmar: 0.49,
   buy_hold_pct: 17.2, excess_pct: -4.7, n_trades: 6, n_open: 0, win_rate_pct: 55,
   profit_factor: 1.8, avg_win_pct: 5.2, avg_loss_pct: -2.9,
+  // P0-6：实际数据区间 + 截断警示（请求 2023-01-01，库里最早只到 2023-06-01）
+  data_range: { start: '2023-06-01', end: '2026-12-10', bars: 900 },
+  coverage_warning: '数据覆盖不足：所选起点 2023-01-01 早于库内最早的 K 线，实际自 2023-06-01 开始（实际 900 根 bar）',
+  coverage_truncated: true,
 };
 const BT_EQUITY = {
   run_id: 12,
@@ -113,13 +126,18 @@ const BT_COMPARE = {
       stamp_tax: 0.0005, slippage_bps: 0, stop_loss_pct: 8, status: 'succeeded',
       total_return_pct: 12.5, ann_return_pct: 4.1, max_drawdown_pct: 8.3, sharpe: 1.1,
       calmar: 0.49, buy_hold_pct: 17.2, excess_pct: -4.7, n_trades: 6, win_rate_pct: 55,
-      profit_factor: 1.8, duration_sec: 1.2, params: { fast: 5, slow: 20 } },
+      profit_factor: 1.8, duration_sec: 1.2, params: { fast: 5, slow: 20 },
+      data_range: { start: '2023-06-01', end: '2026-12-10', bars: 900 },
+      coverage_warning: '数据覆盖不足：所选起点 2023-01-01 早于库内最早的 K 线，实际自 2023-06-01 开始（实际 900 根 bar）',
+      coverage_truncated: true },
     { id: 15, name: 'SH600519 ma 无快线10', type: 'single', strategy: 'ma',
       start_date: '2023-01-01', end_date: null, init_cash: 1000000, commission: 0.0003,
       stamp_tax: 0.0005, slippage_bps: 0, stop_loss_pct: 0, status: 'succeeded',
       total_return_pct: 9.8, ann_return_pct: 3.2, max_drawdown_pct: 10.1, sharpe: 0.8,
       calmar: 0.32, buy_hold_pct: 17.2, excess_pct: -7.4, n_trades: 4, win_rate_pct: 50,
-      profit_factor: 1.4, duration_sec: 1.1, params: { fast: 10, slow: 30 } },
+      profit_factor: 1.4, duration_sec: 1.1, params: { fast: 10, slow: 30 },
+      data_range: { start: '2023-06-01', end: '2026-12-10', bars: 900 },
+      coverage_warning: null, coverage_truncated: false },
   ],
   equity: {
     '12': BT_EQUITY.items,
@@ -133,13 +151,32 @@ const BT_COMPARE = {
   diffs: { fast: [5, 10], slow: [20, 30], stop_loss_pct: [8, 0] },
 };
 
+// P1-1 对比组：含正常组、有失效成员的组、存活不足（selectable=false）的组
+const BT_GROUPS = {
+  items: [
+    { id: 7, name: '茅台三方对比', note: '止损三档', run_ids: [12, 15, 16],
+      alive: [12, 15, 16], missing: [], selectable: true, created_at: '2026-12-10 09:00:00' },
+    { id: 8, name: '旧组（含失效）', note: null, run_ids: [12, 15, 99],
+      alive: [12, 15], missing: [99], selectable: true, created_at: '2026-12-09 09:00:00' },
+    { id: 9, name: '瘦组', note: null, run_ids: [12, 99],
+      alive: [12], missing: [99], selectable: false, created_at: '2026-12-08 09:00:00' },
+  ],
+  total: 3, min: 2, max: 5,
+};
+
 function respond(url, opts) {
   const u = String(url);
   const body = opts && opts.body ? JSON.parse(opts.body) : {};
   if (u.includes('/api/me')) return ME;
-  if (u.includes('/api/pool/stocks')) return u.includes('q=GZMT') ? POOL_SEARCH : POOL_STOCKS;
+  if (u.includes('/api/pool/stocks')) {
+    // 顺序要紧：market=kr 的分支必须先判，否则会被通用的 POOL_STOCKS 吃掉
+    if (u.includes('market=kr')) return POOL_KR;
+    return u.includes('q=GZMT') ? POOL_SEARCH : POOL_STOCKS;
+  }
   if (u.includes('/api/pool/stats')) return POOL_STATS;
   if (u.includes('/api/pool/sync')) return { ok: true, started: true, message: '同步已在后台启动' };
+  // 必须排在 '/api/backtest/compare' 之前：前者是后者的子串
+  if (u.includes('/api/backtest/compare-groups')) return BT_GROUPS;
   if (u.includes('/api/backtest/compare')) return BT_COMPARE;
   if (u.includes('/api/backtest/runs/12/equity')) return BT_EQUITY;
   if (u.includes('/api/backtest/runs/12/trades')) return BT_TRADES;
@@ -190,6 +227,36 @@ const scenarios = [
     ],
   },
   {
+    // P1-3：选 KOSPI 不报错、给出受限说明、同步按钮禁用
+    hash: '#/pool', wait: 800,
+    checks: [
+      ['股票池已渲染', t => t.includes('标的列表')],
+    ],
+    actions: [
+      async (window) => {
+        const doc = window.document;
+        // 市场选择器：页面上有多个 .ant-select（还有分页器），按当前文案定位
+        const selects = [...doc.querySelectorAll('.ant-select-selector')];
+        const mk = selects.find(s => (s.textContent || '').includes('全部市场'));
+        if (!mk) throw new Error('找不到市场选择器');
+        mk.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true }));
+        await sleep(500);
+        const opts = [...doc.querySelectorAll('.ant-select-item-option')];
+        const kr = opts.find(o => (o.textContent || '').includes('KOSPI'));
+        if (!kr) throw new Error('下拉里没有 KOSPI 选项（共 ' + opts.length + ' 项）');
+        kr.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+        await sleep(700);
+      },
+    ],
+    afterChecks: [
+      ['选中 KOSPI 显示「仅指数」标签', t => t.includes('韩国 KOSPI（仅指数）')],
+      ['受限说明可见（不是静默空表）', t => t.includes('该市场本期仅支持指数，不提供个股列表')],
+      ['说明里点明数据源不可靠', t => t.includes('个股数据源（东财/腾讯）不稳定')],
+      ['说明里指引指数与手动添加', t => t.includes('KOSPI 指数照常显示') && t.includes('手动添加')],
+      ['同步按钮改为不可同步', t => t.includes('韩国主数据不可同步')],
+    ],
+  },
+  {
     hash: '#/backtest', wait: 700,
     checks: [
       ['回测任务标题', t => t.includes('回测任务')],
@@ -199,7 +266,10 @@ const scenarios = [
       ['收益着色数值', t => t.includes('+12.50%')],
       ['新建回测按钮', t => t.includes('新建回测')],
       ['对比按钮（未选禁用态文案）', t => t.includes('对比所选')],
-      ['旧版入口保留（准确率菜单可达）', t => t.includes('回测与准确率')],
+      ['侧栏菜单名', t => t.includes('回测与准确率')],
+      // P1-2：回测管理下两个页签
+      ['页签「回测任务」在', t => t.includes('回测任务')],
+      ['页签「预测对账」在', t => t.includes('预测对账')],
     ],
     actions: [
       async (window) => {
@@ -224,6 +294,10 @@ const scenarios = [
       ['参数快照', t => t.includes('参数快照') && t.includes('fast=5') && t.includes('600519.SH')],
       ['指标版本如实标注', t => t.includes('未绑定')],
       ['交易明细', t => t.includes('交易明细') && t.includes('1700.5') && t.includes('（持仓中）')],
+      // P0-6：区间截断必须显式可见，不能只在接口里躺着
+      ['区间截断警示条', t => t.includes('回测区间被静默截断')],
+      ['警示文案含所选起点与实际起点', t => t.includes('所选起点 2023-01-01') && t.includes('实际自 2023-06-01')],
+      ['参数快照含实际数据区间', t => t.includes('实际数据区间') && t.includes('2023-06-01 ~ 2026-12-10')],
       ['返回链接', t => t.includes('任务列表')],
     ],
   },
@@ -243,14 +317,66 @@ const scenarios = [
       ['指标对比表', t => t.includes('指标对比') && t.includes('累计收益')],
       ['两组数值都在', t => t.includes('+12.50%') && t.includes('+9.80%')],
       ['差异归因表', t => t.includes('参数 / 区间差异') && t.includes('快线') && t.includes('止损%')],
+      // P0-6：对比页要能看出「两组跑的不是同一段时间」
+      ['实际数据区间行常驻', t => t.includes('实际数据区间') && t.includes('2023-06-01 ~ 2026-12-10')],
+      ['截断组有警示条', t => t.includes('实际数据区间与请求区间不一致')],
+      // P1-1：对比组工具栏
+      ['保存对比组按钮', t => t.includes('保存为对比组')],
+      ['我的对比组下拉', t => t.includes('我的对比组')],
+      ['对比组数量提示', t => t.includes('已保存 3 个对比组')],
       ['曲线叠加区块', t => t.includes('净值曲线叠加')],
+      // P1-5：最优高亮 / 排名 / 对数坐标
+      ['按指标排名控件', t => t.includes('按指标排名')],
+      ['列标题带名次', t => t.includes('第1名') && t.includes('第2名')],
+      ['最优高亮判定说明（回撤按绝对值）', t => t.includes('最优值') && t.includes('回撤按绝对值最小判定')],
+      ['对数坐标开关', t => t.includes('对数坐标（累计净值倍数）')],
+      ['默认线性口径脚注', t => t.includes('纵轴为各自归一化的累计收益 %')],
     ],
   },
   {
-    hash: '#/accuracy', wait: 700,
+    // P1-5：对数开关只切呈现口径，脚注必须跟着换，不能留旧的"累计收益 %"说明
+    hash: '#/bt/compare/12,15', wait: 900,
     checks: [
-      ['旧版页标题', t => t.includes('准确率对账与即时回测（旧版）')],
-      ['新版入口链接', t => t.includes('前往新版「回测任务」')],
+      ['默认线性口径', t => t.includes('纵轴为各自归一化的累计收益 %')],
+    ],
+    actions: [
+      async (window) => {
+        const doc = window.document;
+        // 最优单元格必须真的有底色，不能只有文案说明
+        const hl = [...doc.querySelectorAll('span')].find(s => {
+          const st = s.getAttribute('style') || '';
+          return st.includes('rgb(255, 251, 230)') || st.includes('#fffbe6');
+        });
+        if (!hl) throw new Error('没有找到带高亮底色的最优单元格');
+        const boxes = [...doc.querySelectorAll('.ant-checkbox-wrapper')];
+        const cb = boxes.find(b => (b.textContent || '').includes('对数坐标'));
+        if (!cb) throw new Error('找不到对数坐标复选框');
+        const inp = cb.querySelector('input[type="checkbox"]');
+        if (!inp) throw new Error('复选框 input 缺失');
+        inp.click();
+        await sleep(600);
+      },
+    ],
+    afterChecks: [
+      ['切换后脚注改为倍数口径', t => t.includes('纵轴为累计净值倍数（对数刻度）')],
+      ['倍数口径点明 1.0 = 初始资金', t => t.includes('1.0 = 初始资金')],
+      ['线性脚注已消失', t => !t.includes('纵轴为各自归一化的累计收益 %')],
+    ],
+  },
+  {
+    hash: '#/accuracy', wait: 900,
+    checks: [
+      // P1-2：旧地址仍可访问（1.x 兼容），但落在「预测对账」页签里
+      ['页签仍在', t => t.includes('回测任务') && t.includes('预测对账')],
+      ['对账页标题（不再是"旧版"孤岛）', t => t.includes('预测对账（命中率口径）')],
+      ['口径说明可见', t => t.includes('目标日已收盘')],
+      ['对账统计仍在', t => t.includes('已对账样本')],
+    ],
+  },
+  {
+    hash: '#/backtest/accuracy', wait: 900,
+    checks: [
+      ['新地址直达对账页签', t => t.includes('预测对账（命中率口径）')],
       ['对账统计仍在', t => t.includes('已对账样本')],
     ],
   },

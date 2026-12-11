@@ -2,12 +2,20 @@
    使运行时不再需要 new Function / eval，CSP 可保持 script-src 'self' 无需 unsafe-eval
 */
 const fs = require('fs');
+const path = require('path');
 const { compile } = require('@vue/compiler-dom');
+
+// 只处理 build/src 下的源文件。node_modules 里也有大量 /src/ 路径，
+// 靠"路径开头是不是本目录的 src"来判定，比写正则过滤安全得多。
+const SRC_DIR = path.resolve(__dirname, 'src') + path.sep;
 
 module.exports = {
   name: 'vue-precompile-template',
   setup(build) {
-    build.onLoad({ filter: /main\.js$/ }, async (args) => {
+    build.onLoad({ filter: /\.js$/ }, async (args) => {
+      const abs = path.resolve(args.path);
+      // 不是自己的源码 → 返回空，交回 esbuild 默认 loader
+      if (!abs.startsWith(SRC_DIR)) return null;
       let src = fs.readFileSync(args.path, 'utf8');
 
       // 匹配对象字面量里的 template 属性（反引号或单引号模板串）

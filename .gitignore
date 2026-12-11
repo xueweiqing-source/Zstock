@@ -25,3 +25,5 @@ Thumbs.db
 build/node_modules/
 build/tmp/
 build/.tmp/
+# 拆分前的单文件留档（P2-1 临时对照用，不入库）
+build/_archive/

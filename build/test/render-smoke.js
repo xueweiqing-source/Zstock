@@ -158,6 +158,8 @@ setTimeout(() => {
     ['国内消息渲染', text.includes('央行开展逆回购操作')],
     ['预测表格渲染', text.includes('示例A') && text.includes('看涨')],
     ['缺口标签渲染', text.includes('缺口2')],
+    // P1-4：预测栏操作列必须有「加自选」（PRD §5.3.2/§6.2.2 三处入口之一）
+    ['预测栏有「加自选」入口', text.includes('加自选')],
     ['菜单项为「首页」', text.includes('报告中心')],
     ['未卡在登录页', !text.includes('登录')],
   ];
@@ -166,11 +168,35 @@ setTimeout(() => {
     console.log((ok ? '  ✓ ' : '  ✗ ') + name);
     if (!ok) bad++;
   }
-  if (errors.length) {
-    console.log('\n运行时错误：');
-    for (const e of new Set(errors)) console.log('  ! ' + e);
+
+  // 点「加自选」必须真的弹出分组选择弹窗（只放个链接不改状态等于没做）
+  const links = [...window.document.querySelectorAll('#app a')]
+    .filter(a => (a.textContent || '').trim() === '加自选');
+  if (!links.length) {
+    console.log('  ✗ 找不到「加自选」链接');
     bad++;
+  } else {
+    links[0].dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    setTimeout(() => {
+      // antd Modal 走 Teleport 到 body，不在 #app 内
+      const body = window.document.body.textContent || '';
+      const more = [
+        ['点击后弹出加自选弹窗', body.includes('添加自选')],
+        ['弹窗含分组多选', body.includes('加入分组（可多选')],
+        ['弹窗回显标的代码', body.includes('SH') || body.includes('HK')],
+      ];
+      for (const [name, ok] of more) {
+        console.log((ok ? '  ✓ ' : '  ✗ ') + name);
+        if (!ok) bad++;
+      }
+      if (errors.length) {
+        console.log('\n运行时错误：');
+        for (const e of new Set(errors)) console.log('  ! ' + e);
+        bad++;
+      }
+      const total = checks.length + more.length;
+      console.log(`\n${total - (bad ? 1 : 0)}/${total} 项通过` + (bad ? '（存在失败或运行时错误）' : ''));
+      process.exit(bad ? 1 : 0);
+    }, 500);
   }
-  console.log(`\n${checks.length - (bad ? 1 : 0)}/${checks.length} 项通过` + (bad ? '（存在失败或运行时错误）' : ''));
-  process.exit(bad ? 1 : 0);
 }, 800);

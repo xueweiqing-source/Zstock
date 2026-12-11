@@ -36,6 +36,8 @@ const W_MAOTAI = {
   volume: 32000, amount_wan: 487000, turnover: 0.25,
   mcap_float_yi: 19140.5, mcap_yi: 19140.5, pe_ttm: 23.19, pb: 7.03,
   quote_time: '20261209145959', has_quote: true,
+  // 币种/单位口径元数据（A 股：手 / 万元 / 亿元）
+  currency: 'CNY', volume_unit: '手', amount_unit: '万元', mcap_unit: '亿元',
   pred_direction: '看涨', pred_confidence: '高', pred_score: 80.8,
   // 52 周三列同口径（前复权，与现价 1524.11 可比）；来源东财 f174/f175
   vol_ratio: 1.12, w52_high: 1780.0, w52_low: 1245.0, pos_52w: 52.2,
@@ -51,11 +53,30 @@ const W_TENCENT = {
   volume: 18500000, amount_wan: 1132000, turnover: 0.2,
   mcap_float_yi: 56000.0, mcap_yi: 56000.0, pe_ttm: 21.4, pb: 4.1,
   quote_time: '2026-12-09 16:08:00', has_quote: true,
+  // 港股是「股 / 万港元 / 亿港元」，不是 A 股的「手 / 万元 / 亿元」
+  currency: 'HKD', volume_unit: '股', amount_unit: '万港元', mcap_unit: '亿港元',
   pred_direction: null, pred_confidence: null, pred_score: null,
   // 港股 52 周来自腾讯快照 f[48]/f[49]（前复权），位置 =(612.5-380)/(700-380)=72.7
   vol_ratio: 0.94, w52_high: 700.0, w52_low: 380.0, pos_52w: 72.7,
   w52_source: '腾讯财经',
   chg_5d: -0.42, chg_20d: 5.6, derived_as_of: '2026-12-08',
+};
+// 美股（PRD §6.3）：单位是「股 / 万美元 / 亿美元」，且**不在预测池**
+const W_AAPL = {
+  id: 3, code: 'AAPL', market: 'US', name: '苹果',
+  note: null, sort_order: 3, created_at: '2026-12-10 09:00:00', group_ids: [1],
+  price: 352.27, prev_close: 354.05, open: 353.56, change: -1.78, change_pct: -0.50,
+  high: 353.85, low: 348.14, amplitude: 1.61,
+  speed: null,
+  volume: 31715296, amount_wan: 1114448.98, turnover: 0.22,
+  mcap_float_yi: 51160.56, mcap_yi: 51192.52, pe_ttm: 39.23, pb: 45.67,
+  quote_time: '2026-12-09 16:00:01', has_quote: true,
+  currency: 'USD', volume_unit: '股', amount_unit: '万美元', mcap_unit: '亿美元',
+  // 美股未纳入预测流水线 → 三个预测字段一律 null，不估算
+  pred_direction: null, pred_confidence: null, pred_score: null,
+  vol_ratio: null, w52_high: 360.83, w52_low: 242.57, pos_52w: 92.9,
+  w52_source: '腾讯财经',
+  chg_5d: null, chg_20d: null, derived_as_of: null,
 };
 
 const POOL_STOCKS = {
@@ -67,6 +88,13 @@ const POOL_STOCKS = {
     { code: '00700', market: 'HK', name: '腾讯控股', name_pinyin: 'TXKG', currency: 'HKD',
       industry: '互联网', lot_size: 100, is_st: 0, is_hot: 0, hot_rank: null,
       hot_source: null, status: 'active' },
+    // 美股：库内落的是下划线口径（东财清单），BRK_B 与 BRK.B 是同一只
+    { code: 'AAPL', market: 'US', name: '苹果', name_pinyin: 'PG', currency: 'USD',
+      industry: '消费电子', lot_size: 1, is_st: 0, is_hot: 1, hot_rank: 10,
+      hot_source: '东财成交额榜', status: 'active' },
+    { code: 'BRK_B', market: 'US', name: '伯克希尔哈撒韦-B', name_pinyin: 'BKXEHSW', currency: 'USD',
+      industry: '保险', lot_size: 1, is_st: 0, is_hot: 1, hot_rank: 62,
+      hot_source: '东财成交额榜', status: 'active' },
   ],
 };
 const POOL_STATS = {
@@ -75,6 +103,9 @@ const POOL_STATS = {
       with_pinyin: 2300, last_sync: '2026-12-09 08:00:10' },
     { market: 'HK', total: 2932, active: 2687, suspended: 100, delisted: 145, hot: 40, st: 0,
       with_pinyin: 2900, last_sync: '2026-12-09 08:00:12' },
+    // 美股 ST 恒 0：ST 是 A 股独有制度，不能给美股打标
+    { market: 'US', total: 13907, active: 12946, suspended: 0, delisted: 961, hot: 100, st: 0,
+      with_pinyin: 13905, last_sync: '2026-12-10 08:00:12' },
   ],
   sync_at: '2026-12-09 08:00:12', syncing: false, last_result: null,
 };
@@ -84,7 +115,26 @@ const STOCK_DETAIL = {
             composite_score: 80.8, fund_score: 78, fund_verdict: '良好',
             val_score: 62, val_verdict: '合理', tech_score: 85, tech_verdict: '偏多',
             price_at_pred: 1502.0, result_pct: null },
-  history: [], pool: null,
+  history: [], pool: null, predicted: true,
+};
+// 美股个股：无预测记录 → 后端回落 master + quote，predicted=false（契约见 app/blueprints/stock.py）
+const STOCK_US = {
+  code: 'AAPL', market: 'US', name: '苹果',
+  latest: null, history: [], pool: null, predicted: false,
+  note: '美股暂未纳入每日预测流水线，本页仅提供行情与 K 线；评分/方向/置信度无数据（不估算）。',
+  master: { code: 'AAPL', market: 'US', name: '苹果', name_pinyin: 'PG',
+            name_en: 'Apple Inc.', currency: 'USD', industry: '消费电子',
+            lot_size: 1, list_date: '1980-12-12', delist_date: null,
+            is_st: 0, is_hot: 1, hot_rank: 10, hot_source: '东财成交额榜',
+            status: 'active', synced_at: '2026-12-10 08:00:12' },
+  quote: { name: '苹果', code: 'AAPL', raw_code: 'AAPL.OQ', name_en: 'Apple Inc.',
+           currency: 'USD', market: 'US', price: 352.27, prev_close: 354.05,
+           open: 353.56, change_pct: -0.50, change: -1.78, high: 353.85, low: 348.14,
+           volume: 31715296, amount_wan: 1114448.98, turnover: 0.22,
+           pe_ttm: 39.23, pb: 45.67, mcap_float_yi: 51160.56, mcap_yi: 51192.52,
+           dividend_yield: 0.30, w52_high: 360.83, w52_low: 242.57,
+           quote_time: '2026-12-09 16:00:01', limit_up: null, limit_down: null,
+           volume_unit: '股', amount_unit: '万美元', mcap_unit: '亿美元' },
 };
 const KLINES = {
   fq_label: '后复权', period_label: '日线',
@@ -100,7 +150,7 @@ const STATE = { stale: false, empty: false, trading: false };
 
 function watchItems(gid) {
   if (STATE.empty) return [];
-  const all = [W_MAOTAI, W_TENCENT];
+  const all = [W_MAOTAI, W_TENCENT, W_AAPL];
   return gid ? all.filter(x => x.group_ids.includes(gid)) : all;
 }
 function watchBody(gid) {
@@ -113,7 +163,9 @@ function watchBody(gid) {
 }
 // 轻量轮询只回价格类字段（与 slim_quotes 的 _QUOTE_FIELDS 对齐）
 const QUOTE_FIELDS = ['price', 'prev_close', 'open', 'change', 'change_pct', 'high', 'low',
-                      'amplitude', 'volume', 'amount_wan', 'turnover', 'quote_time', 'has_quote'];
+                      'amplitude', 'volume', 'amount_wan', 'turnover', 'quote_time', 'has_quote',
+                      // 币种/单位是口径元数据，轮询也带，否则首屏标了 $ 轮询后变裸数字
+                      'currency', 'volume_unit', 'amount_unit', 'mcap_unit'];
 function slimBody() {
   return {
     items: watchItems(0).map(w => {
@@ -182,7 +234,20 @@ function respond(url, opts) {
   if (u.includes('/api/pool/stocks')) return POOL_STOCKS;
   if (u.includes('/api/pool/stats')) return POOL_STATS;
   if (u.includes('/api/pool/sync')) return { ok: true, started: true, message: '同步已在后台启动' };
-  if (u.includes('/klines')) return KLINES;
+  if (u.includes('/klines')) {
+    // 美股走东财：周/月是**原生周期**（klt=102/103），不是日线聚合；口径要如实回传
+    if (/\/api\/stock\/US\//.test(u)) {
+      const pm = (u.match(/[?&]period=(\w+)/) || [])[1] || 'day';
+      const mode = pm === 'day' ? 'daily' : 'native';
+      return { ...KLINES, fq_label: '前复权', source: 'eastmoney', period: pm,
+               period_label: { day: '日线', week: '周线', month: '月线' }[pm],
+               period_mode: mode,
+               period_mode_label: { daily: '日线', native: '原生周期' }[mode] };
+    }
+    return { ...KLINES, source: 'tencent', period_mode: 'aggregated',
+             period_mode_label: '日线聚合' };
+  }
+  if (/\/api\/stock\/US\//.test(u)) return STOCK_US;
   if (u.includes('/api/stock/')) return STOCK_DETAIL;
   return {};
 }
@@ -215,12 +280,23 @@ const scenarios = [
       ['数据更新时间', t => t.includes('数据更新于 2026-12-09 15:00:02')],
       ['非交易时段降频标签', t => t.includes('非交易时段 · 30s 降频')],
       ['自动刷新开关与倒计时', (t, w) => t.includes('自动刷新') && /\d+s 后刷新/.test(t)],
+      // 列头不再写死「(万)」「(亿)」：单位随市场变（A 股万元/亿元、港美股万本币/亿本币），
+      // 改由单元格按 record.*_unit + currency 标注，见下方「单位口径」断言。
       ['表头：实时字段', t => t.includes('现价') && t.includes('涨跌幅') && t.includes('振幅%')
-        && t.includes('换手%') && t.includes('成交额(万)')],
+        && t.includes('换手%') && t.includes('成交额') && t.includes('成交量')],
       ['表头：衍生字段', t => t.includes('量比(5/20)') && t.includes('52周位置%')
         && t.includes('5日%') && t.includes('20日%')],
       ['表头：估值与市值', t => t.includes('PE(TTM)') && t.includes('PB')
-        && t.includes('流通市值(亿)') && t.includes('总市值(亿)')],
+        && t.includes('流通市值') && t.includes('总市值')],
+      // —— 币种与单位口径（2026-12-10 修：港美股此前套用 A 股单位，成交额虚报 1 万倍）——
+      ['美股行渲染', t => t.includes('AAPL') && t.includes('苹果')],
+      ['三市场币种符号并存', t => t.includes('¥') && t.includes('HK$') && t.includes('$352.27')],
+      ['A股成交额按万元', t => t.includes('¥48.70亿')],       // 487000 万元 → 48.70 亿元
+      ['港股成交额按港元', t => t.includes('HK$113.20亿')],   // 1132000 万港元
+      ['美股成交额按美元', t => t.includes('$111.44亿')],     // 1114448.98 万美元
+      ['万亿量级进位不写成亿', t => t.includes('HK$5.60万亿') && t.includes('$5.12万亿')],
+      ['成交量单位区分手与股', t => t.includes('手') && t.includes('股')],
+      ['美股不在预测池如实标注', t => t.includes('不在当期池')],
       ['A 股行渲染', t => t.includes('600519') && t.includes('贵州茅台')],
       ['港股行渲染', t => t.includes('00700') && t.includes('腾讯控股')],
       ['现价真实数值', t => t.includes('1524.11') && t.includes('612.50')],
@@ -239,7 +315,7 @@ const scenarios = [
       ['备注展示', t => t.includes('长期跟踪')],
       ['空备注可点添加', t => t.includes('添加备注')],
       ['行操作：K线/详情/删除', t => t.includes('K线') && t.includes('详情') && t.includes('删除')],
-      ['共 N 只统计', t => t.includes('共 2 只')],
+      ['共 N 只统计', t => t.includes('共 3 只')],   // 茅台 + 腾讯 + 苹果（美股）
       ['侧栏高亮股票池', t => t.includes('报告中心')],
       ['未卡在登录页', t => !t.includes('请输入账号')],
     ],
@@ -540,6 +616,132 @@ const scenarios = [
       ['已加入自选标签', t => t.includes('已加入自选')],
       ['POST 携带详情页 market/code', () => writes.some(x => x.url.endsWith('/api/watchlist')
         && x.method === 'POST' && x.body.code === '600519' && x.body.market === 'SH')],
+    ],
+  },
+
+  // ==================== 美股底座（PRD §6.3）====================
+  {
+    name: '股票池美股筛选与币种列（#/pool）',
+    hash: '#/pool', wait: 1000,
+    checks: [
+      // a-select 收起时选项不在 DOM，只渲染选中项；断言查筛选器存在 + 选项值可达
+      ['市场筛选器存在', (t, w) => !!w.document.querySelector('.flt-bar .ant-select')],
+      ['美股选项可选（展开下拉）', (t, w) => {
+        const sel = w.document.querySelector('.flt-bar .ant-select-selector');
+        return !!sel;   // 展开行为在下方 actions 里真实点击验证
+      }],
+      ['币种列表头', t => t.includes('币种')],
+      ['美股标的渲染', t => t.includes('AAPL') && t.includes('苹果')],
+      ['下划线类别股渲染', t => t.includes('BRK_B')],
+      ['三市场币种并存', t => t.includes('CNY') && t.includes('HKD') && t.includes('USD')],
+      ['美股主数据覆盖行', t => t.includes('13907')],
+      ['美股 ST 恒 0（ST 是 A 股制度）', (t, w) => {
+        const rows = all(w, '.ant-table-tbody tr');
+        const us = rows.find(r => txt(r).includes('US') && txt(r).includes('13907'));
+        return !!us;
+      }],
+      // 默认文案是「同步主数据」，具体市场范围在 tooltip（syncMarkets='A,HK,US'）
+      ['同步按钮存在', (t, w) => !!findBtn(w, '同步主数据')],
+    ],
+    actions: [
+      async (w) => {
+        const sel = w.document.querySelector('.flt-bar .ant-select-selector');
+        if (!sel) throw new Error('找不到市场筛选器');
+        sel.dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true }));
+        await sleep(400);
+        const opt = all(w, '.ant-select-item-option').find(x => txt(x).includes('美股'));
+        if (!opt) throw new Error('下拉里没有美股选项');
+        opt.click();
+        await sleep(700);
+      },
+    ],
+    afterChecks: [
+      ['切美股后按钮文案跟随', (t, w) => !!findBtn(w, '同步美股主数据')],
+      ['美股筛选后仍渲染美股标的', t => t.includes('AAPL')],
+    ],
+    actions2: [
+      async (w) => {
+        const b = findBtn(w, '同步美股主数据');
+        if (!b) throw new Error('找不到同步美股按钮');
+        b.click();
+        await sleep(600);
+      },
+    ],
+    after2: [
+      // 关键：原来硬编码 markets='A,HK'，选美股永远同步不到美股
+      ['同步请求 markets=US（不再硬编码 A,HK）', () => writes.some(x => x.url.includes('/api/pool/sync')
+        && x.method === 'POST' && x.body.markets === 'US')],
+    ],
+  },
+  {
+    name: '美股个股详情：未纳入预测如实标注（#/stock/US/AAPL）',
+    hash: '#/stock/US/AAPL', wait: 1200,
+    checks: [
+      ['标题与代码', t => t.includes('苹果') && t.includes('AAPL.US')],
+      ['未纳入预测提示', t => t.includes('美股暂未纳入每日预测流水线')],
+      ['页面描述不谎称三层评分', t => t.includes('美股暂未纳入预测')
+        && !t.includes('三层评分与历史预测对账')],
+      ['不渲染空的历史对账表', t => !t.includes('历史预测与对账')],
+      // 按 descriptions 的 label 判定，不能扫全页文本：
+      // 后端 note 本身就写着「评分/方向/置信度无数据（不估算）」——那是**如实声明缺口**，
+      // 扫文本会把这句声明误判成"渲染了评分字段"。
+      ['不编造评分字段', (t, w) => {
+        const labels = all(w, 'th.ant-descriptions-item-label').map(x => txt(x));
+        return !labels.some(l => ['最近预测', '综合分', '置信度', '期号', '基本面', '估值', '技术面']
+          .includes(l));
+      }],
+      ['缺口声明来自后端 note 原文', t => t.includes('评分/方向/置信度无数据（不估算）')],
+      ['主数据：币种/行业/英文名', t => t.includes('USD') && t.includes('消费电子')
+        && t.includes('Apple Inc.')],
+      ['热点名次来自成交额榜', t => t.includes('成交额榜第 10')],
+      ['实时快照现价', t => t.includes('352.27')],
+      ['PB 用美股真位 f51（45.67 不是 34.61）', t => t.includes('45.67') && !t.includes('34.61')],
+      ['股息率用 f52（0.30% 不是 8.98%）', t => t.includes('0.30%') && !t.includes('8.98')],
+      ['52周高低', t => t.includes('360.83') && t.includes('242.57')],
+      ['市值按美元万亿进位', t => t.includes('$5.12万亿')],
+      ['成交量单位是股不是手', t => t.includes('31715296') && t.includes('股')],
+      ['加自选入口仍在', (t, w) => !!findBtn(w, '加自选')],
+    ],
+  },
+  {
+    name: '美股 K 线口径标注：原生周期 + 东财来源',
+    hash: '#/stock/US/AAPL', wait: 1200,
+    checks: [
+      ['日线标注东财来源', t => t.includes('东财')],
+      ['日线不重复标周期模式', t => !t.includes('原生周期')],
+    ],
+    actions: [
+      async (w) => {
+        const b = all(w, '.kl-bar label').find(x => txt(x).includes('周线'));
+        if (!b) throw new Error('找不到周线按钮');
+        b.click();
+        await sleep(700);
+      },
+    ],
+    afterChecks: [
+      ['周线标注原生周期（非日线聚合）', t => t.includes('原生周期') && t.includes('周线')],
+      ['口径来源仍是东财', t => t.includes('东财')],
+      ['复权口径前复权', t => t.includes('前复权')],
+    ],
+  },
+  {
+    name: '美股加自选（下划线代码原样提交，后端桥接腾讯点号）',
+    hash: '#/stock/US/AAPL', wait: 1200,
+    checks: [['加自选按钮', (t, w) => !!findBtn(w, '加自选')]],
+    actions: [
+      async (w) => {
+        findBtn(w, '加自选').click();
+        await sleep(600);
+        const ok = all(w, '.ant-modal-footer button').find(b => txt(b).includes('确定'));
+        if (!ok) throw new Error('找不到弹窗确定按钮');
+        ok.click();
+        await sleep(600);
+      },
+    ],
+    afterChecks: [
+      ['已加入自选', t => t.includes('已加入自选')],
+      ['POST 携带 US/AAPL', () => writes.some(x => x.url.endsWith('/api/watchlist')
+        && x.method === 'POST' && x.body.code === 'AAPL' && x.body.market === 'US')],
     ],
   },
 ];

@@ -139,7 +139,7 @@ const SYS_CONFIG = {
 const TASK_META = {
   run_pipeline: { label: '分析流水线', kind: 'subprocess', note: '重跑当日三层分析与预测入库（休市会自动 skipped）' },
   sync_calendar: { label: '交易日历同步', kind: 'subprocess', note: '同步 A 股 / 港股交易日历' },
-  sync_stock_master: { label: '股票主数据同步', kind: 'subprocess', note: '同步 A 股 / 港股全量代码表与热点标记' },
+  sync_stock_master: { label: '股票主数据同步', kind: 'subprocess', note: '同步 A 股 / 港股 / 美股全量代码表与热点标记（约 2.3 万只，2 分钟）' },
   requeue_backtests: { label: '回测重新排队', kind: 'dao', note: '把卡在 running 的回测任务重置为排队（worker 重启后自救）' },
 };
 const LOG_LABELS = {
