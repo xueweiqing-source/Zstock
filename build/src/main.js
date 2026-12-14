@@ -32,6 +32,8 @@ import { BacktestCompare } from './pages/backtest-compare.js';
 import { Indicators } from './pages/indicators.js';
 import { Settings } from './pages/settings.js';
 import { Tasks } from './pages/tasks.js';
+import { ValueAnalysis } from './pages/value-analysis.js';
+import { Masters } from './pages/masters.js';
 
 const app = createApp(App);
 app.use(Antd);
@@ -40,7 +42,7 @@ app.use(Antd);
 for (const [name, comp] of Object.entries({
   LoginPage, AppLayout, Home, KlinePanel, RunsList, ReportDetail, StockDetail,
   Pool, Watchlist, Groups, AddWatchModal, BacktestHub, Backtest, BacktestTasks,
-  BacktestDetail, BacktestCompare, Indicators, Settings, Tasks,
+  BacktestDetail, BacktestCompare, Indicators, Settings, Tasks, ValueAnalysis, Masters,
 })) {
   app.component(name, comp);
 }

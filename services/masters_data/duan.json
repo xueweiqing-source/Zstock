@@ -1,0 +1,445 @@
+{
+ "key": "duan",
+ "name": "段永平",
+ "vehicle": "H&H International Investment · 美股账户",
+ "mode": "13f",
+ "ccy": "USD",
+ "asof": "2026-09-30",
+ "quote_date": "2026-12-11",
+ "notice": "主表仅含 SEC 13F 美股多头（季报滞后约 45 天），当前金额 = 13F 股数 × 最新收盘价；总盈亏为估算：窗口起点（2019Q1）前已持有的标的，成本按 2019Q1 收盘价推算，非真实成本（段永平公开表示苹果自 2011 年起长期持有）。",
+ "foot": "数据：SEC EDGAR 13F-HR（CIK 0001759760，H&H International Investment），2019Q1–2026Q3 共 31 个报告期；行情为腾讯美股 2026-12-11 收盘。首次买入取 13F 中当前连续持有的起点季度；「≤2019Q1」表示窗口起点已持有。成本按该季末收盘价推算（已按 4:1/10:1/20:1 等拆股前复权），仅作量级参考。总盈亏 = 现股数 ×（现价 − 估算成本），未计分红、期权与已实现收益；SpaceX 未上市，按 13F 申报市值列示。2026Q3 清仓阿里巴巴、Circle、Innodata；2024–2025 年曾清仓台积电、阿斯麦、CoreWeave、CrowdStrike。",
+ "total": 17736166712.5,
+ "items": [
+  {
+   "name": "苹果",
+   "ticker": "AAPL",
+   "en": "Apple",
+   "cls": "COM",
+   "shares": 21202403,
+   "px": 338.65,
+   "value": 7180193775.95,
+   "weight": 40.48334621758816,
+   "first_buy": "≤2019Q1",
+   "first_est": true,
+   "cost_px": 47.4875,
+   "pnl_pct": 613.1350355356673,
+   "p3_px": 193.18,
+   "p3_pct": 75.30282637954238,
+   "change": {
+    "q": "2026Q3",
+    "type": "减仓",
+    "delta_pct": -21.758617486804813
+   },
+   "note": "窗口起点已持有，成本按 2019Q1 收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "伯克希尔-B",
+   "ticker": "BRK.B",
+   "en": "Berkshire Hathaway B",
+   "cls": "CL B NEW",
+   "shares": 8356796,
+   "px": 560.72,
+   "value": 4685822653.12,
+   "weight": 26.419590710193035,
+   "first_buy": "≤2019Q1",
+   "first_est": true,
+   "cost_px": 200.89,
+   "pnl_pct": 179.11792523271447,
+   "p3_px": 357.06,
+   "p3_pct": 57.03803282361508,
+   "change": {
+    "q": "2026Q3",
+    "type": "减仓",
+    "delta_pct": -9.457516260557227
+   },
+   "note": "窗口起点已持有，成本按 2019Q1 收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "拼多多",
+   "ticker": "PDD",
+   "en": "PDD Holdings",
+   "cls": "SPONSORED ADS",
+   "shares": 27990859,
+   "px": 91.52,
+   "value": 2561723415.68,
+   "weight": 14.443500995480393,
+   "first_buy": "2024Q1",
+   "first_est": false,
+   "cost_px": 116.25,
+   "pnl_pct": -21.273118279569893,
+   "p3_px": 143.01,
+   "p3_pct": -36.00447521152367,
+   "change": {
+    "q": "2026Q3",
+    "type": "加仓",
+    "delta_pct": 11.864574563583687
+   },
+   "note": "成本按首次披露季 2024Q1 收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "特斯拉",
+   "ticker": "TSLA",
+   "en": "Tesla",
+   "cls": "COM",
+   "shares": 4080000,
+   "px": 349.17,
+   "value": 1424613600.0,
+   "weight": 8.032251969056924,
+   "first_buy": "2026Q1",
+   "first_est": false,
+   "cost_px": 371.75,
+   "pnl_pct": -6.073974445191654,
+   "p3_px": 239.74,
+   "p3_pct": 45.64528238925503,
+   "change": {
+    "q": "2026Q3",
+    "type": "加仓",
+    "delta_pct": 20.695775647852326
+   },
+   "note": "成本按首次披露季 2026Q1 收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "西方石油",
+   "ticker": "OXY",
+   "en": "Occidental Petroleum",
+   "cls": "COM",
+   "shares": 10261500,
+   "px": 50.11,
+   "value": 514203765.0,
+   "weight": 2.8991820686800502,
+   "first_buy": "2023Q4",
+   "first_est": false,
+   "cost_px": 59.71,
+   "pnl_pct": -16.077708926477975,
+   "p3_px": 57.06,
+   "p3_pct": -12.180161233789,
+   "change": null,
+   "note": "成本按首次披露季 2023Q4 收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "微软",
+   "ticker": "MSFT",
+   "en": "Microsoft",
+   "cls": "COM",
+   "shares": 694100,
+   "px": 439.91,
+   "value": 305341531.0,
+   "weight": 1.721575670490304,
+   "first_buy": "2025Q1",
+   "first_est": false,
+   "cost_px": 375.39,
+   "pnl_pct": 17.187458376621656,
+   "p3_px": 371.3,
+   "p3_pct": 18.47831941826017,
+   "change": {
+    "q": "2026Q3",
+    "type": "减仓",
+    "delta_pct": -7.956504442381647
+   },
+   "note": "成本按首次披露季 2025Q1 收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "谷歌-C",
+   "ticker": "GOOG",
+   "en": "Alphabet Cl C",
+   "cls": "CAP STK CL C",
+   "shares": 1151700,
+   "px": 264.8,
+   "value": 304970160.0,
+   "weight": 1.7194818076730456,
+   "first_buy": "≤2019Q1",
+   "first_est": true,
+   "cost_px": 58.665499999999994,
+   "pnl_pct": 351.37261252354455,
+   "p3_px": 134.7,
+   "p3_pct": 96.58500371195251,
+   "change": {
+    "q": "2026Q3",
+    "type": "减仓",
+    "delta_pct": -41.49649497104541
+   },
+   "note": "窗口起点已持有，成本按 2019Q1 收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "英伟达",
+   "ticker": "NVDA",
+   "en": "NVIDIA",
+   "cls": "COM",
+   "shares": 2319475,
+   "px": 127.53,
+   "value": 295802646.75,
+   "weight": 1.6677935629773135,
+   "first_buy": "2025Q1",
+   "first_est": false,
+   "cost_px": 108.38,
+   "pnl_pct": 17.66931168112198,
+   "p3_px": 46.626999999999995,
+   "p3_pct": 173.5110558260236,
+   "change": {
+    "q": "2026Q3",
+    "type": "减仓",
+    "delta_pct": -63.06965413749318
+   },
+   "note": "成本按首次披露季 2025Q1 收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "迪士尼",
+   "ticker": "DIS",
+   "en": "Walt Disney",
+   "cls": "COM",
+   "shares": 1706600,
+   "px": 131.7,
+   "value": 224759219.99999997,
+   "weight": 1.2672367352162708,
+   "first_buy": "2020Q1",
+   "first_est": false,
+   "cost_px": 96.6,
+   "pnl_pct": 36.33540372670807,
+   "p3_px": 92.2,
+   "p3_pct": 42.841648590021684,
+   "change": null,
+   "note": "成本按首次披露季 2020Q1 收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "联合健康",
+   "ticker": "UNH",
+   "en": "UnitedHealth",
+   "cls": "COM",
+   "shares": 399600,
+   "px": 341.69,
+   "value": 136539324.0,
+   "weight": 0.7698355919476702,
+   "first_buy": "2026Q1",
+   "first_est": false,
+   "cost_px": 270.59,
+   "pnl_pct": 26.275915591854847,
+   "p3_px": 543.68,
+   "p3_pct": -37.15236904061212,
+   "change": null,
+   "note": "成本按首次披露季 2026Q1 收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "Credo",
+   "ticker": "CRDO",
+   "en": "Credo Technology",
+   "cls": "ORDINARY SHARES",
+   "shares": 601300,
+   "px": 88.39,
+   "value": 53148907.0,
+   "weight": 0.29966400215747857,
+   "first_buy": "2025Q4",
+   "first_est": false,
+   "cost_px": 143.89,
+   "pnl_pct": -38.57113072485926,
+   "p3_px": 18.26,
+   "p3_pct": 384.06352683461114,
+   "change": {
+    "q": "2026Q3",
+    "type": "减仓",
+    "delta_pct": -14.247005134055904
+   },
+   "note": "成本按首次披露季 2025Q4 收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "SpaceX",
+   "ticker": null,
+   "en": "Space Exploration Tech",
+   "cls": "CLASS A COM STK",
+   "shares": 199900,
+   "px": null,
+   "value": 30156914,
+   "weight": 0.17003061872860142,
+   "first_buy": "2026Q3",
+   "first_est": false,
+   "cost_px": null,
+   "pnl_pct": null,
+   "p3_px": null,
+   "p3_pct": null,
+   "change": {
+    "q": "2026Q3",
+    "type": "新增",
+    "delta_pct": null
+   },
+   "note": "未上市 · 无公开行情，市值按 13F 申报",
+   "est": false,
+   "unlisted": true
+  },
+  {
+   "name": "Palantir",
+   "ticker": "PLTR",
+   "en": "Palantir",
+   "cls": "CL A",
+   "shares": 60000,
+   "px": 179.83,
+   "value": 10789800.0,
+   "weight": 0.060835016804367446,
+   "first_buy": "2026Q1",
+   "first_est": false,
+   "cost_px": 146.28,
+   "pnl_pct": 22.935466229149593,
+   "p3_px": 17.77,
+   "p3_pct": 911.986494091165,
+   "change": null,
+   "note": "成本按首次披露季 2026Q1 收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "新思科技",
+   "ticker": "SNPS",
+   "en": "Synopsys",
+   "cls": "COM",
+   "shares": 10000,
+   "px": 435.0,
+   "value": 4350000.0,
+   "weight": 0.024526156471760215,
+   "first_buy": "2026Q1",
+   "first_est": false,
+   "cost_px": 396.48,
+   "pnl_pct": 9.715496368038746,
+   "p3_px": 556.02,
+   "p3_pct": -21.765404122153875,
+   "change": null,
+   "note": "成本按首次披露季 2026Q1 收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "Snowflake",
+   "ticker": "SNOW",
+   "en": "Snowflake",
+   "cls": "COM SHS",
+   "shares": 10000,
+   "px": 265.0,
+   "value": 2650000.0,
+   "weight": 0.014941221758658522,
+   "first_buy": "2026Q1",
+   "first_est": false,
+   "cost_px": 150.82,
+   "pnl_pct": 75.70613976926137,
+   "p3_px": 192.99,
+   "p3_pct": 37.312814135447425,
+   "change": null,
+   "note": "成本按首次披露季 2026Q1 收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "Tempus AI",
+   "ticker": "TEM",
+   "en": "Tempus AI",
+   "cls": "CL A",
+   "shares": 20000,
+   "px": 55.05,
+   "value": 1101000.0,
+   "weight": 0.006207654775955861,
+   "first_buy": "2025Q4",
+   "first_est": false,
+   "cost_px": 59.05,
+   "pnl_pct": -6.77392040643523,
+   "p3_px": null,
+   "p3_pct": null,
+   "change": null,
+   "note": "成本按首次披露季 2025Q4 收盘估算",
+   "est": true,
+   "unlisted": false
+  }
+ ],
+ "summary": {
+  "新增": [
+   {
+    "cusip": "84615Q103",
+    "name": "SpaceX",
+    "delta_pct": null
+   }
+  ],
+  "加仓": [
+   {
+    "cusip": "88160R101",
+    "name": "特斯拉",
+    "delta_pct": 20.695775647852326
+   },
+   {
+    "cusip": "722304102",
+    "name": "拼多多",
+    "delta_pct": 11.864574563583687
+   }
+  ],
+  "减仓": [
+   {
+    "cusip": "594918104",
+    "name": "微软",
+    "delta_pct": -7.956504442381647
+   },
+   {
+    "cusip": "084670702",
+    "name": "伯克希尔-B",
+    "delta_pct": -9.457516260557227
+   },
+   {
+    "cusip": "G25457105",
+    "name": "Credo",
+    "delta_pct": -14.247005134055904
+   },
+   {
+    "cusip": "037833100",
+    "name": "苹果",
+    "delta_pct": -21.758617486804813
+   },
+   {
+    "cusip": "02079K107",
+    "name": "谷歌-C",
+    "delta_pct": -41.49649497104541
+   },
+   {
+    "cusip": "67066G104",
+    "name": "英伟达",
+    "delta_pct": -63.06965413749318
+   }
+  ],
+  "清仓": [
+   {
+    "cusip": "01609W102",
+    "name": "阿里巴巴",
+    "delta_pct": -100.0
+   },
+   {
+    "cusip": "172573107",
+    "name": "Circle",
+    "delta_pct": -100.0
+   },
+   {
+    "cusip": "457642205",
+    "name": "Innodata",
+    "delta_pct": -100.0
+   }
+  ]
+ },
+ "change_period": [
+  "2026Q2",
+  "2026Q3"
+ ],
+ "extra": {}
+}

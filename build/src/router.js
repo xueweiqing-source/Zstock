@@ -16,6 +16,8 @@ import { BacktestCompare } from './pages/backtest-compare.js';
 import { Indicators } from './pages/indicators.js';
 import { Settings } from './pages/settings.js';
 import { Tasks } from './pages/tasks.js';
+import { ValueAnalysis } from './pages/value-analysis.js';
+import { Masters } from './pages/masters.js';
 
 // PRD §4.2：无路径/空 hash 一律落首页 #/home；#/dashboard 作为 1.x 兼容别名
 export function parseRoute() {
@@ -52,7 +54,7 @@ export const pageMap = {
   home: Home, pool: Pool, reports: RunsList, report: ReportDetail,
   stock: StockDetail, backtest: BacktestHub, 'bt-detail': BacktestDetail,
   'bt-compare': BacktestCompare, accuracy: BacktestHub, indicators: Indicators,
-  settings: Settings, tasks: Tasks,
+  settings: Settings, tasks: Tasks, value: ValueAnalysis, masters: Masters,
 };
 
 export { Home };

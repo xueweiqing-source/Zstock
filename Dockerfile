@@ -19,6 +19,7 @@ COPY config.py scrapers.py indicators.py indicator_params.py analysis.py llm.py 
      worker.py ./
 COPY app/ ./app/
 COPY services/ ./services/
+COPY skills/ ./skills/
 COPY templates/ ./templates/
 COPY static/ ./static/
 COPY deploy/ ./deploy/

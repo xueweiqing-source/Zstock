@@ -24,7 +24,7 @@ import json
 import logging
 import os
 from contextlib import contextmanager
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import config as C  # noqa: F401  保留：外部脚本与后续 DAO 可能依赖 db.C 访问配置
 import db_schema
@@ -2482,3 +2482,291 @@ def ensure_admin_user(username: str, password: str, note: str = "") -> str:
     upsert_user(username, _hash_password(password), note=note or "首次启动自动创建",
                 must_change=1)
     return "created"
+
+
+# ============================================================
+# 烟蒂股每日筛选（docs/需求-烟蒂股每日筛选.md）
+# ============================================================
+
+SCREEN_MARKETS = ("SH", "SZ", "BJ", "HK")
+
+
+def list_screen_universe(markets: Tuple[str, ...] = SCREEN_MARKETS) -> List[Dict]:
+    """筛选候选池：在市个股的代码/名称/行业/上市日/ST 标记。
+
+    行业与上市年限都取自本地 `stock_master`（每日 08:00 全量同步），
+    筛选任务不再打外网取这些静态字段。
+    """
+    if not markets:
+        return []
+    ph = ",".join(["%s"] * len(markets))
+    with get_conn() as conn:
+        return _rows(_exec(conn, f"""
+            SELECT code, market, name, industry, list_date, is_st, status
+              FROM stock_master
+             WHERE market IN ({ph}) AND status='active'""", tuple(markets)))
+
+
+def upsert_dividend_history(rows: List[Dict[str, Any]]) -> int:
+    """写分红缓存。rows: [{code, market, year, ex_date, year_basis, dps, ...}]
+
+    港股冷启动回填与每日增量共用；主键 (code, market, year, ex_date) 天然幂等。
+    """
+    if not rows:
+        return 0
+    params = [(
+        r["code"], r["market"], int(r["year"]), r.get("ex_date") or "1970-01-01",
+        r.get("year_basis") or "ex_date", r.get("dps"), r.get("dps_hkd"),
+        r.get("currency"), (r.get("plan_text") or "")[:255],
+        (r.get("progress") or "")[:32], r.get("source"), r.get("fetched_at"),
+    ) for r in rows if r.get("code") and r.get("market") and r.get("year") is not None]
+    if not params:
+        return 0
+    with get_conn() as conn:
+        cur = conn.cursor()
+        cur.executemany("""INSERT INTO dividend_history
+            (code, market, `year`, ex_date, year_basis, dps, dps_hkd, currency,
+             plan_text, progress, source, fetched_at)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            ON DUPLICATE KEY UPDATE
+                year_basis=VALUES(year_basis), dps=VALUES(dps), dps_hkd=VALUES(dps_hkd),
+                currency=VALUES(currency), plan_text=VALUES(plan_text),
+                progress=VALUES(progress), source=VALUES(source), fetched_at=VALUES(fetched_at)""",
+            params)
+    return len(params)
+
+
+def dividend_year_map(markets: Tuple[str, ...], start_year: int) -> Dict[Tuple[str, str], Dict[int, float]]:
+    """{(market, code): {year: 当年每股现金分红合计}}，只取 start_year 之后。"""
+    if not markets:
+        return {}
+    ph = ",".join(["%s"] * len(markets))
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, f"""
+            SELECT code, market, `year`,
+                   SUM(COALESCE(dps_hkd, dps, 0)) AS dps_sum
+              FROM dividend_history
+             WHERE market IN ({ph}) AND `year` >= %s
+             GROUP BY code, market, `year`""", tuple(markets) + (int(start_year),)))
+    out: Dict[Tuple[str, str], Dict[int, float]] = {}
+    for r in rows:
+        out.setdefault((r["market"], r["code"]), {})[int(r["year"])] = float(r["dps_sum"] or 0)
+    return out
+
+
+def dividend_ttm_map(markets: Tuple[str, ...], since_date: str) -> Dict[Tuple[str, str], float]:
+    """{(market, code): 近 12 个月每股现金分红合计}（按除净日/除权日）。"""
+    if not markets:
+        return {}
+    ph = ",".join(["%s"] * len(markets))
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, f"""
+            SELECT code, market, SUM(COALESCE(dps_hkd, dps, 0)) AS dps_sum
+              FROM dividend_history
+             WHERE market IN ({ph}) AND ex_date >= %s AND ex_date <> '1970-01-01'
+             GROUP BY code, market""", tuple(markets) + (since_date,)))
+    return {(r["market"], r["code"]): float(r["dps_sum"] or 0) for r in rows}
+
+
+def dividend_special_flags(markets: Tuple[str, ...], since_date: str) -> Dict[Tuple[str, str], List[str]]:
+    """近 12 个月方案文本里明写「特别」的分红记录（特别股息/特别分红）。"""
+    if not markets:
+        return {}
+    ph = ",".join(["%s"] * len(markets))
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, f"""
+            SELECT code, market, plan_text
+              FROM dividend_history
+             WHERE market IN ({ph}) AND ex_date >= %s
+               AND (plan_text LIKE '%%特别%%' OR plan_text LIKE '%%特别股息%%')""",
+                           tuple(markets) + (since_date,)))
+    out: Dict[Tuple[str, str], List[str]] = {}
+    for r in rows:
+        out.setdefault((r["market"], r["code"]), []).append(str(r.get("plan_text") or ""))
+    return out
+
+
+def dividend_cached_codes(market: str, start_year: int) -> Set[str]:
+    """该市场已有分红缓存（含"查过但窗口内无分红"的 year=0 哨兵）的代码集合，供断点续跑。"""
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, """
+            SELECT DISTINCT code FROM dividend_history
+             WHERE market=%s AND (`year` >= %s OR `year` = 0)""", (market, int(start_year))))
+    return {r["code"] for r in rows}
+
+
+def mark_dividend_scanned(codes: List[str], market: str, fetched_at: str) -> int:
+    """给「查过但窗口内无现金分红」的个股留一条 year=0 的哨兵记录，避免每天重复拉。"""
+    rows = [{"code": c, "market": market, "year": 0, "ex_date": "1970-01-01",
+             "year_basis": "none", "dps": None, "source": "no_dividend",
+             "fetched_at": fetched_at} for c in codes]
+    return upsert_dividend_history(rows)
+
+
+def save_value_screen_run(run: Dict[str, Any]) -> None:
+    with get_conn() as conn:
+        _exec(conn, """INSERT INTO value_screen_runs
+            (run_id, trade_date, markets, params_json, stage_json, status, started_at)
+            VALUES (%s,%s,%s,%s,%s,%s,NOW())
+            ON DUPLICATE KEY UPDATE
+                trade_date=VALUES(trade_date), markets=VALUES(markets),
+                params_json=VALUES(params_json), status=VALUES(status)""",
+              (run["run_id"], run["trade_date"], run.get("markets"),
+               json.dumps(run.get("params") or {}, ensure_ascii=False),
+               json.dumps(run.get("stage") or {}, ensure_ascii=False),
+               run.get("status") or "running"))
+
+
+def finish_value_screen_run(run_id: str, status: str,
+                            stage: Optional[Dict] = None, error: str = "") -> None:
+    with get_conn() as conn:
+        _exec(conn, """UPDATE value_screen_runs
+                SET status=%s, finished_at=NOW(), stage_json=%s, error=%s
+              WHERE run_id=%s""",
+              (status, json.dumps(stage or {}, ensure_ascii=False), (error or "")[:4000], run_id))
+
+
+def replace_value_screen_items(run_id: str, trade_date: str, market: str,
+                               items: List[Dict[str, Any]]) -> int:
+    """覆盖式写榜单：先删该 (trade_date, 市场区) 旧数据再插，保证重跑幂等。
+
+    `market` 传的是筛选大区（A / HK），而每行的 `market` 必须是交易所级
+    （SH/SZ/BJ/HK）——明细接口按交易所查，写成 "A" 会对不上。
+    """
+    mkts = ("SH", "SZ", "BJ") if market.upper() == "A" else ("HK",)
+    with get_conn() as conn:
+        _exec(conn,
+              f"DELETE FROM value_screen_items WHERE trade_date=%s AND market IN "
+              f"({','.join(['%s'] * len(mkts))})", (trade_date,) + mkts)
+        if not items:
+            return 0
+        params = [(
+            run_id, trade_date, (it.get("market") or market).upper(), it["code"],
+            it.get("name"), it.get("industry"),
+            it.get("group_kind") or "normal", it.get("base_close"), it.get("turnover"),
+            it.get("mcap"), it.get("dps_ttm"), it.get("yield_pct"), it.get("div_years"),
+            it.get("div_year_basis"), it.get("gross_margin_pct"), it.get("roe_pct"),
+            it.get("net_margin_pct"), it.get("gm_rank_pct"), it.get("nm_rank_pct"),
+            it.get("score"), it.get("rank_no"), (it.get("note") or "")[:500],
+        ) for it in items]
+        cur = conn.cursor()
+        cur.executemany("""INSERT INTO value_screen_items
+            (run_id, trade_date, market, code, name, industry, group_kind, base_close,
+             turnover, mcap, dps_ttm, yield_pct, div_years, div_year_basis,
+             gross_margin_pct, roe_pct, net_margin_pct, gm_rank_pct, nm_rank_pct,
+             score, rank_no, note)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            ON DUPLICATE KEY UPDATE
+                name=VALUES(name), industry=VALUES(industry), group_kind=VALUES(group_kind),
+                base_close=VALUES(base_close), turnover=VALUES(turnover), mcap=VALUES(mcap),
+                dps_ttm=VALUES(dps_ttm), yield_pct=VALUES(yield_pct),
+                div_years=VALUES(div_years), div_year_basis=VALUES(div_year_basis),
+                gross_margin_pct=VALUES(gross_margin_pct), roe_pct=VALUES(roe_pct),
+                net_margin_pct=VALUES(net_margin_pct), gm_rank_pct=VALUES(gm_rank_pct),
+                nm_rank_pct=VALUES(nm_rank_pct), score=VALUES(score),
+                rank_no=VALUES(rank_no), note=VALUES(note)""", params)
+    return len(params)
+
+
+def list_value_screen_runs(limit: int = 30) -> List[Dict]:
+    with get_conn() as conn:
+        return _rows(_exec(conn, """
+            SELECT run_id, trade_date, markets, status, started_at, finished_at, error
+              FROM value_screen_runs ORDER BY trade_date DESC, run_id DESC LIMIT %s""",
+                           (int(limit),)))
+
+
+def get_value_screen_run(run_id: str) -> Optional[Dict]:
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, "SELECT * FROM value_screen_runs WHERE run_id=%s", (run_id,)))
+    if not rows:
+        return None
+    r = rows[0]
+    for k in ("params_json", "stage_json"):
+        try:
+            r[k.replace("_json", "")] = json.loads(r.get(k) or "{}")
+        except (ValueError, TypeError):
+            r[k.replace("_json", "")] = {}
+    return r
+
+
+def latest_value_screen_run(market: str = "") -> Optional[Dict]:
+    """最近一期成功运行（可按市场过滤：markets 字段形如 'A,HK'）。"""
+    sql = "SELECT run_id FROM value_screen_runs WHERE status='succeeded'"
+    params: List[Any] = []
+    if market:
+        sql += " AND markets LIKE %s"
+        params.append(f"%{market.upper()}%")
+    sql += " ORDER BY trade_date DESC, run_id DESC LIMIT 1"
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, sql, tuple(params)))
+    return get_value_screen_run(rows[0]["run_id"]) if rows else None
+
+
+def _vsi_clause(run_id: str = "", trade_date: str = "", market: str = "",
+                group_kind: str = "") -> Tuple[str, List[Any]]:
+    conds, params = [], []
+    if run_id:
+        conds.append("run_id=%s"); params.append(run_id)
+    if trade_date:
+        conds.append("trade_date=%s"); params.append(trade_date)
+    if market:
+        if market.upper() == "A":      # 榜单按 A/HK 两大区展示，A 展开为三个交易所
+            conds.append("market IN ('SH','SZ','BJ')")
+        else:
+            conds.append("market=%s"); params.append(market.upper())
+    if group_kind:
+        conds.append("group_kind=%s"); params.append(group_kind)
+    where = (" WHERE " + " AND ".join(conds)) if conds else ""
+    return where, params
+
+
+_VSI_SORTABLE = {
+    "rank_no", "market", "code", "name", "industry", "group_kind", "base_close",
+    "yield_pct", "dps_ttm", "div_years", "gross_margin_pct", "roe_pct",
+    "net_margin_pct", "gm_rank_pct", "nm_rank_pct", "score", "turnover", "mcap",
+}
+
+
+def list_value_screen_items(run_id: str = "", trade_date: str = "", market: str = "",
+                            group_kind: str = "", limit: int = 500,
+                            offset: int = 0, sort_by: str = "",
+                            sort_dir: str = "") -> List[Dict]:
+    where, params = _vsi_clause(run_id, trade_date, market, group_kind)
+    if sort_by in _VSI_SORTABLE and sort_dir in ("asc", "desc"):
+        # 空值统一排最后：MySQL 的 NULL 在 ASC 时排最前，用 IS NULL 先分组
+        dir_sql = "ASC" if sort_dir == "asc" else "DESC"
+        order = f"({sort_by} IS NULL), {sort_by} {dir_sql}, market, group_kind, rank_no"
+    else:
+        order = "market, group_kind, rank_no"
+    with get_conn() as conn:
+        return _rows(_exec(conn, f"""
+            SELECT * FROM value_screen_items{where}
+             ORDER BY {order} LIMIT %s OFFSET %s""",
+                           tuple(params) + (int(limit), int(offset))))
+
+
+def count_value_screen_items(run_id: str = "", trade_date: str = "", market: str = "",
+                             group_kind: str = "") -> int:
+    where, params = _vsi_clause(run_id, trade_date, market, group_kind)
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, f"SELECT COUNT(*) n FROM value_screen_items{where}",
+                           tuple(params)))
+    return int(rows[0]["n"]) if rows else 0
+
+
+def get_value_screen_item(run_id: str, market: str, code: str) -> Optional[Dict]:
+    with get_conn() as conn:
+        rows = _rows(_exec(conn, """SELECT * FROM value_screen_items
+            WHERE run_id=%s AND market=%s AND code=%s""", (run_id, market, code)))
+    return rows[0] if rows else None
+
+
+def dividend_history_of(code: str, market: str, limit: int = 40) -> List[Dict]:
+    """单只分红年表（命中理由抽屉用）。"""
+    with get_conn() as conn:
+        return _rows(_exec(conn, """
+            SELECT `year`, year_basis, ex_date, dps, dps_hkd, currency, plan_text, progress, source
+              FROM dividend_history
+             WHERE code=%s AND market=%s AND `year` > 0
+             ORDER BY `year` DESC, ex_date DESC LIMIT %s""", (code, market, int(limit))))

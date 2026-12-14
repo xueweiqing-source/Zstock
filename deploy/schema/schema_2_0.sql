@@ -462,6 +462,73 @@ CREATE TABLE IF NOT EXISTS users (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
+-- ---------------------------------------------------------------------------
+-- 烟蒂股每日筛选（docs/需求-烟蒂股每日筛选.md）
+-- ---------------------------------------------------------------------------
+
+-- 分红历史缓存：港股无批量分红接口，必须本地缓存（冷启动回填 + 每日增量）
+-- year 口径：A 股 = 除权除息日所在自然年；港股 = ASSIGN_PERIOD 财报年度
+CREATE TABLE IF NOT EXISTS dividend_history (
+    code        VARCHAR(16)   NOT NULL,
+    market      VARCHAR(8)    NOT NULL,
+    ex_date     DATE          NOT NULL DEFAULT '1970-01-01',
+    year        SMALLINT      NOT NULL,
+    year_basis  VARCHAR(16)   NOT NULL DEFAULT 'ex_date' COMMENT 'ex_date / assign_period',
+    dps         DECIMAL(18,6) DEFAULT NULL COMMENT '每股现金分红（本币）',
+    dps_hkd     DECIMAL(18,6) DEFAULT NULL COMMENT '港股港元口径',
+    currency    VARCHAR(8)    DEFAULT NULL,
+    plan_text   VARCHAR(255)  DEFAULT NULL,
+    progress    VARCHAR(32)   DEFAULT NULL,
+    source      VARCHAR(32)   DEFAULT NULL,
+    fetched_at  DATETIME      DEFAULT NULL,
+    PRIMARY KEY (code, market, year, ex_date),
+    KEY idx_dh_year (market, year)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 每期筛选运行记录（trade_date = 定价基准日，22:30 收盘后运行即当日）
+CREATE TABLE IF NOT EXISTS value_screen_runs (
+    run_id       VARCHAR(32)  NOT NULL,
+    trade_date   DATE         NOT NULL,
+    markets      VARCHAR(32)  DEFAULT NULL,
+    params_json  TEXT         DEFAULT NULL COMMENT '本次生效阈值/权重',
+    stage_json   TEXT         DEFAULT NULL COMMENT '各阶段进入/淘汰数与耗时',
+    status       VARCHAR(16)  DEFAULT NULL COMMENT 'running/succeeded/failed/skipped',
+    started_at   DATETIME     DEFAULT NULL,
+    finished_at  DATETIME     DEFAULT NULL,
+    error        TEXT         DEFAULT NULL,
+    PRIMARY KEY (run_id),
+    KEY idx_vsr_date (trade_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 榜单明细：全部达标股入库，不截断；rank_no 仅用于排序展示
+CREATE TABLE IF NOT EXISTS value_screen_items (
+    run_id           VARCHAR(32)   NOT NULL,
+    trade_date       DATE          NOT NULL,
+    market           VARCHAR(8)    NOT NULL,
+    code             VARCHAR(16)   NOT NULL,
+    name             VARCHAR(64)   DEFAULT NULL,
+    industry         VARCHAR(64)   DEFAULT NULL,
+    group_kind       VARCHAR(16)   DEFAULT 'normal' COMMENT 'normal / financial',
+    base_close       DECIMAL(18,4) DEFAULT NULL COMMENT '定价基准：当日收盘价',
+    turnover         DECIMAL(20,2) DEFAULT NULL COMMENT '当日成交额',
+    mcap             DECIMAL(20,2) DEFAULT NULL,
+    dps_ttm          DECIMAL(18,6) DEFAULT NULL,
+    yield_pct        DECIMAL(8,3)  DEFAULT NULL,
+    div_years        SMALLINT      DEFAULT NULL COMMENT '连续分红年数',
+    div_year_basis   VARCHAR(16)   DEFAULT NULL,
+    gross_margin_pct DECIMAL(8,3)  DEFAULT NULL COMMENT '金融分组为 NULL',
+    roe_pct          DECIMAL(8,3)  DEFAULT NULL COMMENT '金融分组判定用',
+    net_margin_pct   DECIMAL(8,3)  DEFAULT NULL,
+    gm_rank_pct      DECIMAL(8,3)  DEFAULT NULL COMMENT '毛利率或 ROE 的组内分位',
+    nm_rank_pct      DECIMAL(8,3)  DEFAULT NULL,
+    score            DECIMAL(8,3)  DEFAULT NULL,
+    rank_no          INT           DEFAULT NULL,
+    note             VARCHAR(500)  DEFAULT NULL COMMENT '降级/缺口/口径说明',
+    PRIMARY KEY (run_id, market, code),
+    KEY idx_vsi_rank (trade_date, market, group_kind, rank_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
 -- @section: alter_columns
 
 

@@ -62,6 +62,11 @@ module.exports = {
       });
 
       console.log(`[vue-precompile] 预编译模板 ${count} 处，失败 ${failed} 处`);
+      // 预编译产物是 `})(Vue)`，要求模块内有 Vue 命名空间绑定；缺失时 bundle 会
+      // 在页面加载即抛 "Vue is not defined" 导致整页空白，必须在构建期拦下。
+      if (count && !/import\s+\*\s+as\s+Vue\s+from\s+['"]vue['"]/.test(src)) {
+        throw new Error(`${path.relative(SRC_DIR, abs)} 含 template 但缺少 import * as Vue from 'vue'`);
+      }
       return { contents: src, loader: 'js' };
     });
   },

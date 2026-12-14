@@ -2,6 +2,73 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 思路记录变更。
 
+## [烟蒂股筛选改为手动触发] - 2026-12-13
+
+- **取消每日定时重跑**：移除调度器 `JOBS` 中的 `sched_value_screen`、`config.py` 的
+  `sched_value_screen` 时刻与 `SCHEDULE_LABELS` 条目；设置页不再出现「烟蒂股筛选时刻」。
+- **只保留手动触发**：页面「立即重跑」（`POST /api/value-screen/refresh`，web 进程后台线程）
+  与 `python deploy/value_screen.py` 运维执行不变；`task_logs`/当期榜单落库口径不变。
+- **页面文案**：去掉「每日 22:30 定时…」「定时任务 … 自动运行」等描述。
+
+## [烟蒂股每日筛选（定时任务）] - 2026-12-12
+
+「价值投资分析」从单只手动分析扩展为**每日全市场筛选**：需求见
+`docs/需求-烟蒂股每日筛选.md`（v0.3，含 7 项口径决策与验收标准）。
+
+- **口径**：A 股/港股中同时满足 ① 连续现金分红 ≥ 10 年（A 股按除权除息日年度、
+  港股按 `ASSIGN_PERIOD` 财报年度）② 股息率 > 3%（TTM 每股分红 ÷ 当日收盘价）
+  ③ 盈利质量同行前 1/3（一般行业用毛利率+净利率，金融分组用加权 ROE+净利率；
+  同行样本 < 5 只降级为中位数门槛）。达标股**全部入榜不截断**，综合分
+  = 股息率 0.4 + 连续年数 0.2 + 毛利率/ROE 0.2 + 净利率 0.2。
+- **调度**：新增 `sched_value_screen`（默认 **22:30**，收盘后 + LLM 折扣时段），
+  注册进 `services/scheduler.py` 的容器内调度（非交易日自动 `skipped`，幂等不重入）。
+- **数据层**（`services/value_screen.py`）：只用生产机可达的
+  `datacenter-web` / `datacenter.eastmoney.com/securities` / `push2delay2`（clist）；
+  A 股分红与年报走批量报表（实测 **79s** 跑完 5,933 只、入榜 111 只）；
+  港股无批量接口 → 逐只抓 + `dividend_history` 本地缓存，支持断点续跑冷启动回填。
+- **落库**：新增 `dividend_history` / `value_screen_runs` / `value_screen_items`
+  三张表（`deploy/schema/schema_2_0.sql`），榜单按 (交易日, 市场区) 覆盖式写入，重跑幂等。
+- **接口**（`app/blueprints/value_screen.py`）：`latest` / `runs` / `run/<id>` / `item` /
+  `refresh`（后台线程 + 跨进程并发保护）/ `export`（CSV，带 BOM）。
+- **前端**：`#/value` 改为双 Tab——「烟蒂股榜单」（默认，含口径说明、历史期次、
+  分组筛选、分页、明细抽屉与分红流水、一键转深度分析、CSV 导出）+「单只深度分析」。
+- **实测修正**（生产机 36.151.142.130）：东财报表 `sortColumns` 只有部分报表接受——
+  分红报表带上排序字段会整页返回空；港股派息文本需按「相当于港币 → 派港币/港元 →
+  纯派息」优先级折算，只有人民币/美元且无港元折算的如实跳过；港股财务改用
+  `RPT_HKF10_FN_MAININDICATOR`（`GMAININDICATOR` 不含银行/保险），并用 `ORG_TYPE`
+  校正金融分组。
+- **连续年数不被窗口截断**：门槛仍只回看 11 年，但连续分红年数改为从 `dividend_history`
+  按 `window_start - 25` 回推（否则入选股全被压成 11 年，年数分位失效）；A 股需一次性
+  `python deploy/value_screen.py --backfill-dividend-a 1990` 宽窗回填（约 10 万行，分批写库），
+  每日增量请求量不变。
+- **小样本降级加绝对下限**：同行样本不足降级为中位数门槛时，另需 ROE≥6% 且净利率≥5%，
+  不达标计入 `dropped_peer.degraded_floor`（此前港股放进了 ROE 1.3% 的弱盈利股）。
+- **特别分红标注**：TTM 分红 > 上一完整年度 2 倍、或方案明示「特别股息」的，
+  备注标「股息率需复核」，榜单名称旁显示「待核」标签；A 股名称对齐空格入库前清掉。
+- **报表翻页防截断**：东财报表单页超时会导致分红表被静默截断（实测 A 股入榜 111 → 0
+  仍报成功）；现每页重试 3 次，仍失败或页数对不上则整市场记为 failed，不覆盖既有榜单。
+
+- **榜单列排序**：表头点击三态排序（升序 → 降序 → 取消），`sort_by`/`sort_dir` 走
+  服务端白名单字段全量排序后再分页（空值排最后），排序变更回到第 1 页。
+
+## [价值投资分析（凡人资本分析技能）] - 2026-12-11
+
+新增侧栏菜单「价值投资分析」（`#/value`），把「凡人资本分析」Skill 落到 Web 端：
+
+- **数据层**（`services/value_analysis.py`）：东财 F10 近 10 年年报（利润表/资产负债表/现金流量表）
+  + 主要指标 + 分红方案 + 主营构成；按 5 年一批规避单次报告期上限；K 线用后复权
+  （前复权长周期大额分红会出现负价，位置分位/回撤失真）。港股/美股 F10 接口不可直连，
+  仅行情/K 线，财务表缺口如实标注、不估算。
+- **分析层**：提示词原样取自仓库内 `skills/凡人资本分析`（SKILL.md + references，约 3.9 万字符）；
+  LLM 走既有 OpenAI 兼容配置（`llm.chat_markdown`，超时 140s，kind=`value_analysis` 计入调用统计）；
+  未配置/失败时降级为确定性「数据底稿」Markdown（六张表仍可见）。
+- **接口**（`app/blueprints/value_analysis.py`）：`GET /api/value-analysis/meta`、
+  `POST /api/value-analysis/analyze`（登录 + CSRF，代码格式按市场校验）。
+- **前端**（`build/src/pages/value-analysis.js`）：代码/名称远程搜索（stock_master）、
+  市场切换、耗时计时、数据缺口提示、`marked + DOMPurify` 渲染 Markdown、复制/下载。
+- **技能分发**：已安装至 Qoder 用户级技能目录，并在仓库内保留两份：
+  `skills/凡人资本分析/`（后端提示词 + Dockerfile COPY）与 `.qoder/skills/凡人资本分析/`（项目级 Skill）。
+
 ## [2.0.0-M5 整改收口] - 2026-12-11
 
 对照 PRD 在真实环境（Docker + MySQL 8 + 生产库 + 真实数据源）做了一轮实现度评估，

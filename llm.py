@@ -85,7 +85,7 @@ def mark_used(kind: str) -> None:
 
 
 def _chat(messages: List[dict], temperature: float = 0.3, max_tokens: int = 1600,
-          kind: str = "market_narrative") -> Optional[str]:
+          kind: str = "market_narrative", timeout: int = 90) -> Optional[str]:
     """调用 OpenAI 兼容 chat/completions，并记录真实耗时与成败（§9.1）"""
     global _LAST_ERROR
     if not llm_enabled():
@@ -109,7 +109,7 @@ def _chat(messages: List[dict], temperature: float = 0.3, max_tokens: int = 1600
                 "temperature": temperature,
                 "max_tokens": max_tokens,
             },
-            timeout=90,
+            timeout=timeout,
         )
         status = resp.status_code
         resp.raise_for_status()
@@ -137,6 +137,18 @@ def _extract_json(text: str) -> Optional[dict]:
         return json.loads(m.group(0))
     except json.JSONDecodeError:
         return None
+
+
+def chat_markdown(messages: List[dict], *, max_tokens: int = 6000,
+                  temperature: float = 0.3, timeout: int = 140,
+                  kind: str = "value_analysis") -> Optional[str]:
+    """自由文本（Markdown）调用：供价值投资分析等长报告场景使用。
+
+    与 market/stock 研判的 JSON 约束不同，这里不解析结构，原样返回模型文本；
+    失败返回 None，由调用方降级为确定性数据底稿。
+    """
+    return _chat(messages, temperature=temperature, max_tokens=max_tokens,
+                 kind=kind, timeout=timeout)
 
 
 # ============================================================

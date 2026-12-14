@@ -58,6 +58,7 @@ JOBS: List[Dict[str, Any]] = [
      "argv": ["deploy/backfill_klines.py", "--auto"], "timeout": 7200, "desc": "K 线回补"},
     {"key": "sched_pipeline", "log_name": "pipeline", "weekly": False,
      "argv": ["run_pipeline.py"], "timeout": 7200, "desc": "分析流水线"},
+    # 烟蒂股筛选（deploy/value_screen.py）不进调度：2026-12-13 起只由页面「立即重跑」手动触发
 ]
 
 _running: Dict[str, bool] = {}

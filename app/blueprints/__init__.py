@@ -20,6 +20,9 @@ _BLUEPRINT_MODULES = [
     "backtest",
     "indicators",
     "settings",
+    "value_analysis",
+    "value_screen",
+    "masters",
     "system",
 ]
 

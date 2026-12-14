@@ -1,0 +1,902 @@
+{
+ "key": "berkshire",
+ "name": "巴菲特（伯克希尔）",
+ "vehicle": "Berkshire Hathaway · 13F 美股 + 非 13F",
+ "mode": "13f",
+ "ccy": "USD",
+ "asof": "2026-09-30",
+ "quote_date": "2026-12-11",
+ "notice": "主表仅含 SEC 13F 美股多头（季报滞后约 45 天），当前金额 = 13F 股数 × 最新收盘价，总盈亏为估算；日本五大商社、现金与短期国债、优先股/权证等非 13F 资产见下方专表；比亚迪 H 股已于 2025 年全部清仓，列入历史。",
+ "foot": "金额与比重：仅按 13F 美股持仓计算；日本五大商社、现金与短债、优先股/权证等非 13F 资产见下方专表。首次买入：1964/1988/2000/2011/2015 等为公开披露日期，其余取 13F 首次出现季度（EDGAR 2016Q4 起可检索）近似；标「估」者表示成本口径为估算。总盈亏：按成本价口径折算的估算值，不含已实现收益、分红与拆股误差；「未上市」标的按 13F 申报值列示。最近变动取 13F 可检索历史（2016Q4 起）中最后一次股数变化。",
+ "total": 297626899382.82,
+ "items": [
+  {
+   "name": "苹果",
+   "ticker": "AAPL",
+   "en": "APPLE INC",
+   "cls": "COM",
+   "shares": 227917808,
+   "px": 338.65,
+   "value": 77184365679.2,
+   "weight": 25.933262698786603,
+   "first_buy": "2016Q1",
+   "first_est": false,
+   "cost_px": 30.79,
+   "pnl_pct": 999.8700876908085,
+   "p3_px": 193.18,
+   "p3_pct": 75.30282637954238,
+   "change": {
+    "q": "2025Q4",
+    "type": "减仓",
+    "delta_pct": -4.321748267024012
+   },
+   "note": "公开披露：$31.1B / 约 10.1 亿股（拆股后）",
+   "est": false,
+   "unlisted": false
+  },
+  {
+   "name": "美国运通",
+   "ticker": "AXP",
+   "en": "AMERICAN EXPRESS CO",
+   "cls": "COM",
+   "shares": 151610700,
+   "px": 300.52,
+   "value": 45562047564.0,
+   "weight": 15.308444115259961,
+   "first_buy": "1964",
+   "first_est": false,
+   "cost_px": 8.4855,
+   "pnl_pct": 3441.570915090448,
+   "p3_px": 168.39,
+   "p3_pct": 78.4666547894768,
+   "change": null,
+   "note": "公开披露：$1.287B / 1.516 亿股（拆股折算）",
+   "est": false,
+   "unlisted": false
+  },
+  {
+   "name": "可口可乐",
+   "ticker": "KO",
+   "en": "COCA COLA CO",
+   "cls": "COM",
+   "shares": 400000000,
+   "px": 94.18,
+   "value": 37672000000.0,
+   "weight": 12.657458071874316,
+   "first_buy": "1988",
+   "first_est": false,
+   "cost_px": 3.2475,
+   "pnl_pct": 2800.0769822940724,
+   "p3_px": 59.04,
+   "p3_pct": 59.51897018970192,
+   "change": null,
+   "note": "公开披露：$1.299B / 4 亿股（拆股折算）",
+   "est": false,
+   "unlisted": false
+  },
+  {
+   "name": "谷歌-A",
+   "ticker": "GOOGL",
+   "en": "ALPHABET INC",
+   "cls": "CAP STK CL A",
+   "shares": 78791167,
+   "px": 268.85,
+   "value": 21183005247.95,
+   "weight": 7.117301995174685,
+   "first_buy": "2025Q3",
+   "first_est": false,
+   "cost_px": 243.1,
+   "pnl_pct": 10.592348827642956,
+   "p3_px": 133.29,
+   "p3_pct": 101.70305349238507,
+   "change": {
+    "q": "2026Q2",
+    "type": "加仓",
+    "delta_pct": 45.23771498651479
+   },
+   "note": "成本按首次 13F 披露季收盘价估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "美国银行",
+   "ticker": "BAC",
+   "en": "BANK OF AMER CORP",
+   "cls": "COM",
+   "shares": 455860908,
+   "px": 45.33,
+   "value": 20664174959.64,
+   "weight": 6.9429796172626475,
+   "first_buy": "2011",
+   "first_est": false,
+   "cost_px": 14.15,
+   "pnl_pct": 220.35335689045934,
+   "p3_px": 30.85,
+   "p3_pct": 46.936790923824944,
+   "change": {
+    "q": "2026Q3",
+    "type": "减仓",
+    "delta_pct": -5.695789799962666
+   },
+   "note": "2011 年优先股+权证，普通股成本约 $14.6B",
+   "est": false,
+   "unlisted": false
+  },
+  {
+   "name": "雪佛龙",
+   "ticker": "CVX",
+   "en": "CHEVRON CORPORATION",
+   "cls": "COM",
+   "shares": 84375856,
+   "px": 198.47,
+   "value": 16746076140.32,
+   "weight": 5.62653314436492,
+   "first_buy": "2020Q4",
+   "first_est": false,
+   "cost_px": 84.45,
+   "pnl_pct": 135.01480165778565,
+   "p3_px": 144.35,
+   "p3_pct": 37.49220644267406,
+   "change": {
+    "q": "2026Q1",
+    "type": "减仓",
+    "delta_pct": -35.1734677402861
+   },
+   "note": "成本按首次 13F 披露季收盘价估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "西方石油",
+   "ticker": "OXY",
+   "en": "OCCIDENTAL PETE CORP",
+   "cls": "COM",
+   "shares": 264941431,
+   "px": 50.11,
+   "value": 13276215107.41,
+   "weight": 4.46069059447936,
+   "first_buy": "2019Q3",
+   "first_est": false,
+   "cost_px": 44.47,
+   "pnl_pct": 12.682707443220151,
+   "p3_px": 57.06,
+   "p3_pct": -12.180161233788999,
+   "change": {
+    "q": "2025Q2",
+    "type": "加仓",
+    "delta_pct": 0.28882639896535983
+   },
+   "note": "成本按首次 13F 披露季收盘价估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "安达保险",
+   "ticker": "CB",
+   "en": "CHUBB LIMITED",
+   "cls": "COM",
+   "shares": 34249183,
+   "px": 356.23,
+   "value": 12200586460.09,
+   "weight": 4.099288903452608,
+   "first_buy": "2024Q1",
+   "first_est": false,
+   "cost_px": 259.13,
+   "pnl_pct": 37.4715393817775,
+   "p3_px": 224.47,
+   "p3_pct": 58.69826702900166,
+   "change": {
+    "q": "2025Q4",
+    "type": "加仓",
+    "delta_pct": 9.307432332696996
+   },
+   "note": "成本按首次 13F 披露季收盘价估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "穆迪",
+   "ticker": "MCO",
+   "en": "MOODYS CORP",
+   "cls": "COM",
+   "shares": 24669778,
+   "px": 474.99,
+   "value": 11717897852.22,
+   "weight": 3.93710980980518,
+   "first_buy": "2000",
+   "first_est": false,
+   "cost_px": 10.44,
+   "pnl_pct": 4449.712643678161,
+   "p3_px": 377.59,
+   "p3_pct": 25.795174660345886,
+   "change": null,
+   "note": "约 $499M / 2400 万股（拆股折算）",
+   "est": false,
+   "unlisted": false
+  },
+  {
+   "name": "卡夫亨氏",
+   "ticker": "KHC",
+   "en": "KRAFT HEINZ CO",
+   "cls": "COM",
+   "shares": 325634818,
+   "px": 24.57,
+   "value": 8000847478.26,
+   "weight": 2.6882138324362206,
+   "first_buy": "2015",
+   "first_est": false,
+   "cost_px": 30.03,
+   "pnl_pct": -18.181818181818183,
+   "p3_px": 36.78,
+   "p3_pct": -33.1973898858075,
+   "change": null,
+   "note": "卡夫亨氏合并时持有，成本约 $9.78B / 3.26 亿股",
+   "est": false,
+   "unlisted": false
+  },
+  {
+   "name": "谷歌-C",
+   "ticker": "GOOG",
+   "en": "ALPHABET INC",
+   "cls": "CAP STK CL C",
+   "shares": 27188433,
+   "px": 264.8,
+   "value": 7199497058.400001,
+   "weight": 2.41896719460821,
+   "first_buy": "2026Q1",
+   "first_est": false,
+   "cost_px": 286.86,
+   "pnl_pct": -7.690162448581189,
+   "p3_px": 134.7,
+   "p3_pct": 96.58500371195251,
+   "change": {
+    "q": "2026Q2",
+    "type": "加仓",
+    "delta_pct": 658.3487461700345
+   },
+   "note": "新披露持仓，成本按披露季收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "达美航空",
+   "ticker": "DAL",
+   "en": "DELTA AIR LINES INC",
+   "cls": "COM NEW",
+   "shares": 64450000,
+   "px": 85.58,
+   "value": 5515631000.0,
+   "weight": 1.8532031249317853,
+   "first_buy": "2016Q4",
+   "first_est": false,
+   "cost_px": 49.19,
+   "pnl_pct": 73.97845090465542,
+   "p3_px": 40.51,
+   "p3_pct": 111.25647988151076,
+   "change": {
+    "q": "2026Q3",
+    "type": "加仓",
+    "delta_pct": 12.43893928820656
+   },
+   "note": "13F 首次披露于 2016Q4（已持有），成本按该季收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "德维特",
+   "ticker": "DVA",
+   "en": "DAVITA INC",
+   "cls": "COM",
+   "shares": 28697229,
+   "px": 160.51,
+   "value": 4606192226.79,
+   "weight": 1.5476397584834312,
+   "first_buy": "2011",
+   "first_est": false,
+   "cost_px": 64.2,
+   "pnl_pct": 150.01557632398752,
+   "p3_px": 106.97,
+   "p3_pct": 50.0514162849397,
+   "change": {
+    "q": "2026Q3",
+    "type": "减仓",
+    "delta_pct": -0.6335826724799671
+   },
+   "note": "2016Q4 已持有，成本按该季收盘价估算",
+   "est": false,
+   "unlisted": false
+  },
+  {
+   "name": "天狼星XM",
+   "ticker": "SIRI",
+   "en": "SIRIUSXM HOLDINGS INC",
+   "cls": "COMMON STOCK",
+   "shares": 124807117,
+   "px": 31.86,
+   "value": 3976354747.62,
+   "weight": 1.3360199484205386,
+   "first_buy": "2024Q3",
+   "first_est": false,
+   "cost_px": 23.65,
+   "pnl_pct": 34.71458773784356,
+   "p3_px": 5.02,
+   "p3_pct": 534.6613545816733,
+   "change": {
+    "q": "2025Q3",
+    "type": "加仓",
+    "delta_pct": 4.19983630872023
+   },
+   "note": "成本按首次 13F 披露季收盘价估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "克罗格",
+   "ticker": "KR",
+   "en": "KROGER CO",
+   "cls": "COM",
+   "shares": 35000000,
+   "px": 66.92,
+   "value": 2342200000.0,
+   "weight": 0.7869584385204933,
+   "first_buy": "2019Q4",
+   "first_est": false,
+   "cost_px": 28.99,
+   "pnl_pct": 130.83822007588827,
+   "p3_px": 45.09,
+   "p3_pct": 48.414282546019066,
+   "change": {
+    "q": "2026Q3",
+    "type": "减仓",
+    "delta_pct": -10.256410256410255
+   },
+   "note": "成本按首次 13F 披露季收盘价估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "莱纳",
+   "ticker": "LEN",
+   "en": "LENNAR CORP",
+   "cls": "CL A",
+   "shares": 26034436,
+   "px": 75.91,
+   "value": 1976274036.76,
+   "weight": 0.6640105584737604,
+   "first_buy": "2025Q1",
+   "first_est": false,
+   "cost_px": 114.78,
+   "pnl_pct": -33.86478480571529,
+   "p3_px": 139.64,
+   "p3_pct": -45.638785448295614,
+   "change": {
+    "q": "2026Q3",
+    "type": "加仓",
+    "delta_pct": 98.55819299664323
+   },
+   "note": "成本按首次 13F 披露季收盘价估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "威瑞信",
+   "ticker": "VRSN",
+   "en": "VERISIGN INC",
+   "cls": "COM",
+   "shares": 5922136,
+   "px": 324.75,
+   "value": 1923213666.0,
+   "weight": 0.6461827442304814,
+   "first_buy": "2012",
+   "first_est": false,
+   "cost_px": 76.07,
+   "pnl_pct": 326.909425529118,
+   "p3_px": 213.99,
+   "p3_pct": 51.759428010654695,
+   "change": {
+    "q": "2026Q3",
+    "type": "减仓",
+    "delta_pct": -34.12441545382141
+   },
+   "note": "2016Q4 已持有，成本按该季收盘价估算",
+   "est": false,
+   "unlisted": false
+  },
+  {
+   "name": "自由现场-C",
+   "ticker": "LLYVK",
+   "en": "LIBERTY LIVE HOLDINGS INC",
+   "cls": "COM SHS SER C",
+   "shares": 10587143,
+   "px": 114.33,
+   "value": 1210428059.19,
+   "weight": 0.40669309854049773,
+   "first_buy": "2025Q4",
+   "first_est": false,
+   "cost_px": 83.16,
+   "pnl_pct": 37.48196248196248,
+   "p3_px": 34.65,
+   "p3_pct": 229.95670995671,
+   "change": {
+    "q": "2026Q1",
+    "type": "减仓",
+    "delta_pct": -3.027370056644917
+   },
+   "note": "新披露持仓，成本按披露季收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "纽约时报",
+   "ticker": "NYT",
+   "en": "NEW YORK TIMES CO MTN BE",
+   "cls": "CL A",
+   "shares": 15700000,
+   "px": 73.87,
+   "value": 1159759000.0,
+   "weight": 0.38966874378792965,
+   "first_buy": "2025Q4",
+   "first_est": false,
+   "cost_px": 69.42,
+   "pnl_pct": 6.410256410256414,
+   "p3_px": 46.52,
+   "p3_pct": 58.79191745485812,
+   "change": {
+    "q": "2026Q2",
+    "type": "加仓",
+    "delta_pct": 3.654070056286801
+   },
+   "note": "新披露持仓，成本按披露季收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "Ally金融",
+   "ticker": "ALLY",
+   "en": "ALLY FINL INC",
+   "cls": "COM",
+   "shares": 27000000,
+   "px": 36.05,
+   "value": 973349999.9999999,
+   "weight": 0.32703697213471183,
+   "first_buy": "2022Q1",
+   "first_est": false,
+   "cost_px": 43.48,
+   "pnl_pct": -17.088316467341308,
+   "p3_px": 30.02,
+   "p3_pct": 20.08660892738174,
+   "change": {
+    "q": "2026Q2",
+    "type": "减仓",
+    "delta_pct": -6.896551724137931
+   },
+   "note": "成本按首次 13F 披露季收盘价估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "Bending Spoons",
+   "ticker": null,
+   "en": "BENDING SPOONS SPA",
+   "cls": "COM SHS",
+   "shares": 20689655,
+   "px": null,
+   "value": 689379305,
+   "weight": 0.23162533575746858,
+   "first_buy": "2026Q3",
+   "first_est": false,
+   "cost_px": null,
+   "pnl_pct": null,
+   "p3_px": null,
+   "p3_pct": null,
+   "change": {
+    "q": "2026Q3",
+    "type": "新增",
+    "delta_pct": null
+   },
+   "note": "成本按首次 13F 披露季收盘价估算",
+   "est": false,
+   "unlisted": true
+  },
+  {
+   "name": "自由现场-A",
+   "ticker": "LLYVA",
+   "en": "LIBERTY LIVE HOLDINGS INC",
+   "cls": "COM SER A",
+   "shares": 4986588,
+   "px": 113.03,
+   "value": 563634041.64,
+   "weight": 0.18937604188626467,
+   "first_buy": "2025Q4",
+   "first_est": false,
+   "cost_px": 81.5,
+   "pnl_pct": 38.68711656441718,
+   "p3_px": 33.26,
+   "p3_pct": 239.8376428141913,
+   "change": {
+    "q": "2025Q4",
+    "type": "新增",
+    "delta_pct": null
+   },
+   "note": "新披露持仓，成本按披露季收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "路易斯安那太平洋",
+   "ticker": "LPX",
+   "en": "LOUISIANA PAC CORP",
+   "cls": "COM",
+   "shares": 5664793,
+   "px": 76.87,
+   "value": 435452637.91,
+   "weight": 0.14630822644491648,
+   "first_buy": "2022Q3",
+   "first_est": false,
+   "cost_px": 51.19,
+   "pnl_pct": 50.166048056261005,
+   "p3_px": 63.01,
+   "p3_pct": 21.996508490715772,
+   "change": {
+    "q": "2024Q4",
+    "type": "减仓",
+    "delta_pct": -5.029512340160002
+   },
+   "note": "成本按首次 13F 披露季收盘价估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "纽柯",
+   "ticker": "NUE",
+   "en": "NUCOR CORP",
+   "cls": "COM",
+   "shares": 1580776,
+   "px": 251.41,
+   "value": 397422894.15999997,
+   "weight": 0.13353056964411614,
+   "first_buy": "2025Q1",
+   "first_est": false,
+   "cost_px": 120.34,
+   "pnl_pct": 108.9164035233505,
+   "p3_px": 164.58,
+   "p3_pct": 52.758536881759625,
+   "change": {
+    "q": "2026Q3",
+    "type": "减仓",
+    "delta_pct": -14.909202089406982
+   },
+   "note": "成本按首次 13F 披露季收盘价估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "第一资本",
+   "ticker": "COF",
+   "en": "CAPITAL ONE FINL CORP",
+   "cls": "COM",
+   "shares": 1150000,
+   "px": 169.67,
+   "value": 195120500.0,
+   "weight": 0.0655587584336683,
+   "first_buy": "2023Q1",
+   "first_est": false,
+   "cost_px": 96.16,
+   "pnl_pct": 76.44550748752079,
+   "p3_px": 118.81,
+   "p3_pct": 42.80784445753723,
+   "change": {
+    "q": "2026Q3",
+    "type": "减仓",
+    "delta_pct": -61.66666666666667
+   },
+   "note": "成本按首次 13F 披露季收盘价估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "梅西百货",
+   "ticker": "M",
+   "en": "MACYS INC",
+   "cls": "COM",
+   "shares": 7538800,
+   "px": 18.41,
+   "value": 138789308.0,
+   "weight": 0.04663197724661421,
+   "first_buy": "2026Q1",
+   "first_est": false,
+   "cost_px": 18.09,
+   "pnl_pct": 1.768933112216696,
+   "p3_px": 20.77,
+   "p3_pct": -11.362542128069327,
+   "change": {
+    "q": "2026Q3",
+    "type": "加仓",
+    "delta_pct": 2.604640046732012
+   },
+   "note": "新披露持仓，成本按披露季收盘估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "NVR房屋",
+   "ticker": "NVR",
+   "en": "NVR INC",
+   "cls": "COM",
+   "shares": 11112,
+   "px": 5318.78,
+   "value": 59102283.36,
+   "weight": 0.019857843320801524,
+   "first_buy": "2023Q2",
+   "first_est": false,
+   "cost_px": 6350.62,
+   "pnl_pct": -16.24786241343365,
+   "p3_px": 6529.1,
+   "p3_pct": -18.537317547594622,
+   "change": {
+    "q": "2023Q2",
+    "type": "新增",
+    "delta_pct": null
+   },
+   "note": "成本按首次 13F 披露季收盘价估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "莱纳-B",
+   "ticker": "LEN.B",
+   "en": "LENNAR CORP",
+   "cls": "CL B",
+   "shares": 553000,
+   "px": 73.41,
+   "value": 40595730.0,
+   "weight": 0.013639805435658589,
+   "first_buy": "2023Q2",
+   "first_est": false,
+   "cost_px": 112.98,
+   "pnl_pct": -35.02389803505046,
+   "p3_px": 129.28,
+   "p3_pct": -43.21627475247525,
+   "change": {
+    "q": "2026Q3",
+    "type": "加仓",
+    "delta_pct": 85.49764018824824
+   },
+   "note": "成本按首次 13F 披露季收盘价估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "杰富瑞",
+   "ticker": "JEF",
+   "en": "JEFFERIES FINANCIAL GROUP IN",
+   "cls": "COM",
+   "shares": 433558,
+   "px": 38.69,
+   "value": 16774359.02,
+   "weight": 0.005636035941235314,
+   "first_buy": "2022Q3",
+   "first_est": false,
+   "cost_px": 29.5,
+   "pnl_pct": 31.15254237288135,
+   "p3_px": 36.75,
+   "p3_pct": 5.278911564625844,
+   "change": {
+    "q": "2022Q3",
+    "type": "新增",
+    "delta_pct": null
+   },
+   "note": "成本按首次 13F 披露季收盘价估算",
+   "est": true,
+   "unlisted": false
+  },
+  {
+   "name": "霍顿房屋",
+   "ticker": "DHI",
+   "en": "D R HORTON INC",
+   "cls": "COM",
+   "shares": 3564,
+   "px": 143.67,
+   "value": 512039.87999999995,
+   "weight": 0.0001720408609106911,
+   "first_buy": "2023Q2",
+   "first_est": false,
+   "cost_px": 121.69,
+   "pnl_pct": 18.062289423946083,
+   "p3_px": 138.9,
+   "p3_pct": 3.434125269978389,
+   "change": {
+    "q": "2026Q2",
+    "type": "新增",
+    "delta_pct": null
+   },
+   "note": "成本按首次 13F 披露季收盘价估算",
+   "est": true,
+   "unlisted": false
+  }
+ ],
+ "summary": {
+  "新增": [
+   {
+    "name": "Bending Spoons",
+    "delta_pct": null
+   }
+  ],
+  "加仓": [
+   {
+    "name": "莱纳",
+    "delta_pct": 98.55819299664323
+   },
+   {
+    "name": "莱纳-B",
+    "delta_pct": 85.49764018824824
+   },
+   {
+    "name": "达美航空",
+    "delta_pct": 12.43893928820656
+   },
+   {
+    "name": "梅西百货",
+    "delta_pct": 2.604640046732012
+   }
+  ],
+  "减仓": [
+   {
+    "name": "德维特",
+    "delta_pct": -0.6335826724799671
+   },
+   {
+    "name": "美国银行",
+    "delta_pct": -5.695789799962666
+   },
+   {
+    "name": "克罗格",
+    "delta_pct": -10.256410256410255
+   },
+   {
+    "name": "纽柯",
+    "delta_pct": -14.909202089406982
+   },
+   {
+    "name": "威瑞信",
+    "delta_pct": -34.12441545382141
+   },
+   {
+    "name": "第一资本",
+    "delta_pct": -61.66666666666667
+   }
+  ],
+  "清仓": []
+ },
+ "change_period": [
+  "2026Q2",
+  "2026Q3"
+ ],
+ "extra": {
+  "non13f": {
+   "asof": "2026-09-30",
+   "quote_date": "2026-12-11",
+   "usdjpy": 161.38,
+   "cash": {
+    "gross": 377400000000.0,
+    "net": 352300000000.0,
+    "weight_all": 52.19652556149443
+   },
+   "japan": {
+    "items": [
+     {
+      "code": "8058.T",
+      "cn": "三菱商事",
+      "en": "Mitsubishi Corp",
+      "stake": 10.2,
+      "px": 5149.0,
+      "mcap_yi_jpy": 173316.6373,
+      "value": 10954453466.7245,
+      "weight_all": 1.5150620307050524
+     },
+     {
+      "code": "8001.T",
+      "cn": "伊藤忠商事",
+      "en": "Itochu Corp",
+      "stake": 10.1,
+      "px": 2244.5,
+      "mcap_yi_jpy": 154831.184,
+      "value": 9690141023.67084,
+      "weight_all": 1.340200566074512
+     },
+     {
+      "code": "8031.T",
+      "cn": "三井物产",
+      "en": "Mitsui & Co",
+      "stake": 10.1,
+      "px": 4548.0,
+      "mcap_yi_jpy": 128581.3442,
+      "value": 8047289480.852646,
+      "weight_all": 1.1129850320298633
+     },
+     {
+      "code": "8053.T",
+      "cn": "住友商事",
+      "en": "Sumitomo Corp",
+      "stake": 10.1,
+      "px": 1575.0,
+      "mcap_yi_jpy": 74427.3979,
+      "value": 4658053778.5971,
+      "weight_all": 0.6442348254408036
+     },
+     {
+      "code": "8002.T",
+      "cn": "丸红",
+      "en": "Marubeni Corp",
+      "stake": 10.1,
+      "px": 4591.0,
+      "mcap_yi_jpy": 74455.2039,
+      "value": 4659794022.741355,
+      "weight_all": 0.6444755109149923
+     }
+    ],
+    "value": 38009731772.58644,
+    "cost": 13800000000.0,
+    "pnl": 24209731772.58644,
+    "pnl_pct": 175.4328389317858,
+    "div_2025": 862000000.0,
+    "weight_all": 5.256957965165224
+   },
+   "oxy_pref": {
+    "value": 10000000000.0,
+    "rate": 8.0,
+    "annual_div": 800000000.0,
+    "weight_all": 1.383055791242566
+   },
+   "oxy_warrant": {
+    "shares": 80000000.0,
+    "strike": 62.5,
+    "px": 50.11,
+    "intrinsic": 0.0
+   },
+   "byd": {
+    "shares_bought": 225000000.0,
+    "cost_px_hkd": 8.0,
+    "cost_hkd": 1800000000.0,
+    "cost_usd": 232000000.0,
+    "first_sale": "2022-08",
+    "below_5pct": "2024-07",
+    "confirmed_exit": "2025-09",
+    "proceeds_hkd": 39000000000.0,
+    "return_multiple": 38,
+    "price_gain_pct": 3890,
+    "events": [
+     [
+      "2008-09",
+      "认购 H 股",
+      "2.25 亿股 @ HK$8（HK$18 亿 ≈ US$2.32 亿）"
+     ],
+     [
+      "2022-08",
+      "首次减持",
+      "133 万股 @ HK$277.1"
+     ],
+     [
+      "2024-07",
+      "跌破 5% 披露线",
+      "降至 4.94%（约 5,420 万股）"
+     ],
+     [
+      "2025Q1",
+      "账面价值归零",
+      "伯克希尔能源财报确认"
+     ],
+     [
+      "2025-09",
+      "确认全部清仓",
+      "累计套现约 HK$390 亿"
+     ]
+    ]
+   },
+   "total_13f": 297626899382.82,
+   "total_non13f": 425409731772.5864,
+   "total_all": 723036631155.4065,
+   "weight_13f": 41.16346068209777
+  }
+ }
+}

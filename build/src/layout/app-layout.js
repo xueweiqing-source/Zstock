@@ -8,6 +8,8 @@ import { computed, onMounted, reactive, ref } from 'vue';
   const menuItems = [
     { key: '#/home', label: '首页' },
     { key: '#/pool', label: '股票池' },
+    { key: '#/value', label: '价值投资分析' },
+    { key: '#/masters', label: '大师持仓' },
     { key: '#/reports', label: '报告中心' },
     { key: '#/backtest', label: '回测与准确率' },
     { key: '#/settings', label: '规则与研判' },
@@ -16,7 +18,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
   const menuAlias = { pool: 'pool', bt: 'backtest', 'bt-detail': 'backtest',
                       'bt-compare': 'backtest', accuracy: 'backtest',
                       indicators: 'backtest', report: 'reports', stock: 'home',
-                      tasks: 'settings' };
+                      tasks: 'settings', value: 'value', masters: 'masters' };
 
   const AppLayout = {
     template: `

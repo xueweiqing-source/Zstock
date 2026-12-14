@@ -344,6 +344,15 @@ DEFAULT_SYSTEM = {
     "sched_backfill": "18:30",   # K 线回补（低峰，按覆盖缺口补齐）
     "sched_calendar": "08:15",   # 交易日历同步（仅每周日执行）
     "sched_calendar_weekday": 6,  # 0=周一 … 6=周日
+    # 烟蒂股筛选不设定时时刻：只由页面「立即重跑」手动触发（2026-12-13 起）
+    # ---- 烟蒂股筛选口径（docs/需求-烟蒂股每日筛选.md §2，全部可在设置页调）----
+    "value_screen_yield_min": 3.0,        # 股息率下限（%），TTM 每股分红 ÷ 当日收盘价
+    "value_screen_div_years": 10,         # 连续现金分红年数下限（送转股/以股代息不算）
+    "value_screen_peer_pct": 66.7,        # 同行分位门槛：前 1/3 即 ≥66.7 分位
+    "value_screen_peer_min": 5,           # 行业样本少于此值 → 降级为「不低于组内中位数」
+    "value_screen_turnover_a": 3000.0,    # A 股当日成交额下限（万元）
+    "value_screen_turnover_hk": 1000.0,   # 港股当日成交额下限（万港元）
+    "value_screen_intraday_factor": 0.3,  # 仅盘中手动触发时用于折算不完整成交额
     # 数据源开关：单源故障时手动摘除。摘除 = provider 出口短路返回空，
     # 走既有降级链（备源/缓存/如实标缺口），**不是**绕过校验假装有数据。
     "sources_enabled": {
@@ -361,6 +370,14 @@ SYSTEM_LIMITS = {
     "news_interval_sec": (60, 3600),
     "news_keep_days": (1, 90),
     "bt_keep_runs": (10, 10000),
+    # 烟蒂股筛选阈值（区间同时防误填与防"把筛选条件改成筛不出任何东西"）
+    "value_screen_yield_min": (0.5, 20),
+    "value_screen_div_years": (3, 30),
+    "value_screen_peer_pct": (50, 95),
+    "value_screen_peer_min": (3, 50),
+    "value_screen_turnover_a": (0, 1000000),
+    "value_screen_turnover_hk": (0, 1000000),
+    "value_screen_intraday_factor": (0.05, 1),
 }
 
 # 时刻型配置（HH:MM）与枚举型配置：数值校验不适用，单独校验
