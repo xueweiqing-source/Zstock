@@ -2,6 +2,24 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 思路记录变更。
 
+## [左侧菜单全局固定] - 2026-12-14
+
+优化分支 `opt/fixed-sider-layout`。原布局 `.layout { min-height:100vh }` 让整页（含侧栏）
+跟随 body 滚动——内容一长，侧栏的 logo 和菜单就被一起滚出视口。
+
+- **改成应用外壳布局**：`.layout` / `.main` 锁死 `height:100vh` + `overflow:hidden`，
+  滚动只发生在 `.content` 内部；侧栏 `height:100vh`、顶栏 `flex:0 0 auto` 常驻。
+  代价是滚动条从窗口最右侧移到了内容卡片内缘，故把滚动条收细（8px）并降低对比度，
+  避免压住内容右边界。
+- **侧栏自身可滚**：菜单项多于视口高度时只滚侧栏（`overflow-y:auto`，放开
+  `sider-children` 的 `height:100%` 限制），不产生二级滚动嵌套。
+- **路由切换复位滚动**：滚动容器换人后 `window.scrollTo(0,0)` 已无效，
+  `build/src/app.js` 的 `hashchange` 同时清 `.content.scrollTop`（`nextTick` 再补一次），
+  否则从长页面切菜单会停在上一页的滚动位置。
+- **验证**：Playwright 真实浏览器（1440×900 / 1280×720）× 7 个菜单页，断言侧栏
+  `top` 恒为 0、高度等于视口、`body` 不产生滚动、滚轮只滚内容区、切路由滚动归零、
+  无 console 错误；4 个 `build/test/render-smoke*.js` 全部通过。
+
 ## [烟蒂股筛选改为手动触发] - 2026-12-13
 
 - **取消每日定时重跑**：移除调度器 `JOBS` 中的 `sched_value_screen`、`config.py` 的

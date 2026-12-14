@@ -1,7 +1,7 @@
 /* 根组件：按 hash 路由切换 登录页 / 布局内页面。
  * 页面解析与映射见 router.js；这里只负责"渲染哪个壳"。 */
 import * as Vue from 'vue';
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import zhCN from 'ant-design-vue/es/locale/zh_CN';
 import { api, apiUrl } from './core/api.js';
 import { pageMap, parseRoute, Home } from './router.js';
@@ -18,9 +18,16 @@ const App = {
     `,
   setup() {
     const r = ref(parseRoute());
+    // 侧栏/顶栏固定后，滚动发生在 .content 内部（见 index.html），
+    // 路由切换要把视口和内容区一起复位，否则新页面会停在上一页的滚动位置
+    const resetScroll = () => {
+      window.scrollTo(0, 0);
+      document.querySelectorAll('.content').forEach((el) => { el.scrollTop = 0; });
+    };
     window.addEventListener('hashchange', () => {
       r.value = parseRoute();
-      window.scrollTo(0, 0);
+      resetScroll();
+      nextTick(resetScroll);
     });
     const isLogin = computed(() => r.value.name === 'login');
     const currentPage = computed(() => pageMap[r.value.name] || Home);

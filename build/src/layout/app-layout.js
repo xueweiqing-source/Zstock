@@ -29,7 +29,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
             <a-menu-item v-for="m in menu" :key="m.key">{{ m.label }}</a-menu-item>
           </a-menu>
         </a-layout-sider>
-        <a-layout>
+        <a-layout class="main">
           <a-layout-header class="header">
             <a-breadcrumb>
               <a-breadcrumb-item>Zstock</a-breadcrumb-item>
