@@ -36,7 +36,10 @@ import { computed, onMounted, reactive, ref } from 'vue';
               <a-breadcrumb-item>{{ pageTitle }}</a-breadcrumb-item>
             </a-breadcrumb>
             <a-dropdown>
-              <span style="cursor:pointer">{{ user }} <span style="color:rgba(0,0,0,.35)">▾</span></span>
+              <span class="user_entry" title="账号设置">
+                <a-avatar :size="30" style="background:#1677ff;cursor:pointer;flex:none">{{ userInitial }}</a-avatar>
+                <span class="user_caret">▾</span>
+              </span>
               <template #overlay>
                 <a-menu @click="onUserMenu">
                   <a-menu-item key="password">修改密码</a-menu-item>
@@ -73,6 +76,8 @@ import { computed, onMounted, reactive, ref } from 'vue';
     setup(props) {
       const collapsed = ref(false);
       const user = ref(sessionStorage.getItem('user') || 'admin');
+      // 头像文字：用户名首字符大写（比整段用户名醒目，深浅底色都可辨识）
+      const userInitial = computed(() => (user.value || 'A').charAt(0).toUpperCase());
       const menu = menuItems;
       // 用响应式 prop routeName，而非 window.location.hash（非响应式，路由变了不重算）
       const selectedKeys = computed(() => {
@@ -124,7 +129,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
           pwdOpen.value = true;
         }
       };
-      return { collapsed, user, menu, selectedKeys, pageTitle, onMenu, onUserMenu,
+      return { collapsed, user, userInitial, menu, selectedKeys, pageTitle, onMenu, onUserMenu,
                pwdOpen, pwdLoading, pwdError, pwdForm, pwdForced, doChangePwd, resetPwdForm };
     },
   };
