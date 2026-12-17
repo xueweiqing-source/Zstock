@@ -18,6 +18,11 @@
   .logo { height: 56px; display: flex; align-items: center; padding: 0 20px; color: #fff; font-size: 15px; font-weight: 600; letter-spacing: .3px; border-bottom: 1px solid rgba(255,255,255,.08); }
   .logo .mark { width: 22px; height: 22px; margin-right: 10px; border-radius: 4px; background: #1677ff; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; color: #fff; }
   .header { background: #fff; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 1px 4px rgba(0,21,41,.08); z-index: 10; flex: 0 0 auto; }
+  /* 右上角用户入口：头像 + 下拉箭头，深浅底色下都清晰可见 */
+  .user_entry { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; padding: 4px 6px; border-radius: 6px; transition: background .2s; }
+  .user_entry:hover { background: rgba(0,0,0,.06); }
+  .user_caret { font-size: 11px; color: rgba(255,255,255,.65); transition: color .2s; }
+  .user_entry:hover .user_caret { color: rgba(255,255,255,.95); }
   .content { margin: 16px; padding: 20px; background: #fff; border-radius: 4px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   /* 滚动条从窗口右侧移到了卡片内缘：收细，避免压住内容右边界 */
   .content { scrollbar-width: thin; scrollbar-color: rgba(0,0,0,.2) transparent; }
