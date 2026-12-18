@@ -128,6 +128,38 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hira
 .mine-list .item{display:flex;align-items:center;padding:13px 14px;border-bottom:1px solid var(--border);font-size:14px;cursor:pointer}
 .mine-list .item:last-child{border:0}
 .mil{color:var(--text3);margin-left:auto;font-size:12px}
+.entry-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:12px}
+.entry{background:linear-gradient(135deg,#e6f4ff,#f0f5ff);border:1px solid var(--primary-bd);border-radius:10px;padding:12px;cursor:pointer}
+.entry:active{opacity:.65}
+.entry .en{font-size:13.5px;font-weight:600;color:#0958d9}
+.entry .ed{font-size:11px;color:var(--text3);margin-top:4px;line-height:1.5}
+.entry .eg{font-size:11px;color:var(--primary);margin-top:7px}
+.vs-item{padding:12px 14px;border-bottom:1px solid var(--border);cursor:pointer}
+.vs-item:last-child{border:0}
+.vs-item:active{background:#fafafa}
+.vs-item .l1{display:flex;align-items:center;gap:7px}
+.vs-item .nm{font-size:13.5px;font-weight:600}
+.vs-item .rk{width:22px;height:22px;border-radius:6px;background:var(--primary-bg);color:#0958d9;font-size:11px;display:flex;align-items:center;justify-content:center;font-weight:600}
+.vs-metrics{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;color:var(--text2)}
+.vs-metrics b{font-weight:600}
+.vs-metrics .s{color:var(--text3)}
+.wait-box{margin:12px 14px;padding:14px;border:1px dashed var(--primary-bd);border-radius:8px;background:#f7fbff;font-size:12px;color:var(--text2);line-height:1.8;text-align:center}
+.md-doc{margin:0;padding:12px 14px;font-size:13px;color:var(--text);line-height:1.8}
+.md-doc h3{font-size:14px;margin:12px 0 6px;padding-left:8px;border-left:3px solid var(--primary)}
+.md-doc p{margin:6px 0}
+.md-doc ul{margin:6px 0;padding-left:20px}
+.md-doc .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--border);border-radius:6px}
+.md-doc table{border-collapse:collapse;font-size:11.5px;min-width:440px}
+.md-doc th,.md-doc td{padding:7px 9px;border-bottom:1px solid var(--border);white-space:nowrap;text-align:left}
+.md-doc th{background:#fafafa;color:var(--text2)}
+.hold-row{padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:9px;font-size:12.5px}
+.hold-row:last-child{border:0}
+.hold-row .info{flex:1;min-width:0}
+.hold-row .info .s{font-size:11px;color:var(--text3);margin-top:2px}
+.hold-row .w{font-variant-numeric:tabular-nums;font-weight:600}
+.chg-add{font-size:11px;color:var(--up)}
+.chg-cut{font-size:11px;color:var(--down)}
+.note-line{font-size:11px;color:var(--text3);line-height:1.7;padding:2px 4px}
 .mask{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:20;display:none;align-items:flex-end}
 .mask.show{display:flex}
 .sheet{width:100%;background:#fff;border-radius:16px 16px 0 0;padding:16px 18px calc(18px + var(--safe-b));animation:up .22s ease-out}
@@ -168,11 +200,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hira
 <div class="stage">
   <div class="proto-note">
     <h1>Zstock 移动端 H5 交互原型</h1>
-    <div>基于 Web 端 12 个页面重新设计的<b>拇指优先</b>移动交互，非等比缩放。</div>
+    <div>基于 Web 端 15 个页面重新设计的<b>拇指优先</b>移动交互，非等比缩放。</div>
     <ul>
-      <li>底部 6 Tab：首页 / 自选 / 行情 / 回测 / 报告 / 我的</li>
+      <li>底部仍为 6 Tab，不因新增模块变拥挤</li>
+      <li><b>行情</b>页顶部「选股工具」→ 价值投资 / 大师持仓</li>
       <li>宽表 → 卡片流；抽屉 → 全屏页</li>
-      <li>筛选 → 横滑 chips；加自选 → 底部面板</li>
+      <li>筛选 → 横滑 chips；明细 → 底部面板</li>
       <li>涨红跌绿（A 股惯例，与 Web 一致）</li>
     </ul>
     <b>返回机制（三层）：</b>
@@ -187,6 +220,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hira
       <li>首页「预测栏」点条目 → K 线全屏 → 右上 × 关闭</li>
       <li>「加自选」→ 底部面板 → 拖手柄下滑或点遮罩关闭</li>
       <li>「回测」Tab：新建 / 详情 / 对比 / 对账</li>
+      <li>「行情 → 价值投资」：榜单 / 明细 / 深度分析 / 大师持仓</li>
     </ul>
     <div class="hint">↑ 右侧手机屏内直接交互</div>
   </div>
@@ -254,6 +288,13 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hira
       <div class="page" id="p-market">
         <div class="searchbar" onclick="doSearch()"><div class="box"><span>🔍</span><span>代码 / 名称 / 拼音 / 行业</span></div></div>
         <div class="card">
+          <div class="card-hd"><div class="t">选股工具</div><div class="x">新增模块 · 复用 Web API</div></div>
+          <div class="entry-grid">
+            <div class="entry" onclick="go('value')"><div class="en">价值投资分析</div><div class="ed">烟蒂股每日筛选 · 连续分红 + 高股息 + 同行盈利领先</div><div class="eg">榜单 / 明细 / 深度分析 ›</div></div>
+            <div class="entry" onclick="go('masters')"><div class="en">大师持仓</div><div class="ed">巴菲特全口径 · 段永平 / 李录 / 林园</div><div class="eg">持仓 / 调仓 / 口径说明 ›</div></div>
+          </div>
+        </div>
+        <div class="card">
           <div class="chips"><span class="chip active">热门</span><span class="chip">全部</span><span class="chip">A股 ▾</span><span class="chip">含停牌/退市</span></div>
           <div class="stock-row"><div class="info"><div class="n">贵州茅台 <span class="tag tag-red">热 #1</span></div><div style="font-size:11.5px;color:var(--text3);margin-top:2px">600519 · SH · 白酒</div></div><span class="tag tag-blue" style="cursor:pointer" onclick="openSheet('贵州茅台','600519','SH')">＋自选</span></div>
           <div class="stock-row"><div class="info"><div class="n">东方财富 <span class="tag tag-red">热 #2</span></div><div style="font-size:11.5px;color:var(--text3);margin-top:2px">300059 · SZ · 证券</div></div><span class="tag tag-blue" style="cursor:pointer" onclick="openSheet('东方财富','300059','SZ')">＋自选</span></div>
@@ -262,6 +303,82 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hira
           <div class="bar"><span style="color:var(--text3);font-size:11px">共 22,839 只 · 搜索命中即时返回</span></div>
         </div>
         <div class="card"><div class="card-hd"><div class="t">数据口径</div></div><div style="padding:11px 14px;font-size:11.5px;color:var(--text3);line-height:1.7">A股 5,935 / 港股 2,934 / 美股 13,909 · 代码 / 名称 / 拼音首字母 / 行业四路搜索。美股仅行情，不纳入预测。</div></div>
+      </div>
+
+      <!-- 价值投资分析 -->
+      <div class="page" id="p-value">
+        <div class="chips" style="margin-top:2px;padding:10px 12px 4px"><span class="chip active" id="vtab-screen" onclick="vsTab('screen',this)">烟蒂股榜单</span><span class="chip" id="vtab-single" onclick="vsTab('single',this)">单只深度分析</span></div>
+        <div id="vs-pane-screen">
+          <div class="card">
+            <div class="card-hd"><div class="t">烟蒂股每日筛选</div><div class="x" id="vsRun">run 20251211-01 · 12-11 07:40</div></div>
+            <div class="chips"><span class="chip active">A股+港股</span><span class="chip">A股</span><span class="chip">港股</span><span class="chip">一般行业</span><span class="chip">金融分组</span></div>
+            <div style="display:flex;gap:8px;padding:0 14px 12px"><span class="tag tag-blue" style="cursor:pointer;padding:5px 12px" onclick="toast('已启动，约 3–10 分钟完成')">↻ 立即重跑</span><span class="tag tag-gray" style="cursor:pointer;padding:5px 12px" onclick="toast('CSV 导出建议在 PC 端使用')">导出 CSV</span></div>
+            <div style="padding:0 14px 10px;font-size:11px;color:var(--text3)">连续分红 + 高股息 + 同行盈利领先 · 15 列宽表已卡片化，点卡片看全字段与分红流水</div>
+          </div>
+          <div class="card">
+            <div class="card-hd"><div class="t">榜单（按综合分）</div><div class="x">共 42 只 · 下拉加载</div></div>
+            <div id="vsList">
+              <div class="vs-item" onclick="openVsDetail('格力电器','000651.SZ')"><div class="l1"><span class="rk">1</span><span class="nm">格力电器</span><span class="mono" style="font-size:11.5px;color:var(--text3)">000651.SZ</span><span class="tag tag-blue">一般行业</span></div><div class="vs-metrics"><span>收盘 <b>¥42.18</b></span><span>股息率 <b class="up">6.80%</b></span><span>连续 <b>8 年</b></span><span>ROE <b>24.1%</b></span><span>盈利分位 <b>82%</b></span><span class="s">综合分 88.5</span></div></div>
+              <div class="vs-item" onclick="openVsDetail('大秦铁路','601006.SH')"><div class="l1"><span class="rk">2</span><span class="nm">大秦铁路</span><span class="mono" style="font-size:11.5px;color:var(--text3)">601006.SH</span><span class="tag tag-blue">一般行业</span></div><div class="vs-metrics"><span>收盘 <b>¥7.24</b></span><span>股息率 <b class="up">6.21%</b></span><span>连续 <b>9 年</b></span><span>ROE <b>11.8%</b></span><span>盈利分位 <b>76%</b></span><span class="s">综合分 85.2</span></div></div>
+              <div class="vs-item" onclick="openVsDetail('中国神华','601088.SH')"><div class="l1"><span class="rk">3</span><span class="nm">中国神华</span><span class="mono" style="font-size:11.5px;color:var(--text3)">601088.SH</span><span class="tag tag-orange">高股息</span></div><div class="vs-metrics"><span>收盘 <b>¥39.60</b></span><span>股息率 <b class="up">5.94%</b></span><span>连续 <b>7 年</b></span><span>ROE <b>13.6%</b></span><span>盈利分位 <b>71%</b></span><span class="s">综合分 83.7</span></div></div>
+              <div class="vs-item" onclick="openVsDetail('中国移动','00941.HK')"><div class="l1"><span class="rk">4</span><span class="nm">中国移动</span><span class="mono" style="font-size:11.5px;color:var(--text3)">00941.HK</span><span class="tag tag-purple">HK</span><span class="tag tag-red">股息率需复核</span></div><div class="vs-metrics"><span>收盘 <b>HK$74.50</b></span><span>股息率 <b class="up">6.40%</b></span><span>连续 <b>6 年</b></span><span>ROE <b>10.2%</b></span><span>盈利分位 <b>68%</b></span><span class="s">综合分 81.4</span></div></div>
+            </div>
+            <div class="bar"><span style="color:var(--text3);font-size:11px">口径不简化 · 缺口如实标注</span><span class="more">加载更多 ›</span></div>
+          </div>
+          <div class="note-line">筛选结果由服务端生成，可切 run_id 看历史批次；「立即重跑」沿用现有异步任务，不新增接口。</div>
+        </div>
+        <div id="vs-pane-single" style="display:none">
+          <div class="card">
+            <div class="card-hd"><div class="t">单只深度分析</div><div class="x">LLM · 约 1–3 分钟</div></div>
+            <div class="chips"><span class="chip active">A股</span><span class="chip">港股</span><span class="chip">美股</span></div>
+            <div class="searchbar" onclick="toast('复用 /api/pool/stocks 四路搜索')"><div class="box"><span>🔍</span><span id="vaSymbol">格力电器 000651.SZ</span></div></div>
+            <div style="padding:0 14px 14px"><button class="btn-primary" style="width:100%;height:40px;background:var(--primary);color:#fff;border:none;border-radius:8px;font-size:14px" onclick="startAnalysis()">开始深度分析</button></div>
+          </div>
+          <div class="wait-box" id="vaWait" style="display:none"><div style="font-size:13px;color:var(--text);font-weight:500">分析任务已提交</div>LLM 研判约需 1–3 分钟，可切到别的页面；结果会保留在本页。<br>请勿重复提交同一标的。</div>
+          <div class="card" id="vaReport" style="display:none">
+            <div class="card-hd"><div class="t">分析报告 <span class="tag tag-purple">LLM 研判</span></div><div class="x"><span style="color:var(--primary)" onclick="toast('已复制 Markdown')">复制 MD</span> · <span style="color:var(--primary)" onclick="toast('已下载 .md')">下载 .md</span></div></div>
+            <div class="md-doc">
+              <h3>结论先行</h3><p>格力电器当前处于<b>高股息 + 低估值</b>区间，连续 8 年分红，股息率 6.80%，盈利质量在家电同业中位于前 18%。</p>
+              <h3>关键指标</h3>
+              <div class="table-wrap"><table><thead><tr><th>指标</th><th>当前</th><th>同业分位</th><th>口径</th></tr></thead><tbody><tr><td>股息率</td><td class="up">6.80%</td><td>前 12%</td><td>近 12 个月</td></tr><tr><td>ROE</td><td>24.1%</td><td>前 18%</td><td>TTM</td></tr><tr><td>毛利率</td><td>30.2%</td><td>前 22%</td><td>最新年报</td></tr></tbody></table></div>
+              <h3>风险提示</h3><ul><li>地产链需求拖累空调内销，需跟踪库存周转变动。</li><li>分红可持续性依赖现金流，下一年度方案尚未披露。</li></ul>
+              <p style="font-size:11px;color:var(--text3)">引擎来源由 <span class="mono">meta.llm_enabled</span> 决定；未配置时如实标注「确定性底稿」，不冒充 LLM 结论。Markdown 经 <span class="mono">marked</span> + <span class="mono">DOMPurify</span> 渲染；表格窄屏横滑，不截断内容。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 大师持仓 -->
+      <div class="page" id="p-masters">
+        <div class="chips" style="margin-top:2px;padding:10px 12px 4px" id="mTabs"><span class="chip active" onclick="masterTab('berkshire',this)">巴菲特</span><span class="chip" onclick="masterTab('duan',this)">段永平</span><span class="chip" onclick="masterTab('li',this)">李录</span><span class="chip" onclick="masterTab('lin',this)">林园</span><span class="chip" style="color:var(--text4)">腾讯 · 待接入</span></div>
+        <div class="card" style="margin-top:2px">
+          <div class="card-hd"><div class="t" id="mTitle">巴菲特 · 伯克希尔</div><div class="x"><span class="tag tag-blue" id="mMode">SEC 13F 申报</span></div></div>
+          <div class="kpi">
+            <div class="cell"><div class="k" id="mV1">13F 持仓市值</div><div class="v sm" id="mV1Val">$267.4B</div></div>
+            <div class="cell"><div class="k">持仓数 / 前五集中度</div><div class="v sm">39 只 / 72.3%</div></div>
+            <div class="cell"><div class="k">报告期</div><div class="v sm">2026-09-30</div></div>
+            <div class="cell"><div class="k">数据口径</div><div class="v sm">13F + 补充披露</div></div>
+          </div>
+          <div style="padding:0 14px 12px;font-size:11.5px;color:var(--text3);line-height:1.7" id="mChange"><b>2026-06-30 → 09-30 调仓：</b>增持美国银行、减持苹果；比亚迪已完全退出（港交所权益披露）。</div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><div class="t">持仓明细</div><div class="x">按市值降序</div></div>
+          <div class="hold-row"><div class="info"><div style="font-weight:500">苹果 <span class="mono" style="font-size:11px;color:var(--text3)">AAPL</span></div><div class="s">现价 $238.47 · 持股 5.6 亿股</div></div><span class="w">$133.5B</span><span class="tag tag-gray">50.0%</span></div>
+          <div class="hold-row"><div class="info"><div style="font-weight:500">美国银行 <span class="mono" style="font-size:11px;color:var(--text3)">BAC</span></div><div class="s">现价 $46.20 · 持股 10.3 亿股</div></div><span class="w">$47.6B</span><span class="chg-add">+2.1pct</span></div>
+          <div class="hold-row"><div class="info"><div style="font-weight:500">可口可乐 <span class="mono" style="font-size:11px;color:var(--text3)">KO</span></div><div class="s">现价 $70.15 · 持股 4.0 亿股</div></div><span class="w">$28.1B</span><span class="tag tag-gray">10.5%</span></div>
+          <div class="hold-row"><div class="info"><div style="font-weight:500">雪佛龙 <span class="mono" style="font-size:11px;color:var(--text3)">CVX</span></div><div class="s">现价 $158.30 · 持股 1.2 亿股</div></div><span class="w">$19.0B</span><span class="chg-cut">-0.8pct</span></div>
+        </div>
+        <div class="card" id="mBerkshire">
+          <div class="card-hd"><div class="t">全口径汇总</div><div class="x">同一时点 · 同一币种</div></div>
+          <div style="padding:10px 14px">
+            <div class="bar" style="padding:8px 0"><span>13F 美股多头</span><span class="mono">$267.4B · 68.2%</span></div>
+            <div class="bar" style="padding:8px 0"><span>日本五大商社</span><span class="mono">$28.9B · 7.4%</span></div>
+            <div class="bar" style="padding:8px 0"><span>现金 / 短债</span><span class="mono">$78.2B · 20.0%</span></div>
+            <div class="bar" style="padding:8px 0;border:0"><span><b>全口径合计</b></span><span class="mono"><b>$392.1B</b></span></div>
+          </div>
+          <div style="padding:0 14px 12px;font-size:11px;color:var(--text3);line-height:1.7">非 13F 来源：10-Q 财报 + 公司公告 + 港交所权益披露；商社市值为收盘价 × 持股比例 × USDJPY 估算；OXY 优先股按面值列示，权证按内在价值计算。13F 有 45 天申报滞后。</div>
+        </div>
+        <div class="note-line">大师持仓为公开披露信息的整理与估算，非实时持仓，不构成投资建议。</div>
       </div>
 
       <!-- 报告 -->
@@ -398,6 +515,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hira
       <div class="page" id="p-mine">
         <div class="mine-head"><div class="u">admin</div><div class="sub">内部参考工具 · 仅供个人研判</div></div>
         <div class="card mine-list">
+          <div class="item" onclick="go('value')">价值投资分析 <span class="mil">烟蒂股 / 深度分析 ›</span></div>
+          <div class="item" onclick="go('masters')">大师持仓 <span class="mil">巴菲特 / 段永平 / 李录 / 林园 ›</span></div>
+        </div>
+        <div class="card mine-list">
           <div class="item">账号与安全 <span class="mil">已登录 ›</span></div>
           <div class="item">修改密码 <span class="mil">›</span></div>
           <div class="item">数据来源与免责声明 <span class="mil">›</span></div>
@@ -427,6 +548,29 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hira
           <div class="grp" onclick="togGrp(this)"><span class="box"></span>高股息</div>
           <input class="note-in" placeholder="备注（可选），如：长期跟踪">
           <button class="btn-primary" onclick="doAdd()">确认添加</button>
+        </div>
+      </div>
+
+      <!-- 烟蒂股明细底部面板 -->
+      <div class="mask" id="vsMask" onclick="if(event.target===this)closeVsDetail()">
+        <div class="sheet" style="max-height:84%;overflow-y:auto">
+          <div class="sheet-handle" onpointerdown="sheetDragStart(event,'vsMask')" onpointerup="sheetDragEnd(event,'vsMask')"></div>
+          <h3 id="vsTitle">格力电器</h3>
+          <div class="desc" id="vsCode">000651.SZ · 一般行业 · 家电</div>
+          <div class="kpi" style="padding:0 0 12px">
+            <div class="cell"><div class="k">股息率</div><div class="v up">6.80%</div></div>
+            <div class="cell"><div class="k">连续分红</div><div class="v">8 年</div></div>
+            <div class="cell"><div class="k">综合分</div><div class="v">88.5</div></div>
+            <div class="cell"><div class="k">盈利分位</div><div class="v">82%</div></div>
+          </div>
+          <div style="font-size:12px;color:var(--text3);margin-bottom:4px">盈利质量</div>
+          <div class="desc-grid" style="padding:0 0 10px"><div class="d"><span>毛利率</span><span class="mono">30.2%</span></div><div class="d"><span>ROE</span><span class="mono">24.1%</span></div><div class="d"><span>净利率</span><span class="mono">13.6%</span></div><div class="d"><span>成交额</span><span class="mono">38.2 亿</span></div></div>
+          <div style="font-size:12px;color:var(--text3);margin-bottom:4px">分红流水</div>
+          <div style="border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:12px">
+            <div class="stock-row" style="padding:8px 12px"><span class="mono" style="font-size:11.5px">2025</span><span style="font-size:11.5px;flex:1">除权除息 2025-07-03 · 10 派 28.7 元</span><span class="mono" style="font-size:11.5px">¥2.87</span></div>
+            <div class="stock-row" style="padding:8px 12px"><span class="mono" style="font-size:11.5px">2024</span><span style="font-size:11.5px;flex:1">除权除息 2024-06-28 · 10 派 26.5 元</span><span class="mono" style="font-size:11.5px">¥2.65</span></div>
+          </div>
+          <button class="btn-primary" onclick="goAnalysis()">深度分析此标的 ›</button>
         </div>
       </div>
 
@@ -467,25 +611,31 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hira
   </div>
 </div>
 <script>
-var titles={home:'首页',watch:'自选',market:'行情',backtest:'回测',btdetail:'任务详情',btcompare:'回测对比',report:'报告',reportdetail:'报告详情',stock:'个股详情',mine:'我的'};
+var titles={home:'首页',watch:'自选',market:'行情',backtest:'回测',btdetail:'任务详情',btcompare:'回测对比',report:'报告',reportdetail:'报告详情',stock:'个股详情',value:'价值投资分析',masters:'大师持仓',mine:'我的'};
 var TABS=['home','watch','market','backtest','report','mine'];
-var SUBS=['btdetail','btcompare','reportdetail','stock'];
-var navStack=[];
+var SUBS=['btdetail','btcompare','reportdetail','stock','value','masters'];
+var navStack=[],pageScroll={};
 function go(p,from){
-  var cur=currentPage();
-  if(SUBS.indexOf(p)>=0){navStack.push({page:cur,scroll:document.getElementById('p-'+cur).scrollTop})}
-  if(TABS.indexOf(p)>=0){navStack=[];document.getElementById('p-'+p).scrollTop=(from&&from.scroll)||0}
+  var cur=currentPage(),prev=document.getElementById('p-'+cur);
+  if(prev)pageScroll[cur]=prev.scrollTop;
+  if(SUBS.indexOf(p)>=0){navStack.push({page:cur,scroll:pageScroll[cur]||0})}
+  if(TABS.indexOf(p)>=0){navStack=[]}
   document.querySelectorAll('.page').forEach(function(el){el.classList.remove('show')});
-  document.getElementById('p-'+p).classList.add('show');
+  var target=document.getElementById('p-'+p);
+  target.classList.add('show');
   document.getElementById('navTitle').textContent=titles[p]||'首页';
   var isSub = SUBS.indexOf(p)>=0;
   var nb=document.querySelector('#navbar .back');
   if(!nb){nb=document.createElement('div');nb.className='back';nb.textContent='‹';document.getElementById('navbar').insertBefore(nb,document.getElementById('navTitle'))}
   nb.style.display=isSub?'block':'none';
   nb.onclick=goBack;
-  document.querySelectorAll('#tabbar .tab').forEach(function(t){t.classList.toggle('active',t.dataset.p===p)});
+  var rootTab=p;
+  if(TABS.indexOf(p)<0){for(var i=navStack.length-1;i>=0;i--){if(TABS.indexOf(navStack[i].page)>=0){rootTab=navStack[i].page;break}}}
+  document.querySelectorAll('#tabbar .tab').forEach(function(t){t.classList.toggle('active',t.dataset.p===rootTab)});
   document.getElementById('navAct').textContent='';
-  if(!isSub)document.getElementById('p-'+p).scrollTop=0;
+  if(from&&from.scroll!=null){target.scrollTop=from.scroll}
+  else if(TABS.indexOf(p)>=0){target.scrollTop=pageScroll[p]||0}
+  else{target.scrollTop=0}
 }
 function currentPage(){var el=document.querySelector('.page.show');return el?el.id.replace('p-',''):'home'}
 function goBack(){
@@ -493,8 +643,51 @@ function goBack(){
   if(last){go(last.page,{scroll:last.scroll})}
   else{go('home')}
 }
-document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(document.getElementById('kline').classList.contains('show'))closeKline();else if(document.getElementById('mask').classList.contains('show'))closeSheet();else if(document.getElementById('createMask').classList.contains('show'))closeCreate();else goBack()}});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(document.getElementById('kline').classList.contains('show'))closeKline();else if(document.getElementById('vsMask').classList.contains('show'))closeVsDetail();else if(document.getElementById('mask').classList.contains('show'))closeSheet();else if(document.getElementById('createMask').classList.contains('show'))closeCreate();else goBack()}});
 document.querySelectorAll('#tabbar .tab').forEach(function(t){t.onclick=function(){go(t.dataset.p)}});
+function vsTab(which){
+  document.getElementById('vs-pane-screen').style.display=which==='screen'?'block':'none';
+  document.getElementById('vs-pane-single').style.display=which==='single'?'block':'none';
+  document.getElementById('vtab-screen').classList.toggle('active',which==='screen');
+  document.getElementById('vtab-single').classList.toggle('active',which==='single');
+}
+function openVsDetail(name,code){
+  document.getElementById('vsTitle').textContent=name;
+  document.getElementById('vsCode').textContent=code+' · '+(code.indexOf('.HK')>=0?'港股':'A股')+' · 烟蒂股榜单';
+  document.getElementById('vsMask').classList.add('show');
+}
+function closeVsDetail(){document.getElementById('vsMask').classList.remove('show')}
+function goAnalysis(){
+  closeVsDetail();vsTab('single');
+  var code=document.getElementById('vsCode').textContent.split(' · ')[0];
+  document.getElementById('vaSymbol').textContent=document.getElementById('vsTitle').textContent+' '+code;
+  document.getElementById('vaWait').style.display='none';
+  document.getElementById('vaReport').style.display='none';
+  toast('已带入标的，可开始深度分析');
+}
+function startAnalysis(){
+  document.getElementById('vaWait').style.display='block';
+  document.getElementById('vaReport').style.display='none';
+  toast('分析任务已提交，约 1–3 分钟');
+  setTimeout(function(){document.getElementById('vaWait').style.display='none';document.getElementById('vaReport').style.display='block'},1400);
+}
+function masterTab(key,el){
+  document.querySelectorAll('#mTabs .chip').forEach(function(c){c.classList.remove('active')});
+  el.classList.add('active');
+  var cfg={
+    berkshire:{t:'巴菲特 · 伯克希尔',m:'SEC 13F 申报',k:'13F 持仓市值',v:'$267.4B',c:'2026-06-30 → 09-30 调仓：增持美国银行、减持苹果；比亚迪已完全退出（港交所权益披露）。'},
+    duan:{t:'段永平',m:'公开重仓（非 13F）',k:'估算持仓市值',v:'$4.8B',c:'公开披露区间内的估算，非 13F 申报口径；变动幅度仅供参考。'},
+    li:{t:'李录',m:'SEC 13F 申报',k:'13F 持仓市值',v:'$3.2B',c:'按 13F 股数环比统计；「新增」为本季首次出现在 13F。'},
+    lin:{t:'林园',m:'公开重仓（非 13F）',k:'估算持仓市值',v:'¥186 亿',c:'以中药 + 白酒为主的公开持仓整理，非监管申报数据。'}
+  };
+  var c=cfg[key];
+  document.getElementById('mTitle').textContent=c.t;
+  document.getElementById('mMode').textContent=c.m;
+  document.getElementById('mV1').textContent=c.k;
+  document.getElementById('mV1Val').textContent=c.v;
+  document.getElementById('mChange').innerHTML='<b>'+c.c+'</b>';
+  document.getElementById('mBerkshire').style.display=key==='berkshire'?'block':'none';
+}
 function btTab(which,el){
   document.getElementById('bt-pane-tasks').style.display = which==='tasks'?'block':'none';
   document.getElementById('bt-pane-accuracy').style.display = which==='accuracy'?'block':'none';
@@ -513,7 +706,7 @@ function togGrp(el){el.classList.toggle('checked');var b=el.querySelector('.box'
 function closeSheet(){document.getElementById('mask').classList.remove('show')}
 var _dragY=0;
 function sheetDragStart(e,id){_dragY=e.clientY|| (e.touches&&e.touches[0].clientY)||0}
-function sheetDragEnd(e,id){var y=e.clientY|| (e.changedTouches&&e.changedTouches[0].clientY)||_dragY;if(y-_dragY>60){if(id==='mask')closeSheet();else closeCreate()}}
+function sheetDragEnd(e,id){var y=e.clientY|| (e.changedTouches&&e.changedTouches[0].clientY)||_dragY;if(y-_dragY>60){if(id==='mask')closeSheet();else if(id==='vsMask')closeVsDetail();else closeCreate()}}
 function doAdd(){closeSheet();toast('已加入自选')}
 function doSearch(){toast('搜索：代码 / 名称 / 拼音 / 行业')}
 function toast(t){var e=document.getElementById('toast');e.textContent=t;e.classList.add('show');setTimeout(function(){e.classList.remove('show')},1400)}
