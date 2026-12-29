@@ -1,6 +1,7 @@
 /* 烟蒂股榜单：连续分红 + 高股息 + 同行盈利领先的全市场筛选结果（手动触发） */
 import * as Vue from 'vue';   // 模板预编译产物依赖模块内的 Vue 命名空间绑定，勿删
 import { api, apiUrl } from '../core/api.js';
+import { useStickyHeader } from '../core/sticky.js';
 import { reactive, ref, computed, onMounted } from 'vue';
 
 const GROUP_LABEL = { normal: '一般行业', financial: '金融分组' };
@@ -64,8 +65,9 @@ const ValueScreen = {
         </a-card>
 
         <a-card size="small">
+          <div ref="tableWrap">
           <a-table :data-source="rows" :columns="columns" :loading="loading" size="small"
-                   row-key="rowKey" :pagination="false" :scroll="{ x: 1500 }"
+                   row-key="rowKey" :pagination="false" :scroll="{ x: 1500 }" :sticky="stickyCfg"
                    :custom-row="customRow" @change="onSort">
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'name'">
@@ -90,6 +92,7 @@ const ValueScreen = {
               <template v-else>{{ fmtNum(record[column.key]) }}</template>
             </template>
           </a-table>
+          </div>
           <div style="margin-top:12px;text-align:right">
             <a-pagination v-model:current="page" :page-size="pageSize" :total="total"
                           size="small" show-size-changer :page-size-options="['50','100','200','500']"
@@ -136,6 +139,7 @@ const ValueScreen = {
     const error = ref('');
     const q = reactive({ market: '', group_kind: '', run_id: '', sort_by: '', sort_dir: '' });
     const detail = reactive({ open: false, loading: false, title: '', item: null, dividends: [] });
+    const { wrapRef: tableWrap, sticky: stickyCfg } = useStickyHeader([run]);
     let poll = null;
 
     // 三态排序：升序 → 降序 → 取消（sortDirections 末位 null 表示第三次点击清除）
@@ -335,7 +339,7 @@ const ValueScreen = {
     });
 
     return { meta, run, runs, rows, total, page, pageSize, loading, refreshing, error, q, detail,
-             columns, divColumns, fmt, fmtNum, groupLabel, statusLabel, stageText,
+             columns, divColumns, fmt, fmtNum, groupLabel, statusLabel, stageText, tableWrap, stickyCfg,
              load, loadRun, onPage, onSize, onSort, customRow, openDetail, analyze, analyzeDetail,
              refresh, exportCsv };
   },

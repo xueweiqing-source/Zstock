@@ -2,23 +2,62 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 思路记录变更。
 
-## [左侧菜单全局固定] - 2026-12-14
+## [规则与研判页签拆分] - 2026-12-29
 
-优化分支 `opt/fixed-sider-layout`。原布局 `.layout { min-height:100vh }` 让整页（含侧栏）
-跟随 body 滚动——内容一长，侧栏的 logo 和菜单就被一起滚出视口。
+「规则与研判」由单页长表单按能力拆为 3 个页签（`#/settings`），样式对齐「回测与准确率」页签：
 
-- **改成应用外壳布局**：`.layout` / `.main` 锁死 `height:100vh` + `overflow:hidden`，
-  滚动只发生在 `.content` 内部；侧栏 `height:100vh`、顶栏 `flex:0 0 auto` 常驻。
-  代价是滚动条从窗口最右侧移到了内容卡片内缘，故把滚动条收细（8px）并降低对比度，
-  避免压住内容右边界。
-- **侧栏自身可滚**：菜单项多于视口高度时只滚侧栏（`overflow-y:auto`，放开
-  `sider-children` 的 `height:100%` 限制），不产生二级滚动嵌套。
-- **路由切换复位滚动**：滚动容器换人后 `window.scrollTo(0,0)` 已无效，
-  `build/src/app.js` 的 `hashchange` 同时清 `.content.scrollTop`（`nextTick` 再补一次），
-  否则从长页面切菜单会停在上一页的滚动位置。
-- **验证**：Playwright 真实浏览器（1440×900 / 1280×720）× 7 个菜单页，断言侧栏
-  `top` 恒为 0、高度等于视口、`body` 不产生滚动、滚轮只滚内容区、切路由滚动归零、
-  无 console 错误；4 个 `build/test/render-smoke*.js` 全部通过。
+- **页签与路由**：规则与研判（`#/settings`，默认）/ LLM 研判配置（`#/settings/llm`）/ 系统配置
+  （`#/settings/system`），切换写入 hash 支持深链与前进后退；`#/settings/rules` 兼容为规则页签，
+  `#/settings/tasks` 仍为独立任务状态页；未知子路径回落规则页签。
+- **懒加载与保活**：页签首次激活才挂载并请求数据；已访问页签切换时保活不重复请求。
+- **分区保存**：规则页签保存只提交 `{ rules }`，LLM 页签只提交 `{ llm }`，系统配置沿用
+  `POST /api/settings/system`；某分区保存失败不再影响其他分区已填内容。
+- **修复 API Key 掩码回填**：`GET /api/settings` 不再下发 `llm.api_key` 掩码串（改为空串 +
+  `api_key_set` 标记），避免前端回填后保存把真实 Key 覆盖成掩码；Key 留空保存表示保持原值。
+- **LLM 调用统计**并入 LLM 研判配置页签下半部，不单独成页签。
+- 新增 `build/src/pages/settings-rules.js` / `settings-llm.js` / `settings-system.js`，
+  重写 `build/src/pages/settings.js` 为页签容器；需求见 `docs/PRD-规则与研判Tab拆分.md`，
+  交互原型 `docs/prototype/settings-tabs.html`；新增冒烟测试 `build/test/render-smoke-settings.js`。
+- 重新构建 `static/js/bundle.js`。
+
+## [表格列头滚动冻结] - 2026-12-24
+
+- **烟蒂股榜单**（`build/src/pages/value-screen.js`）与**单只深度分析已分析报告列表**
+  （`build/src/pages/value-analysis.js`）的表格启用表头吸顶：内容向下滚动时列头冻结在内容区顶部，
+  列头上方的说明/筛选/汇总卡片不冻结。
+- 新增 `build/src/core/sticky.js`：自动识别最近的内部滚动容器（线上外壳的 `.content` 带 20px 内边距），
+  按容器 `padding-top` 设置 `offsetHeader` 负偏移，并把容器交给 antd 同步横向滚动条，
+  避免滚过的行从表头与容器顶部之间的空隙露出；整页滚动布局下偏移为 0。
+- 重新构建 `static/js/bundle.js`。
+
+## [单只深度分析：列表增加四层结论列] - 2026-12-24
+
+「价值投资分析 → 单只深度分析」列表页新增四列，直接展示各报告的凡人资本分析四层结论：
+
+- **四层结论元数据**（`services/value_reports/_layers.json`）：为 15 份报告整理四层摘要
+  （结论文字 + 色调 good/warn/bad/neutral），`services/value_reports.py` 随列表接口每项返回
+  `layers`（第一层·基本面 / 第二层·估值 / 第三层·技术面 / 第四层·大师视角）。
+- **前端列表**（`build/src/pages/value-analysis.js`）：在「市场」与「报告日期」之间新增
+  「第一层·基本面 / 第二层·估值 / 第三层·技术面 / 第四层·大师视角」四列，按色调着色（绿/黄/红/灰），
+  超长文本省略并可悬停查看全文，表格支持横向滚动；未配置摘要的报告显示「—」。
+- 新增报告时按报告 id 在 `_layers.json` 补充对应四层摘要即可。
+
+## [单只深度分析：已分析报告列表] - 2026-12-24
+
+「价值投资分析 → 单只深度分析」由单一分析表单改为**已分析报告列表 + 报告详情**：
+
+- **报告入库**：`股票分析报告汇总` 中的 15 份凡人资本分析 HTML 报告（自包含、无脚本无外链）
+  复制到 `services/value_reports/`，随镜像/版本发布；命名约定 `代码_名称_日期.html`，
+  多标的合集用 `-` 拼接（如 `000333-000651-600690_美的格力海尔_20261210.html`），
+  新增报告按约定放入目录即自动出现在列表，无需改代码。
+- **数据层**（`services/value_reports.py`）：扫描目录解析代码/名称/市场/报告日期/标题，
+  按报告日期倒序；A股 6 位代码、港股 5 位代码、其余为美股；`ANT_Anthropic` 标注「未上市」。
+- **接口**（`app/blueprints/value_analysis.py`）：新增 `GET /api/value-analysis/reports`
+  列表与 `GET /api/value-analysis/reports/<id>` 原始 HTML（均需登录，按目录白名单读取，防路径穿越）。
+- **前端**（`build/src/pages/value-analysis.js`）：列表列展示代码/名称/市场/报告日期/操作，
+  点击「分析详情」在页内 iframe 查看对应报告（含报告头部信息与「新窗口打开」「返回列表」）；
+  原有「发起新分析」（凡人资本分析技能实时生成）保留为列表右上角可展开表单，烟蒂股榜单的
+  「深度分析」入口行为不变。
 
 ## [烟蒂股筛选改为手动触发] - 2026-12-13
 

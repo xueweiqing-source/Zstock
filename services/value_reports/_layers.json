@@ -1,0 +1,92 @@
+{
+  "000333-000651-600690_美的格力海尔_20261210": {
+    "fundamental": ["美的 优 / 格力 分化 / 海尔 稳", "warn"],
+    "valuation": ["美的 偏贵 / 格力 最便宜 / 海尔 中间", "warn"],
+    "technical": ["83.5% / 40.0% / 54.8% 分位", "neutral"],
+    "master": ["美的 分歧偏正面 / 格力 偏空 / 海尔 分歧明显", "warn"]
+  },
+  "000807_云铝股份_20261224": {
+    "fundamental": ["好公司", "good"],
+    "valuation": ["合理偏低", "good"],
+    "technical": ["中位（十年 48% 分位）", "neutral"],
+    "master": ["强共识回避", "bad"]
+  },
+  "000848_承德露露_20261118": {
+    "fundamental": ["生意没坏，生意在变小", "warn"],
+    "valuation": ["便宜（但便宜有原因）", "good"],
+    "technical": ["十年 27.9% 分位", "neutral"],
+    "master": ["强共识回避（但不是因为贵）", "bad"]
+  },
+  "002867_周大生_20261203": {
+    "fundamental": ["一般偏弱 · 模式重构中", "bad"],
+    "valuation": ["便宜 · 历史低位", "good"],
+    "technical": ["十年 4% 分位", "good"],
+    "master": ["强共识偏谨慎", "warn"]
+  },
+  "00590_六福集团_20261203": {
+    "fundamental": ["一般偏弱", "bad"],
+    "valuation": ["便宜（买的是峰值利润）", "good"],
+    "technical": ["十年 24.7% 分位 · 中低位", "neutral"],
+    "master": ["偏空共识", "bad"]
+  },
+  "00700_腾讯控股_20261120": {
+    "fundamental": ["顶级生意，利润仍增", "good"],
+    "valuation": ["十年最低，主业白送投资", "good"],
+    "technical": ["27.6% 低位", "neutral"],
+    "master": ["三认可一观望", "good"]
+  },
+  "01070_TCL电子_20261118": {
+    "fundamental": ["利润在爆发，净利率仅 2.2%", "warn"],
+    "valuation": ["不便宜了", "bad"],
+    "technical": ["十年 81% 分位", "bad"],
+    "master": ["分歧明显", "warn"]
+  },
+  "01112_健合集团_20261124": {
+    "fundamental": ["增收不增利 · 高杠杆高商誉", "warn"],
+    "valuation": ["已 price in 反转，不算便宜", "warn"],
+    "technical": ["十年 31.9% 分位", "neutral"],
+    "master": ["强分歧", "warn"]
+  },
+  "06181_老铺黄金_20261203": {
+    "fundamental": ["优秀但极重", "warn"],
+    "valuation": ["表观便宜（分母是峰值利润）", "warn"],
+    "technical": ["深度回撤 · 19.3% 分位", "bad"],
+    "master": ["分歧极大（0 位看多）", "bad"]
+  },
+  "600132_重庆啤酒_20261208": {
+    "fundamental": ["好公司，引擎熄火", "warn"],
+    "valuation": ["便宜但属“待验证”", "warn"],
+    "technical": ["十年低位（16.8% 分位）", "neutral"],
+    "master": ["分歧明显", "warn"]
+  },
+  "600519_贵州茅台_20261117": {
+    "fundamental": ["好公司（台阶已下移）", "good"],
+    "valuation": ["合理（中枢偏上）", "neutral"],
+    "technical": ["十年中位 49.6% 分位", "neutral"],
+    "master": ["强共识看好（附价格条件）", "good"]
+  },
+  "600887_伊利股份_20261218": {
+    "fundamental": ["优质龙头 · 质地渐强", "good"],
+    "valuation": ["合理偏上 · 分位 65%", "warn"],
+    "technical": ["十年 48% 分位 · 中位", "neutral"],
+    "master": ["强共识看好（估值有分歧）", "good"]
+  },
+  "ANT_Anthropic_20261119": {
+    "fundamental": ["强增长 / 强亏损", "warn"],
+    "valuation": ["三个分母三个答案", "neutral"],
+    "technical": ["首日无历史", "neutral"],
+    "master": ["强共识「看不懂 / 不投」", "bad"]
+  },
+  "PDD_拼多多_20261120": {
+    "fundamental": ["好生意，增速失速", "warn"],
+    "valuation": ["靶向便宜", "warn"],
+    "technical": ["区间 35% 分位", "neutral"],
+    "master": ["分歧明显", "warn"]
+  },
+  "RACE_法拉利_20261201": {
+    "fundamental": ["优质 · 奢侈品牌复利", "good"],
+    "valuation": ["偏贵 · 37× PE 已充分定价", "bad"],
+    "technical": ["十年高位区 · 75% 分位", "bad"],
+    "master": ["分歧明显 · 好公司贵价格", "warn"]
+  }
+}

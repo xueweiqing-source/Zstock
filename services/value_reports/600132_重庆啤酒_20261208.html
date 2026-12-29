@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>重庆啤酒（600132.SH）综合参考分析｜2026-12-08</title>
+<style>
+  :root{
+    --ink:#1f2b3a;--muted:#6b7280;--faint:#9aa3af;--line:#e8ebef;--bg:#ffffff;
+    --soft:#f7f9fb;--accent:#c0491f;--up:#c0392b;--down:#1e8e5a;--warn:#b07d1a;--blue:#1f5fa8;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#f2f4f7;color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
+    font-size:14px;line-height:1.75;-webkit-font-smoothing:antialiased}
+  .page{max-width:1000px;margin:0 auto;background:var(--bg);padding:36px 40px 56px;
+    box-shadow:0 1px 3px rgba(16,24,40,.06)}
+  .top{border-bottom:2px solid var(--ink);padding-bottom:14px;margin-bottom:22px}
+  .top h1{margin:0 0 6px;font-size:26px;letter-spacing:-.3px}
+  .top .sub{color:var(--muted);font-size:12.5px}
+  .top .kv{display:flex;gap:22px;flex-wrap:wrap;margin-top:10px;font-size:12.5px;color:var(--muted)}
+  .top .kv b{color:var(--ink);font-weight:600}
+  h2{font-size:17px;margin:34px 0 12px;padding-left:10px;border-left:4px solid var(--accent)}
+  h3{font-size:14.5px;margin:22px 0 8px;color:var(--ink)}
+  p{margin:8px 0}
+  .lead{background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:14px 16px;margin:14px 0}
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0 8px}
+  .card{border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:#fff}
+  .card .h{font-size:11.5px;color:var(--faint);letter-spacing:.5px;margin-bottom:4px}
+  .card .v{font-size:13.5px;font-weight:600;line-height:1.5}
+  .b-pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;margin-right:5px;vertical-align:1px}
+  .b1{background:#fdf3e2;color:#8a5f12}
+  .b2{background:#e8f3ec;color:#1e8e5a}
+  .b3{background:#e8eff9;color:#1f5fa8}
+  .b4{background:#eef0f3;color:#4b5563}
+  .strip{display:flex;flex-wrap:wrap;gap:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;margin:10px 0 4px}
+  .strip div{flex:1 1 15%;min-width:0;padding:9px 12px;border-right:1px solid var(--line)}
+  .strip div:last-child{border-right:0}
+  .strip .k{font-size:11px;color:var(--faint)}
+  .strip .v{font-size:14px;font-weight:700}
+  table.t{width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:12.5px;table-layout:fixed}
+  table.t th,table.t td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:right;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  table.t th{background:#f4f6f8;font-weight:600;font-size:11.5px;color:#374151;text-align:right}
+  table.t th:first-child,table.t td:first-child{text-align:left}
+  table.t tbody tr:nth-child(even){background:#fbfcfd}
+  table.t tr.sum td{font-weight:700;background:#f4f6f8}
+  table.t.wrap td,table.t.wrap th{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5}
+  .w{text-align:left!important}
+  .pos{color:var(--up)}.neg{color:var(--down)}.zero{color:var(--faint)}
+  .na{color:var(--faint)}
+  .src,.note{font-size:10.5px;color:var(--faint);line-height:1.6;margin:2px 0 12px}
+  .note{color:#8a919e}
+  abbr[title]{border-bottom:1px dashed #9aa3af;cursor:help;text-decoration:none}
+  .kline{border:1px solid var(--line);border-radius:6px;padding:8px;background:#fff;margin:10px 0 4px}
+  .kline svg{width:100%;height:auto;display:block}
+  .masters{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+  .master{border:1px solid var(--line);border-radius:6px;padding:14px 16px;background:#fff}
+  .master h4{margin:0 0 2px;font-size:14px}
+  .master .tag{font-size:10.5px;color:var(--faint);margin-bottom:8px}
+  .master .judge{font-size:12px;font-weight:700;margin:6px 0 8px}
+  .master ul{margin:6px 0 0 18px;padding:0}
+  .master li{margin:3px 0;font-size:12.5px;color:#374151}
+  .quote{font-size:12px;color:var(--muted);border-left:2px solid var(--line);padding-left:8px;margin-top:8px}
+  .warnbox{background:#fdf6f3;border:1px solid #f0d8cf;border-radius:6px;padding:12px 16px;margin:12px 0}
+  .disc{border-top:1px solid var(--line);margin-top:30px;padding-top:14px;font-size:11.5px;color:var(--muted)}
+  .disc h4{margin:14px 0 4px;font-size:12px;color:var(--ink)}
+  @media(max-width:820px){.page{padding:20px 16px}.grid4{grid-template-columns:1fr 1fr}.masters{grid-template-columns:1fr}
+    table.t{font-size:11px}}
+</style>
+</head>
+<body>
+<div class="page">
+
+<div class="top">
+  <h1>重庆啤酒（600132.SH）综合参考分析</h1>
+  <div class="sub">四层框架｜十年回溯 + 五年前瞻 + 四位投资大师视角　·　报告生成日：2026-12-08</div>
+  <div class="kv">
+    <span>现价 <b>43.51 元</b>（2026-12-08 收盘，不复权）</span>
+    <span>总市值 <b>210.58 亿元</b></span>
+    <span><abbr title="滚动市盈率：现价 ÷ 最近 12 个月每股收益">PE(TTM)</abbr> <b>18.98 倍</b></span>
+    <span><abbr title="市净率：市值 ÷ 归母净资产">PB</abbr> <b>11.07 倍</b></span>
+    <span>股息率（近 12 个月） <b>5.75%</b></span>
+  </div>
+</div>
+
+<div class="lead">
+  <b>一句话生意：</b>它把嘉士伯集团的国际品牌（嘉士伯、乐堡、1664）和本土品牌（乌苏、重庆、山城）装进同一个销售网络，卖给中国的餐饮店、夜场、商超和家庭，靠<b>吨价</b>（每千升卖多少钱）而不是靠多卖酒赚钱——一瓶卖 8 元以上的“高档酒”，贡献了近六成收入。
+</div>
+
+<h2>结论先行</h2>
+<div class="grid4">
+  <div class="card"><div class="h">第一层 基本面</div><div class="v"><span class="b-pill b1">好公司，引擎熄火</span><br>毛利 50.9%、现金流是净利 2.1 倍、分红率 98%；但营收 2024 年起见顶，2026 前三季 −5.1%，高端化与中区同时失速。</div></div>
+  <div class="card"><div class="h">第二层 估值</div><div class="v"><span class="b-pill b2">便宜，但属“待验证”</span><br>PE 18.98 倍为五年最低，股息率 5.75%；PB 11.07 倍高是“分红压薄净资产”的算术结果，不是贵的证据。</div></div>
+  <div class="card"><div class="h">第三层 技术面</div><div class="v"><span class="b-pill b3">十年低位</span><br>2021-07 见顶 209.99 元后连跌五年，现价处区间 <b>16.8% 分位</b>；十年含分红年化 +11.9%，2020 年末至今 −50.6%。</div></div>
+  <div class="card"><div class="h">第四层 大师视角</div><div class="v"><span class="b-pill b4">分歧明显</span><br>三位价值派认“生意好、时机差”，索罗斯认“负向循环未完”。共识度：<b>分歧明显</b>。</div></div>
+</div>
+
+<div class="strip">
+  <div><div class="k">十年营收 <abbr title="复合年增长率：年均增速">CAGR</abbr>（跨口径，不可比）</div><div class="v">18.5%</div></div>
+  <div><div class="k">可比 2019–2025 营收 CAGR</div><div class="v">6.3%</div></div>
+  <div><div class="k">可比 2019–2025 净利 CAGR</div><div class="v">2.8%</div></div>
+  <div><div class="k">十年累计自由现金流</div><div class="v">177.6 亿元</div></div>
+  <div><div class="k">资产负债率（2025）</div><div class="v">73.2%</div></div>
+  <div><div class="k">五年营收 CAGR（中性，预测）</div><div class="v">−0.1%</div></div>
+</div>
+
+<h2>第一层：基本面——值不值得买</h2>
+
+<h3>T1　十年成长与盈利表</h3>
+<table class="t">
+  <colgroup><col style="width:9%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:11%"><col style="width:9%"><col style="width:9%"><col style="width:11%"><col style="width:11%"></colgroup>
+  <thead><tr><th>财年</th><th>营业收入<br>（亿元）</th><th>营收同比</th><th>归母净利润<br>（亿元）</th><th>净利同比</th><th>扣非归母净利<br>（亿元）</th><th>毛利率</th><th>净利率</th><th><abbr title="净资产收益率：归母净利 ÷ 平均归母净资产">ROE</abbr>（加权）</th><th><abbr title="年末静态市盈率 = 年末市值 ÷ 当年归母净利">PE</abbr>（年末静态）</th></tr></thead>
+  <tbody>
+    <tr><td>FY2016</td><td>31.96</td><td class="zero">—</td><td>1.81</td><td class="zero">—</td><td>1.84</td><td>39.3%</td><td>5.7%</td><td>15.37%</td><td>49.3</td></tr>
+    <tr><td>FY2017</td><td>31.76</td><td class="neg">−0.6%</td><td>3.29</td><td class="pos">+82.0%</td><td>3.08</td><td>39.3%</td><td>10.4%</td><td>28.29%</td><td>30.6</td></tr>
+    <tr><td>FY2018</td><td>34.67</td><td class="pos">+9.2%</td><td>4.04</td><td class="pos">+22.6%</td><td>3.54</td><td>39.9%</td><td>11.7%</td><td>28.58%</td><td>36.8</td></tr>
+    <tr><td>FY2019 ①</td><td>102.12</td><td class="pos">+194.5%</td><td>10.43</td><td class="pos">+158.2%</td><td>4.43</td><td>50.9%</td><td>10.2%</td><td>43.66%</td><td>24.2</td></tr>
+    <tr><td>FY2020</td><td>109.42</td><td class="pos">+7.1%</td><td>10.77</td><td class="pos">+3.3%</td><td>4.74</td><td>47.7%</td><td>9.8%</td><td>45.55%</td><td>53.5</td></tr>
+    <tr><td>FY2021</td><td>131.19</td><td class="pos">+19.9%</td><td>11.66</td><td class="pos">+8.3%</td><td>11.43</td><td>50.9%</td><td>8.9%</td><td>99.69%</td><td>62.8</td></tr>
+    <tr><td>FY2022</td><td>140.39</td><td class="pos">+7.0%</td><td>12.64</td><td class="pos">+8.4%</td><td>12.34</td><td>50.5%</td><td>9.0%</td><td>69.25%</td><td>48.8</td></tr>
+    <tr><td>FY2023</td><td>148.15</td><td class="pos">+5.5%</td><td>13.37</td><td class="pos">+5.8%</td><td>13.14</td><td>49.1%</td><td>9.0%</td><td>67.05%</td><td>24.1</td></tr>
+    <tr><td>FY2024</td><td>146.45</td><td class="neg">−1.2%</td><td>11.15</td><td class="neg">−16.6%</td><td>12.22</td><td>48.6%</td><td>7.6%</td><td>60.17%</td><td>27.6</td></tr>
+    <tr><td>FY2025</td><td>147.22</td><td class="pos">+0.5%</td><td>12.31</td><td class="pos">+10.4%</td><td>11.88</td><td>50.9%</td><td>8.4%</td><td>81.68%</td><td>20.5</td></tr>
+    <tr class="sum"><td>十年 CAGR</td><td>—</td><td>18.5%</td><td>—</td><td>23.7%</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr class="sum"><td>可比 6 年 CAGR</td><td>—</td><td>6.3%</td><td>—</td><td>2.8%</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+  </tbody>
+</table>
+<div class="note">注：CAGR＝复合年增长率（年均增速）；ROE＝净资产收益率（归母净利 ÷ 平均归母净资产，本表用年报披露的加权口径）；PE＝市盈率（年末收盘价 × 总股本 ÷ 当年归母净利，与第二层 PE(TTM) 口径不同）。① 2019 年数据为嘉士伯中国资产注入后同一控制下合并的追溯重述口径，2018 年及以前为原重庆啤酒口径，二者不可直接相减，故“十年 CAGR”仅作展示、不具可比性；真正可比的是 2019→2025 六年。</div>
+<div class="src">数据来源：公司 2016–2025 年年度报告、东方财富 F10 主要财务指标、同花顺金融数据接口；取数时点 2026-12-08。</div>
+
+<p><b>读表三句：</b></p>
+<p>① <b>增长质量在 2023 年见顶后掉档</b>——2019–2023 年营收年均 +9.7%、净利 +6.4%，靠的是“重组注入 + 吨价提升”双轮；2024 年起营收连续两年零增长，扣非净利 2025 年反而 −2.8%（归母 +10.4% 含包销纠纷负债冲回等一次性因素），说明利润的“增长”并非来自卖酒。<br>
+② <b>周期属性弱、结构属性强</b>——十年只有 2017 与 2024 两次营收负增长，都不是宏观周期，而是自身库存/竞争问题；这意味着它的下行不是“等周期回暖”，而是“等竞争格局改善”，恢复更慢。<br>
+③ <b>斜率已失速</b>——可比区间内，2019→2023 年营收 CAGR 为 +9.7%、净利 +6.4%，而 2023→2025 年营收 CAGR 变成 −0.3%、净利 −4.0%，斜率完全反转；2026 年前三季进一步 −5.1%，失速在加速而非见底。</p>
+
+<h3>T2　十年现金与股东回报表</h3>
+<table class="t">
+  <colgroup><col style="width:12%"><col style="width:14%"><col style="width:11%"><col style="width:12%"><col style="width:13%"><col style="width:10%"><col style="width:13%"><col style="width:15%"></colgroup>
+  <thead><tr><th>财年</th><th><abbr title="经营活动现金流量净额">经营现金流</abbr>（亿元）</th><th>OCF ÷ 净利</th><th>资本开支<br>（亿元）</th><th><abbr title="自由现金流＝经营现金流−资本开支">自由现金流</abbr>（亿元）</th><th><abbr title="每股股息（税前，含中期+末期）">DPS</abbr>（元）</th><th>股息率<br>（年末价）</th><th>分红率</th></tr></thead>
+  <tbody>
+    <tr><td>FY2016</td><td>5.69</td><td>3.15</td><td>1.65</td><td>4.04</td><td>0.80</td><td>4.3%</td><td>216%</td></tr>
+    <tr><td>FY2017</td><td>8.76</td><td>2.66</td><td>3.23</td><td>5.53</td><td>0.80</td><td>3.8%</td><td>118%</td></tr>
+    <tr><td>FY2018</td><td>7.44</td><td>1.84</td><td>1.44</td><td>6.01</td><td>0.80</td><td>2.6%</td><td>96%</td></tr>
+    <tr><td>FY2019</td><td>20.50</td><td>1.97</td><td>5.11</td><td>15.39</td><td>1.40</td><td>2.7%</td><td>65%</td></tr>
+    <tr><td>FY2020</td><td>36.90</td><td>3.43</td><td>5.60</td><td>31.30</td><td class="na">0.00 ②</td><td class="zero">0.0%</td><td class="zero">0%</td></tr>
+    <tr><td>FY2021</td><td>35.65</td><td>3.06</td><td>7.25</td><td>28.39</td><td>2.00</td><td>1.3%</td><td>83%</td></tr>
+    <tr><td>FY2022</td><td>37.53</td><td>2.97</td><td>9.13</td><td>28.40</td><td>2.60</td><td>2.0%</td><td>100%</td></tr>
+    <tr><td>FY2023</td><td>30.97</td><td>2.32</td><td>9.19</td><td>21.78</td><td>2.80</td><td>4.2%</td><td>101%</td></tr>
+    <tr><td>FY2024</td><td>25.42</td><td>2.28</td><td>10.73</td><td>14.69</td><td>2.40</td><td>3.8%</td><td>104%</td></tr>
+    <tr><td>FY2025</td><td>26.24</td><td>2.13</td><td>4.20</td><td>22.05</td><td>2.50</td><td>4.8%</td><td>98%</td></tr>
+    <tr class="sum"><td>十年合计</td><td>235.08</td><td>2.57</td><td>57.53</td><td>177.55</td><td>—</td><td>2.95%</td><td>98.1%</td></tr>
+  </tbody>
+</table>
+<div class="note">注：OCF＝经营活动现金流量净额；DPS＝每股股息；分红率＝DPS ÷ 每股收益；股息率＝DPS ÷ 该财年最后一个交易日收盘价（不复权），与“按现价”口径不同。② FY2020 未见现金分红记录（重组首年，属“未宣派”而非数据缺失），故该年股息率为 0，会拉低十年均值。</div>
+<div class="src">数据来源：公司年报现金流量表与利润分配公告、东方财富分红送配库；取数时点 2026-12-08。</div>
+
+<p><b>读表两句：</b></p>
+<p>① <b>利润是真钱，而且是“超额真钱”</b>——十年累计经营现金流 235.1 亿元，是累计净利 91.5 亿元的 2.57 倍；累计资本开支仅 57.5 亿元，自由现金流 177.6 亿元。这是一门“几乎不需要再投入就能印钱”的生意，也是它敢把利润全分掉的原因。<br>
+② <b>分红政策是“清仓式”而非“递增式”</b>——2022 年起分红率稳定在 98%–104%，2024 年甚至超过当期利润；股息率随股价下跌被动抬升到 4.8%（现价 5.75%），这不是公司提高了派息，而是股价跌出来的收益率。</p>
+
+<h3>T2-B　十年资产负债与现金流结构表</h3>
+<table class="t">
+  <colgroup><col style="width:9%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:13%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:9%"><col style="width:9%"></colgroup>
+  <thead><tr><th>财年</th><th>经营现金流<br>（亿元）</th><th>投资现金流<br>（亿元）</th><th>筹资现金流<br>（亿元）</th><th>期末现金及<br>等价物（亿元）</th><th>资产总额<br>（亿元）</th><th>负债总额<br>（亿元）</th><th>资产负债率</th><th><abbr title="总资产收益率：净利润 ÷ 平均资产总额">ROA</abbr></th><th>ROE</th></tr></thead>
+  <tbody>
+    <tr><td>FY2016</td><td>5.69</td><td>−0.71</td><td>−4.49</td><td>2.68</td><td>33.66</td><td>21.23</td><td>63.1%</td><td>3.95%</td><td>15.37%</td></tr>
+    <tr><td>FY2017</td><td>8.76</td><td>−0.49</td><td>−4.05</td><td>6.89</td><td>35.06</td><td>23.41</td><td>66.8%</td><td>9.49%</td><td>28.29%</td></tr>
+    <tr><td>FY2018</td><td>7.44</td><td>−0.18</td><td>−4.49</td><td>9.67</td><td>32.98</td><td>21.36</td><td>64.8%</td><td>12.38%</td><td>28.58%</td></tr>
+    <tr><td>FY2019</td><td>20.50</td><td>−3.92</td><td>−13.30</td><td>14.73</td><td>107.87</td><td>72.13</td><td>66.9%</td><td>21.63%</td><td>43.66%</td></tr>
+    <tr><td>FY2020</td><td>36.90</td><td>−28.05</td><td>−5.88</td><td>19.56</td><td>95.95</td><td>80.27</td><td>83.7%</td><td>17.19%</td><td>45.55%</td></tr>
+    <tr><td>FY2021</td><td>35.65</td><td>−11.52</td><td>−20.14</td><td>23.55</td><td>115.33</td><td>84.05</td><td>72.9%</td><td>22.71%</td><td>99.69%</td></tr>
+    <tr><td>FY2022</td><td>37.53</td><td>−3.88</td><td>−21.33</td><td>33.98</td><td>124.98</td><td>88.75</td><td>71.0%</td><td>21.53%</td><td>69.25%</td></tr>
+    <tr><td>FY2023</td><td>30.97</td><td>−10.51</td><td>−27.43</td><td>27.13</td><td>123.87</td><td>87.35</td><td>70.5%</td><td>21.79%</td><td>67.05%</td></tr>
+    <tr><td>FY2024</td><td>25.42</td><td>−6.33</td><td>−35.28</td><td>10.82</td><td>109.68</td><td>85.15</td><td>77.6%</td><td>19.26%</td><td>60.17%</td></tr>
+    <tr><td>FY2025</td><td>26.24</td><td>−7.87</td><td>−21.72</td><td>7.53</td><td>106.91</td><td>78.30</td><td>73.2%</td><td>22.88%</td><td>81.68%</td></tr>
+    <tr class="sum"><td>十年累计</td><td>235.08</td><td>−73.46</td><td>−158.10</td><td>—</td><td>—</td><td>—</td><td>71.1%</td><td>17.3%</td><td>53.9%</td></tr>
+  </tbody>
+</table>
+<div class="note">注：ROA＝总资产收益率（净利润含少数股东 ÷ 平均资产总额）；ROE 与 T1 同为加权口径。三项现金流 + 汇率影响（零）＝现金净增加额，十年累计 235.08 − 73.46 − 158.10 ＝ +3.52 亿元，与期末现金由 2.68 亿增至 7.53 亿的 +4.85 亿差额 1.33 亿，来自受限资金与科目重分类，已核对未强行平账。</div>
+<div class="src">数据来源：公司年报资产负债表与现金流量表、同花顺金融数据接口；取数时点 2026-12-08。</div>
+
+<p><b>读表三句：</b></p>
+<p>① <b>现金结构是成熟优质型的“+ − −”</b>——自己赚（+235.1）、自己投（−73.5）、把剩下的全还给股东（−158.1）。十年经营现金流完全覆盖资本开支（现金自给率 3.2 倍），扩张不靠融资、也不靠借债：利润表“利息费用”常年为空，可侧证其几乎没有有息负债。<br>
+② <b>家底在变薄</b>——期末现金从 2022 年高点 33.98 亿元一路降到 2025 年的 7.53 亿元，三年少了 26.5 亿元；同期资本开支 10 亿元级别、分红 21–35 亿元/年。现金已从“够花几年”变成“够花不到一年”。<br>
+③ <b>ROE 严重虚高，必须拆开看</b>——81.68% 的 ROE 与 22.88% 的 ROA 差了 3.6 倍，原因是归母净资产被“近 100% 分红 + 48.58% 少数股东权益”压到约 19 亿元。这不是经营效率挣来的，是<b>资本结构设计出来的</b>；判断真实盈利能力应该看 ROA（22.9%，仍是四家可比公司最高）。</p>
+
+<h3>T3　主要增长业务拆解表</h3>
+<table class="t wrap">
+  <colgroup><col style="width:15%"><col style="width:10%"><col style="width:9%"><col style="width:8%"><col style="width:11%"><col style="width:38%"><col style="width:9%"></colgroup>
+  <thead><tr><th>业务板块</th><th>2025 收入<br>（亿元）</th><th>收入占比</th><th>同比</th><th>销量（万千升）</th><th>增长驱动（卖什么给谁）</th><th>判断</th></tr></thead>
+  <tbody>
+    <tr><td class="w">高档（≥8 元）</td><td>87.80</td><td>59.6%</td><td class="pos">+2.2%</td><td>150.43</td><td class="w">嘉士伯/乐堡/1664/红乌苏，一二线餐饮与夜场</td><td>核心引擎</td></tr>
+    <tr><td class="w">主流（4–8 元）</td><td>51.89</td><td>35.3%</td><td class="neg">−1.0%</td><td>137.86</td><td class="w">乌苏/重庆/大理，西南西北餐饮与批发</td><td>基本盘</td></tr>
+    <tr><td class="w">经济（&lt;4 元）</td><td>3.29</td><td>2.2%</td><td class="neg">−1.8%</td><td>11.22</td><td class="w">山城等区域低端，卖给价格敏感人群，已基本不再投入</td><td>收缩项</td></tr>
+    <tr><td class="w">其他（非啤酒）</td><td>4.24</td><td>2.9%</td><td class="na">N/A</td><td class="na">—</td><td class="w">果味汽水、能量饮料等新品类，仍在测试期</td><td>培育期</td></tr>
+  </tbody>
+</table>
+<div class="note">注：分档按公司年报“消费价格”口径，2025 年啤酒主营收入合计 142.98 亿元，与营业收入 147.22 亿元差额为其他业务。档次毛利率公司未单独披露；按品牌口径，2025 年国际品牌毛利率 53.82%、本土品牌 50.92%。</div>
+
+<h3>T3-B　分档收入矩阵（2023–2025，公司分档披露的可追溯区间）</h3>
+<table class="t">
+  <colgroup><col style="width:26%"><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:14%"></colgroup>
+  <thead><tr><th>业务板块</th><th>FY2023</th><th>FY2024</th><th>FY2025</th><th>2024→2025</th><th>备注</th></tr></thead>
+  <tbody>
+    <tr><td>高档</td><td>88.53</td><td>85.90</td><td>87.80</td><td class="pos">+2.2%</td><td>2026 前三季 −4.5%</td></tr>
+    <tr><td>主流</td><td class="na">N/A</td><td>52.43</td><td>51.89</td><td class="neg">−1.0%</td><td>2026 前三季 −6.5%</td></tr>
+    <tr><td>经济</td><td class="na">N/A</td><td>3.35</td><td>3.29</td><td class="neg">−1.8%</td><td>2026 前三季 −6.4%</td></tr>
+  </tbody>
+</table>
+<div class="note">注：2023 年高档为按 2024 年报“高档 −2.97%”倒算所得，属推算值；主流/经济 2023 年金额未获取，标 N/A，不做插值。公司自 2020 年报起按档次披露，2020–2022 年分档金额本次未取到，属“未取数”而非“不存在”。</div>
+<div class="src">数据来源：公司 2024/2025 年报、2026 年三季报、券商研报转述的年报分档数据；取数时点 2026-12-08。</div>
+
+<p><b>引擎判定：</b>高档产品是唯一引擎（占比 59.6%，2025 年仍 +2.2%），但它已从“量价齐升”退化为“靠 1L 装与新品撑住吨价、销量增速仅 3.2%”；真正的拖累项是<b>主流档</b>——它承载了大部分销量却连续下滑，且 2026 年中区（重庆/四川/湖南）营收 −10.6%，说明华润、青岛、燕京正在它的家门口抢终端。引擎与拖累项的分化，正是 2026 年利润下滑的直接来源。</p>
+
+<p><b>质地判断：好公司，但不是好时候。</b>优点是商业模式的“硬件”极佳：毛利率 50.9% 居行业前列、吨价 4774 元/千升仅次于百威、几乎零有息负债、现金流是净利的 2 倍以上、股东回报率 98%。问题是“软件”在退化：增长完全依赖提价与结构升级，一旦吨价提不动、销量又下滑，利润就没有第二条腿；且核心市场被对手贴身竞争，属于“护城河仍在但正在变窄”，不是“崩塌”，但也谈不上“稳固”。</p>
+
+<h2>第二层：估值——贵不贵</h2>
+<p><b>结论：便宜，但属于“低估值 + 待验证”，不是“低估值 + 高确定性”。</b></p>
+<p>① <b>历史分位：近 5 年最低区间。</b>PE(TTM) 18.98 倍，对比 2021 年末 62.8 倍、2022 年末 48.8 倍、2023 年末 24.1 倍、2024 年末 27.6 倍，当前已低于过去五年全部年末值，处于 ≤5% 分位。PB 11.07 倍看似极贵，但对应的 ROE 是 81.7%，PB ÷ ROE 的结构与同业（青啤 PB 2.47/ROE 15.5%、燕京 2.12/11.1%）其实处于同一量级——<b>用 PB 判贵贱在这里是错的，因为净资产被分红压成了“薄壳”</b>。</p>
+<p>② <b>增速匹配：PEG 已失效。</b>2026 年净利预计负增长，PE 分母在缩小、PEG 为负值，没有参考意义；此时应改用股息率与绝对估值。以 2025 年度 DPS 2.50 元、现价 43.51 元计算，<b>股息率 5.75%</b>，是 2016 年以来最高水平（十年均值 2.95%）。</p>
+<p>③ <b>绝对估值：市场已按“零增长永续”定价。</b>用股息折现（<abbr title="股利折现模型：把未来股息按要求回报率折成现值">DDM</abbr>）反推：若要求回报率 8%、永续增长 2%，合理价约 42.5 元；增长 0% 则仅 31.3 元；增长 3% 为 51.5 元。现价 43.51 元正好落在“2% 永续增长 + 8% 要求回报”上——<b>市场没有给它任何成长溢价，也没有给它破产折价</b>。</p>
+<p>④ <b>同行对比：</b>PE 18.98 倍 vs 青啤 18.36、燕京 17.37、珠江 20.55，四家几乎在同一水平；但重啤的股息率最高（5.75%，同业多在 3%–4.5%），PS 最低（1.50 vs 2.2–3.2）。<b>横向看它不是贵的那个，是“最像债券”的那个。</b></p>
+
+<h2>第三层：技术面——现价处在十年什么位置</h2>
+<div class="kline"><svg viewBox="0 0 680 320" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,Microsoft YaHei,sans-serif">
+<rect width="680" height="320" fill="#ffffff"/>
+<line x1="52" y1="256.0" x2="648" y2="256.0" stroke="#eceff3" stroke-width="1"/>
+<text x="46" y="259.0" font-size="9" fill="#9aa3af" text-anchor="end">0</text>
+<line x1="52" y1="201.9" x2="648" y2="201.9" stroke="#eceff3" stroke-width="1"/>
+<text x="46" y="204.9" font-size="9" fill="#9aa3af" text-anchor="end">50</text>
+<line x1="52" y1="147.8" x2="648" y2="147.8" stroke="#eceff3" stroke-width="1"/>
+<text x="46" y="150.8" font-size="9" fill="#9aa3af" text-anchor="end">100</text>
+<line x1="52" y1="93.7" x2="648" y2="93.7" stroke="#eceff3" stroke-width="1"/>
+<text x="46" y="96.7" font-size="9" fill="#9aa3af" text-anchor="end">150</text>
+<line x1="52" y1="39.6" x2="648" y2="39.6" stroke="#eceff3" stroke-width="1"/>
+<text x="46" y="42.6" font-size="9" fill="#9aa3af" text-anchor="end">200</text>
+<line x1="52.0" y1="18" x2="52.0" y2="256" stroke="#f1f3f5" stroke-width="1"/>
+<text x="52.0" y="312" font-size="9.5" fill="#7b8494" text-anchor="middle">2016</text>
+<line x1="106.6" y1="18" x2="106.6" y2="256" stroke="#f1f3f5" stroke-width="1"/>
+<text x="106.6" y="312" font-size="9.5" fill="#7b8494" text-anchor="middle">2017</text>
+<line x1="161.2" y1="18" x2="161.2" y2="256" stroke="#f1f3f5" stroke-width="1"/>
+<text x="161.2" y="312" font-size="9.5" fill="#7b8494" text-anchor="middle">2018</text>
+<line x1="215.8" y1="18" x2="215.8" y2="256" stroke="#f1f3f5" stroke-width="1"/>
+<text x="215.8" y="312" font-size="9.5" fill="#7b8494" text-anchor="middle">2019</text>
+<line x1="270.4" y1="18" x2="270.4" y2="256" stroke="#f1f3f5" stroke-width="1"/>
+<text x="270.4" y="312" font-size="9.5" fill="#7b8494" text-anchor="middle">2020</text>
+<line x1="325.0" y1="18" x2="325.0" y2="256" stroke="#f1f3f5" stroke-width="1"/>
+<text x="325.0" y="312" font-size="9.5" fill="#7b8494" text-anchor="middle">2021</text>
+<line x1="379.6" y1="18" x2="379.6" y2="256" stroke="#f1f3f5" stroke-width="1"/>
+<text x="379.6" y="312" font-size="9.5" fill="#7b8494" text-anchor="middle">2022</text>
+<line x1="434.2" y1="18" x2="434.2" y2="256" stroke="#f1f3f5" stroke-width="1"/>
+<text x="434.2" y="312" font-size="9.5" fill="#7b8494" text-anchor="middle">2023</text>
+<line x1="488.8" y1="18" x2="488.8" y2="256" stroke="#f1f3f5" stroke-width="1"/>
+<text x="488.8" y="312" font-size="9.5" fill="#7b8494" text-anchor="middle">2024</text>
+<line x1="543.4" y1="18" x2="543.4" y2="256" stroke="#f1f3f5" stroke-width="1"/>
+<text x="543.4" y="312" font-size="9.5" fill="#7b8494" text-anchor="middle">2025</text>
+<line x1="598.0" y1="18" x2="598.0" y2="256" stroke="#f1f3f5" stroke-width="1"/>
+<text x="598.0" y="312" font-size="9.5" fill="#7b8494" text-anchor="middle">2026</text>
+<line x1="52.0" y1="238.7" x2="52.0" y2="243.6" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="50.6" y="238.7" width="2.8" height="4.3" fill="#2e9e6b"/>
+<line x1="56.5" y1="241.7" x2="56.5" y2="243.7" stroke="#d94a3d" stroke-width="1"/>
+<rect x="55.1" y="243.1" width="2.8" height="1.0" fill="#d94a3d"/>
+<line x1="61.1" y1="241.2" x2="61.1" y2="243.7" stroke="#d94a3d" stroke-width="1"/>
+<rect x="59.7" y="241.4" width="2.8" height="1.8" fill="#d94a3d"/>
+<line x1="65.6" y1="240.7" x2="65.6" y2="242.0" stroke="#d94a3d" stroke-width="1"/>
+<rect x="64.2" y="241.4" width="2.8" height="1.0" fill="#d94a3d"/>
+<line x1="70.2" y1="238.3" x2="70.2" y2="241.5" stroke="#d94a3d" stroke-width="1"/>
+<rect x="68.8" y="238.8" width="2.8" height="2.5" fill="#d94a3d"/>
+<line x1="74.7" y1="237.2" x2="74.7" y2="240.2" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="73.3" y="238.7" width="2.8" height="1.0" fill="#2e9e6b"/>
+<line x1="79.3" y1="238.3" x2="79.3" y2="240.0" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="77.9" y="239.6" width="2.8" height="1.0" fill="#2e9e6b"/>
+<line x1="83.8" y1="238.7" x2="83.8" y2="240.4" stroke="#d94a3d" stroke-width="1"/>
+<rect x="82.4" y="239.0" width="2.8" height="1.0" fill="#d94a3d"/>
+<line x1="88.4" y1="236.1" x2="88.4" y2="239.0" stroke="#d94a3d" stroke-width="1"/>
+<rect x="87.0" y="236.8" width="2.8" height="2.1" fill="#d94a3d"/>
+<line x1="92.9" y1="235.0" x2="92.9" y2="237.8" stroke="#d94a3d" stroke-width="1"/>
+<rect x="91.5" y="236.1" width="2.8" height="1.0" fill="#d94a3d"/>
+<line x1="97.5" y1="235.6" x2="97.5" y2="237.7" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="96.1" y="236.2" width="2.8" height="1.0" fill="#2e9e6b"/>
+<line x1="102.0" y1="235.2" x2="102.0" y2="238.1" stroke="#d94a3d" stroke-width="1"/>
+<rect x="100.6" y="236.0" width="2.8" height="1.0" fill="#d94a3d"/>
+<line x1="106.6" y1="233.9" x2="106.6" y2="237.6" stroke="#d94a3d" stroke-width="1"/>
+<rect x="105.2" y="234.7" width="2.8" height="1.3" fill="#d94a3d"/>
+<line x1="111.1" y1="232.8" x2="111.1" y2="234.8" stroke="#d94a3d" stroke-width="1"/>
+<rect x="109.7" y="234.0" width="2.8" height="1.0" fill="#d94a3d"/>
+<line x1="115.7" y1="231.3" x2="115.7" y2="234.4" stroke="#d94a3d" stroke-width="1"/>
+<rect x="114.3" y="232.5" width="2.8" height="1.6" fill="#d94a3d"/>
+<line x1="120.2" y1="230.3" x2="120.2" y2="234.4" stroke="#d94a3d" stroke-width="1"/>
+<rect x="118.8" y="231.7" width="2.8" height="1.0" fill="#d94a3d"/>
+<line x1="124.8" y1="230.8" x2="124.8" y2="233.8" stroke="#d94a3d" stroke-width="1"/>
+<rect x="123.4" y="231.9" width="2.8" height="1.0" fill="#d94a3d"/>
+<line x1="129.3" y1="229.6" x2="129.3" y2="232.8" stroke="#d94a3d" stroke-width="1"/>
+<rect x="127.9" y="230.8" width="2.8" height="1.0" fill="#d94a3d"/>
+<line x1="133.9" y1="228.7" x2="133.9" y2="231.2" stroke="#d94a3d" stroke-width="1"/>
+<rect x="132.5" y="229.3" width="2.8" height="1.5" fill="#d94a3d"/>
+<line x1="138.4" y1="228.4" x2="138.4" y2="231.3" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="137.0" y="229.3" width="2.8" height="1.6" fill="#2e9e6b"/>
+<line x1="143.0" y1="230.6" x2="143.0" y2="233.2" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="141.6" y="230.8" width="2.8" height="1.3" fill="#2e9e6b"/>
+<line x1="147.5" y1="230.9" x2="147.5" y2="234.2" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="146.1" y="232.1" width="2.8" height="1.8" fill="#2e9e6b"/>
+<line x1="152.1" y1="232.1" x2="152.1" y2="236.3" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="150.7" y="233.9" width="2.8" height="2.2" fill="#2e9e6b"/>
+<line x1="156.6" y1="232.3" x2="156.6" y2="236.1" stroke="#d94a3d" stroke-width="1"/>
+<rect x="155.2" y="233.4" width="2.8" height="2.7" fill="#d94a3d"/>
+<line x1="161.2" y1="230.3" x2="161.2" y2="233.8" stroke="#d94a3d" stroke-width="1"/>
+<rect x="159.8" y="231.0" width="2.8" height="2.4" fill="#d94a3d"/>
+<line x1="165.7" y1="230.4" x2="165.7" y2="235.5" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="164.3" y="231.1" width="2.8" height="2.2" fill="#2e9e6b"/>
+<line x1="170.3" y1="231.2" x2="170.3" y2="235.0" stroke="#d94a3d" stroke-width="1"/>
+<rect x="168.9" y="232.6" width="2.8" height="1.0" fill="#d94a3d"/>
+<line x1="174.8" y1="228.3" x2="174.8" y2="232.8" stroke="#d94a3d" stroke-width="1"/>
+<rect x="173.4" y="229.7" width="2.8" height="3.0" fill="#d94a3d"/>
+<line x1="179.4" y1="222.1" x2="179.4" y2="229.9" stroke="#d94a3d" stroke-width="1"/>
+<rect x="178.0" y="222.7" width="2.8" height="7.0" fill="#d94a3d"/>
+<line x1="183.9" y1="219.2" x2="183.9" y2="229.2" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="182.5" y="222.9" width="2.8" height="3.2" fill="#2e9e6b"/>
+<line x1="188.5" y1="221.7" x2="188.5" y2="227.9" stroke="#d94a3d" stroke-width="1"/>
+<rect x="187.1" y="222.1" width="2.8" height="3.5" fill="#d94a3d"/>
+<line x1="193.0" y1="221.8" x2="193.0" y2="231.2" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="191.6" y="221.9" width="2.8" height="6.6" fill="#2e9e6b"/>
+<line x1="197.6" y1="223.4" x2="197.6" y2="229.6" stroke="#d94a3d" stroke-width="1"/>
+<rect x="196.2" y="224.4" width="2.8" height="3.8" fill="#d94a3d"/>
+<line x1="202.1" y1="224.5" x2="202.1" y2="228.4" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="200.7" y="225.1" width="2.8" height="2.7" fill="#2e9e6b"/>
+<line x1="206.7" y1="224.8" x2="206.7" y2="230.6" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="205.3" y="227.8" width="2.8" height="1.0" fill="#2e9e6b"/>
+<line x1="211.2" y1="221.7" x2="211.2" y2="227.5" stroke="#d94a3d" stroke-width="1"/>
+<rect x="209.8" y="222.8" width="2.8" height="4.8" fill="#d94a3d"/>
+<line x1="215.8" y1="219.0" x2="215.8" y2="225.8" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="214.4" y="222.8" width="2.8" height="1.0" fill="#2e9e6b"/>
+<line x1="220.3" y1="218.5" x2="220.3" y2="223.3" stroke="#d94a3d" stroke-width="1"/>
+<rect x="218.9" y="219.1" width="2.8" height="3.8" fill="#d94a3d"/>
+<line x1="224.9" y1="216.9" x2="224.9" y2="221.8" stroke="#d94a3d" stroke-width="1"/>
+<rect x="223.5" y="217.8" width="2.8" height="1.4" fill="#d94a3d"/>
+<line x1="229.4" y1="214.7" x2="229.4" y2="219.5" stroke="#d94a3d" stroke-width="1"/>
+<rect x="228.0" y="216.0" width="2.8" height="1.8" fill="#d94a3d"/>
+<line x1="234.0" y1="206.8" x2="234.0" y2="217.9" stroke="#d94a3d" stroke-width="1"/>
+<rect x="232.6" y="207.7" width="2.8" height="8.9" fill="#d94a3d"/>
+<line x1="238.5" y1="204.1" x2="238.5" y2="211.1" stroke="#d94a3d" stroke-width="1"/>
+<rect x="237.1" y="205.0" width="2.8" height="2.7" fill="#d94a3d"/>
+<line x1="243.1" y1="203.1" x2="243.1" y2="212.7" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="241.7" y="204.8" width="2.8" height="5.9" fill="#2e9e6b"/>
+<line x1="247.6" y1="206.8" x2="247.6" y2="214.6" stroke="#d94a3d" stroke-width="1"/>
+<rect x="246.2" y="209.1" width="2.8" height="1.5" fill="#d94a3d"/>
+<line x1="252.2" y1="206.8" x2="252.2" y2="213.3" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="250.8" y="208.9" width="2.8" height="2.7" fill="#2e9e6b"/>
+<line x1="256.7" y1="210.3" x2="256.7" y2="213.1" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="255.3" y="211.6" width="2.8" height="1.0" fill="#2e9e6b"/>
+<line x1="261.3" y1="199.2" x2="261.3" y2="212.4" stroke="#d94a3d" stroke-width="1"/>
+<rect x="259.9" y="203.3" width="2.8" height="9.1" fill="#d94a3d"/>
+<line x1="265.8" y1="192.6" x2="265.8" y2="205.1" stroke="#d94a3d" stroke-width="1"/>
+<rect x="264.4" y="199.6" width="2.8" height="3.6" fill="#d94a3d"/>
+<line x1="270.4" y1="198.5" x2="270.4" y2="205.3" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="269.0" y="199.5" width="2.8" height="4.7" fill="#2e9e6b"/>
+<line x1="274.9" y1="201.2" x2="274.9" y2="209.4" stroke="#d94a3d" stroke-width="1"/>
+<rect x="273.5" y="206.7" width="2.8" height="2.6" fill="#d94a3d"/>
+<line x1="279.5" y1="200.9" x2="279.5" y2="211.8" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="278.1" y="206.7" width="2.8" height="1.0" fill="#2e9e6b"/>
+<line x1="284.0" y1="196.5" x2="284.0" y2="208.4" stroke="#d94a3d" stroke-width="1"/>
+<rect x="282.6" y="197.1" width="2.8" height="8.8" fill="#d94a3d"/>
+<line x1="288.6" y1="188.0" x2="288.6" y2="197.8" stroke="#d94a3d" stroke-width="1"/>
+<rect x="287.2" y="189.3" width="2.8" height="8.1" fill="#d94a3d"/>
+<line x1="293.1" y1="178.9" x2="293.1" y2="193.7" stroke="#d94a3d" stroke-width="1"/>
+<rect x="291.7" y="182.9" width="2.8" height="6.3" fill="#d94a3d"/>
+<line x1="297.7" y1="173.5" x2="297.7" y2="184.4" stroke="#d94a3d" stroke-width="1"/>
+<rect x="296.3" y="177.2" width="2.8" height="5.6" fill="#d94a3d"/>
+<line x1="302.2" y1="157.3" x2="302.2" y2="184.9" stroke="#d94a3d" stroke-width="1"/>
+<rect x="300.8" y="158.5" width="2.8" height="18.6" fill="#d94a3d"/>
+<line x1="306.8" y1="140.7" x2="306.8" y2="166.6" stroke="#d94a3d" stroke-width="1"/>
+<rect x="305.4" y="144.4" width="2.8" height="14.1" fill="#d94a3d"/>
+<line x1="311.3" y1="137.0" x2="311.3" y2="152.1" stroke="#d94a3d" stroke-width="1"/>
+<rect x="309.9" y="140.3" width="2.8" height="5.2" fill="#d94a3d"/>
+<line x1="315.9" y1="131.7" x2="315.9" y2="148.9" stroke="#d94a3d" stroke-width="1"/>
+<rect x="314.5" y="138.8" width="2.8" height="1.8" fill="#d94a3d"/>
+<line x1="320.4" y1="122.9" x2="320.4" y2="145.3" stroke="#d94a3d" stroke-width="1"/>
+<rect x="319.0" y="127.3" width="2.8" height="11.2" fill="#d94a3d"/>
+<line x1="325.0" y1="102.2" x2="325.0" y2="130.5" stroke="#d94a3d" stroke-width="1"/>
+<rect x="323.6" y="110.6" width="2.8" height="16.4" fill="#d94a3d"/>
+<line x1="329.5" y1="78.1" x2="329.5" y2="128.3" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="328.1" y="114.3" width="2.8" height="11.1" fill="#2e9e6b"/>
+<line x1="334.1" y1="123.5" x2="334.1" y2="159.6" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="332.7" y="125.4" width="2.8" height="15.2" fill="#2e9e6b"/>
+<line x1="338.6" y1="85.5" x2="338.6" y2="140.0" stroke="#d94a3d" stroke-width="1"/>
+<rect x="337.2" y="85.7" width="2.8" height="54.2" fill="#d94a3d"/>
+<line x1="343.2" y1="59.6" x2="343.2" y2="101.0" stroke="#d94a3d" stroke-width="1"/>
+<rect x="341.8" y="68.7" width="2.8" height="17.4" fill="#d94a3d"/>
+<line x1="347.7" y1="46.7" x2="347.7" y2="79.7" stroke="#d94a3d" stroke-width="1"/>
+<rect x="346.3" y="52.5" width="2.8" height="14.6" fill="#d94a3d"/>
+<line x1="352.3" y1="28.8" x2="352.3" y2="89.1" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="350.9" y="52.6" width="2.8" height="36.2" fill="#2e9e6b"/>
+<line x1="356.8" y1="50.3" x2="356.8" y2="113.2" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="355.4" y="92.9" width="2.8" height="8.4" fill="#2e9e6b"/>
+<line x1="361.4" y1="97.8" x2="361.4" y2="123.3" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="360.0" y="100.8" width="2.8" height="13.2" fill="#2e9e6b"/>
+<line x1="365.9" y1="93.2" x2="365.9" y2="123.1" stroke="#d94a3d" stroke-width="1"/>
+<rect x="364.5" y="93.2" width="2.8" height="18.2" fill="#d94a3d"/>
+<line x1="370.5" y1="72.1" x2="370.5" y2="97.0" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="369.1" y="88.9" width="2.8" height="5.3" fill="#2e9e6b"/>
+<line x1="375.0" y1="70.7" x2="375.0" y2="100.8" stroke="#d94a3d" stroke-width="1"/>
+<rect x="373.6" y="92.3" width="2.8" height="3.7" fill="#d94a3d"/>
+<line x1="379.6" y1="93.0" x2="379.6" y2="121.0" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="378.2" y="93.0" width="2.8" height="18.7" fill="#2e9e6b"/>
+<line x1="384.1" y1="98.3" x2="384.1" y2="119.6" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="382.7" y="106.1" width="2.8" height="3.2" fill="#2e9e6b"/>
+<line x1="388.7" y1="100.5" x2="388.7" y2="140.5" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="387.3" y="109.5" width="2.8" height="30.7" fill="#2e9e6b"/>
+<line x1="393.2" y1="114.8" x2="393.2" y2="147.8" stroke="#d94a3d" stroke-width="1"/>
+<rect x="391.8" y="120.3" width="2.8" height="22.0" fill="#d94a3d"/>
+<line x1="397.8" y1="117.0" x2="397.8" y2="141.3" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="396.4" y="117.0" width="2.8" height="12.8" fill="#2e9e6b"/>
+<line x1="402.3" y1="108.5" x2="402.3" y2="127.3" stroke="#d94a3d" stroke-width="1"/>
+<rect x="400.9" y="112.2" width="2.8" height="14.9" fill="#d94a3d"/>
+<line x1="406.9" y1="91.8" x2="406.9" y2="123.9" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="405.5" y="111.3" width="2.8" height="11.8" fill="#2e9e6b"/>
+<line x1="411.4" y1="115.9" x2="411.4" y2="142.5" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="410.0" y="124.0" width="2.8" height="11.9" fill="#2e9e6b"/>
+<line x1="416.0" y1="129.4" x2="416.0" y2="146.4" stroke="#d94a3d" stroke-width="1"/>
+<rect x="414.6" y="134.6" width="2.8" height="3.9" fill="#d94a3d"/>
+<line x1="420.5" y1="134.5" x2="420.5" y2="161.0" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="419.1" y="135.9" width="2.8" height="23.8" fill="#2e9e6b"/>
+<line x1="425.1" y1="132.1" x2="425.1" y2="164.0" stroke="#d94a3d" stroke-width="1"/>
+<rect x="423.7" y="147.5" width="2.8" height="13.7" fill="#d94a3d"/>
+<line x1="429.6" y1="111.5" x2="429.6" y2="152.1" stroke="#d94a3d" stroke-width="1"/>
+<rect x="428.2" y="118.2" width="2.8" height="31.6" fill="#d94a3d"/>
+<line x1="434.2" y1="112.3" x2="434.2" y2="124.7" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="432.8" y="118.0" width="2.8" height="3.8" fill="#2e9e6b"/>
+<line x1="438.7" y1="104.0" x2="438.7" y2="128.6" stroke="#d94a3d" stroke-width="1"/>
+<rect x="437.3" y="113.1" width="2.8" height="8.2" fill="#d94a3d"/>
+<line x1="443.3" y1="105.6" x2="443.3" y2="133.8" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="441.9" y="114.2" width="2.8" height="6.6" fill="#2e9e6b"/>
+<line x1="447.8" y1="117.0" x2="447.8" y2="144.1" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="446.4" y="121.5" width="2.8" height="21.8" fill="#2e9e6b"/>
+<line x1="452.4" y1="141.9" x2="452.4" y2="157.0" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="451.0" y="143.5" width="2.8" height="11.7" fill="#2e9e6b"/>
+<line x1="456.9" y1="145.7" x2="456.9" y2="160.3" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="455.5" y="155.2" width="2.8" height="1.1" fill="#2e9e6b"/>
+<line x1="461.5" y1="152.8" x2="461.5" y2="163.5" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="460.1" y="156.1" width="2.8" height="3.9" fill="#2e9e6b"/>
+<line x1="466.0" y1="152.9" x2="466.0" y2="165.8" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="464.6" y="158.2" width="2.8" height="3.2" fill="#2e9e6b"/>
+<line x1="470.6" y1="154.0" x2="470.6" y2="164.9" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="469.2" y="156.5" width="2.8" height="7.3" fill="#2e9e6b"/>
+<line x1="475.1" y1="162.7" x2="475.1" y2="175.2" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="473.7" y="164.0" width="2.8" height="2.4" fill="#2e9e6b"/>
+<line x1="479.7" y1="165.7" x2="479.7" y2="177.7" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="478.3" y="167.3" width="2.8" height="9.1" fill="#2e9e6b"/>
+<line x1="484.2" y1="176.4" x2="484.2" y2="190.4" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="482.8" y="176.9" width="2.8" height="7.3" fill="#2e9e6b"/>
+<line x1="488.8" y1="184.1" x2="488.8" y2="194.0" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="487.4" y="184.6" width="2.8" height="6.5" fill="#2e9e6b"/>
+<line x1="493.3" y1="181.9" x2="493.3" y2="199.2" stroke="#d94a3d" stroke-width="1"/>
+<rect x="491.9" y="183.2" width="2.8" height="8.1" fill="#d94a3d"/>
+<line x1="497.9" y1="180.4" x2="497.9" y2="188.1" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="496.5" y="184.0" width="2.8" height="2.3" fill="#2e9e6b"/>
+<line x1="502.4" y1="178.1" x2="502.4" y2="188.5" stroke="#d94a3d" stroke-width="1"/>
+<rect x="501.0" y="179.9" width="2.8" height="5.2" fill="#d94a3d"/>
+<line x1="507.0" y1="173.3" x2="507.0" y2="182.9" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="505.6" y="177.6" width="2.8" height="3.9" fill="#2e9e6b"/>
+<line x1="511.5" y1="178.1" x2="511.5" y2="191.9" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="510.1" y="181.6" width="2.8" height="8.7" fill="#2e9e6b"/>
+<line x1="516.1" y1="187.3" x2="516.1" y2="194.9" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="514.7" y="190.4" width="2.8" height="1.2" fill="#2e9e6b"/>
+<line x1="520.6" y1="188.3" x2="520.6" y2="199.9" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="519.2" y="191.8" width="2.8" height="4.0" fill="#2e9e6b"/>
+<line x1="525.2" y1="179.0" x2="525.2" y2="201.0" stroke="#d94a3d" stroke-width="1"/>
+<rect x="523.8" y="180.1" width="2.8" height="16.3" fill="#d94a3d"/>
+<line x1="529.7" y1="172.7" x2="529.7" y2="193.0" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="528.3" y="172.7" width="2.8" height="18.6" fill="#2e9e6b"/>
+<line x1="534.3" y1="183.4" x2="534.3" y2="193.8" stroke="#d94a3d" stroke-width="1"/>
+<rect x="532.9" y="189.1" width="2.8" height="2.0" fill="#d94a3d"/>
+<line x1="538.8" y1="181.4" x2="538.8" y2="190.0" stroke="#d94a3d" stroke-width="1"/>
+<rect x="537.4" y="187.4" width="2.8" height="2.3" fill="#d94a3d"/>
+<line x1="543.4" y1="186.3" x2="543.4" y2="197.9" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="542.0" y="187.5" width="2.8" height="8.7" fill="#2e9e6b"/>
+<line x1="547.9" y1="193.3" x2="547.9" y2="197.6" stroke="#d94a3d" stroke-width="1"/>
+<rect x="546.5" y="195.2" width="2.8" height="1.0" fill="#d94a3d"/>
+<line x1="552.5" y1="191.1" x2="552.5" y2="196.7" stroke="#d94a3d" stroke-width="1"/>
+<rect x="551.1" y="192.4" width="2.8" height="2.5" fill="#d94a3d"/>
+<line x1="557.0" y1="190.6" x2="557.0" y2="197.6" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="555.6" y="192.3" width="2.8" height="1.2" fill="#2e9e6b"/>
+<line x1="561.6" y1="192.0" x2="561.6" y2="195.1" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="560.2" y="193.3" width="2.8" height="1.0" fill="#2e9e6b"/>
+<line x1="566.1" y1="190.6" x2="566.1" y2="197.4" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="564.7" y="193.5" width="2.8" height="2.9" fill="#2e9e6b"/>
+<line x1="570.7" y1="193.9" x2="570.7" y2="196.7" stroke="#d94a3d" stroke-width="1"/>
+<rect x="569.3" y="194.9" width="2.8" height="1.6" fill="#d94a3d"/>
+<line x1="575.2" y1="194.2" x2="575.2" y2="197.2" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="573.8" y="194.9" width="2.8" height="1.1" fill="#2e9e6b"/>
+<line x1="579.8" y1="196.0" x2="579.8" y2="198.6" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="578.4" y="196.1" width="2.8" height="1.9" fill="#2e9e6b"/>
+<line x1="584.3" y1="197.2" x2="584.3" y2="199.0" stroke="#d94a3d" stroke-width="1"/>
+<rect x="582.9" y="197.9" width="2.8" height="1.0" fill="#d94a3d"/>
+<line x1="588.9" y1="196.5" x2="588.9" y2="198.8" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="587.5" y="197.9" width="2.8" height="1.0" fill="#2e9e6b"/>
+<line x1="593.4" y1="196.6" x2="593.4" y2="199.5" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="592.0" y="198.4" width="2.8" height="1.1" fill="#2e9e6b"/>
+<line x1="598.0" y1="196.9" x2="598.0" y2="200.1" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="596.6" y="199.5" width="2.8" height="1.0" fill="#2e9e6b"/>
+<line x1="602.5" y1="194.7" x2="602.5" y2="199.5" stroke="#d94a3d" stroke-width="1"/>
+<rect x="601.1" y="196.0" width="2.8" height="3.3" fill="#d94a3d"/>
+<line x1="607.1" y1="191.3" x2="607.1" y2="197.0" stroke="#d94a3d" stroke-width="1"/>
+<rect x="605.7" y="194.4" width="2.8" height="2.2" fill="#d94a3d"/>
+<line x1="611.6" y1="192.7" x2="611.6" y2="198.9" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="610.2" y="195.1" width="2.8" height="1.4" fill="#2e9e6b"/>
+<line x1="616.2" y1="195.7" x2="616.2" y2="202.7" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="614.8" y="195.8" width="2.8" height="3.0" fill="#2e9e6b"/>
+<line x1="620.7" y1="197.7" x2="620.7" y2="211.4" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="619.3" y="198.6" width="2.8" height="12.6" fill="#2e9e6b"/>
+<line x1="625.3" y1="204.3" x2="625.3" y2="212.3" stroke="#d94a3d" stroke-width="1"/>
+<rect x="623.9" y="205.7" width="2.8" height="5.6" fill="#d94a3d"/>
+<line x1="629.8" y1="203.8" x2="629.8" y2="213.4" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="628.4" y="205.3" width="2.8" height="7.2" fill="#2e9e6b"/>
+<line x1="634.4" y1="212.2" x2="634.4" y2="215.7" stroke="#2e9e6b" stroke-width="1"/>
+<rect x="633.0" y="212.4" width="2.8" height="2.4" fill="#2e9e6b"/>
+<line x1="638.9" y1="213.2" x2="638.9" y2="216.5" stroke="#d94a3d" stroke-width="1"/>
+<rect x="637.5" y="214.6" width="2.8" height="1.0" fill="#d94a3d"/>
+<line x1="643.5" y1="211.3" x2="643.5" y2="215.6" stroke="#d94a3d" stroke-width="1"/>
+<rect x="642.1" y="212.0" width="2.8" height="2.6" fill="#d94a3d"/>
+<line x1="648.0" y1="207.5" x2="648.0" y2="212.9" stroke="#d94a3d" stroke-width="1"/>
+<rect x="646.6" y="208.9" width="2.8" height="3.5" fill="#d94a3d"/>
+<circle cx="352.3" cy="28.8" r="2.6" fill="#1f2b3a"/>
+<text x="352.3" y="20.8" font-size="9.5" fill="#1f2b3a" text-anchor="middle">最高 209.99 元（2021-07，盘中）</text>
+<circle cx="56.5" cy="243.7" r="2.6" fill="#1f2b3a"/>
+<text x="62.5" y="246.7" font-size="9.5" fill="#1f2b3a" text-anchor="start">最低 11.35 元（2016-02，盘中）</text>
+<line x1="52" y1="208.9" x2="648" y2="208.9" stroke="#c0491f" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="58" y="194" font-size="9.5" fill="#c0491f" text-anchor="start">现价 43.51（2026-12-08 收盘）</text>
+<text x="52" y="12" font-size="9" fill="#9aa3af">单位：元/股（不复权，图中有除权向下跳空）</text>
+</svg></div>
+<div class="src">图注：周线降采样为月线（132 根），<b>不复权原始价</b>（图中有除权向下跳空）；红涨绿跌（A 股习惯）；高低点为盘中口径，现价为 2026-12-08 收盘价。数据来源：腾讯行情接口；取数时点 2026-12-08。</div>
+<p><b>读图四句：</b></p>
+<p>① <b>十年形态：单峰后的长期下行。</b>2016–2020 年在 11–120 元区间完成“底部抬升 + 加速”，2021 年 7 月见顶 209.99 元（收盘最高 199.96 元），此后连续五年下行，2024 年跌破 2020 年起点，是典型的“戴维斯双杀”走势而非普通回调。<br>
+② <b>区间位置：16.8% 分位（收盘口径）。</b>以 2016 年以来收盘最低 11.95 元、最高 199.96 元计算，(43.51 − 11.95) ÷ (199.96 − 11.95) ＝ 16.8%；若用盘中口径（11.35 / 209.99）为 16.2%，两种口径结论一致——<b>处于十年区间底部五分之一</b>。<br>
+③ <b>涨跌幅与年化：</b>2015 年末至 2026-12-08，后复权总回报 <b>+243.7%（含分红再投），年化 +11.9%</b>；而同期净利 CAGR（2019 可比口径）仅 +2.8%。十年年化回报远高于利润增速，说明<b>过去十年的收益主要来自估值从 20 倍抬到 60 倍再回落到 19 倍的过程，如今这部分“估值红利”已经全部还回去了</b>。<br>
+④ <b>位置定性：低位，但是“下跌后的低位”而非“盘整后的低位”</b>——2024 年以来每一轮反弹高点都在下移，尚无底部抬升的形态证据；位置只说明“跌得够多”，不说明“已经见底”。</p>
+
+<h2>前瞻与竞争（未来五年）</h2>
+
+<h3>T4-A　中性情景逐年明细（预测，非事实）</h3>
+<table class="t wrap">
+  <colgroup><col style="width:12%"><col style="width:14%"><col style="width:11%"><col style="width:14%"><col style="width:11%"><col style="width:10%"><col style="width:28%"></colgroup>
+  <thead><tr><th>财年（预测）</th><th>营业收入<br>（亿元）</th><th>营收同比</th><th>归母净利润<br>（亿元）</th><th>净利同比</th><th>净利率</th><th>关键假设</th></tr></thead>
+  <tbody>
+    <tr><td>FY2026E</td><td>139.5</td><td class="neg">−5.2%</td><td>11.0</td><td class="neg">−10.6%</td><td>7.9%</td><td class="w">Q4 淡季去库存，销量降幅维持 −5%</td></tr>
+    <tr><td>FY2027E</td><td>140.2</td><td class="pos">+0.5%</td><td>11.4</td><td class="pos">+3.6%</td><td>8.1%</td><td class="w">销量止跌，吨价 +1%，包材成本回落</td></tr>
+    <tr><td>FY2028E</td><td>142.0</td><td class="pos">+1.3%</td><td>12.0</td><td class="pos">+5.3%</td><td>8.5%</td><td class="w">1L 装放量，费用率见顶回落</td></tr>
+    <tr><td>FY2029E</td><td>144.2</td><td class="pos">+1.5%</td><td>12.7</td><td class="pos">+5.8%</td><td>8.8%</td><td class="w">中区止跌，非现饮渠道占比提升</td></tr>
+    <tr><td>FY2030E</td><td>146.8</td><td class="pos">+1.8%</td><td>13.4</td><td class="pos">+5.5%</td><td>9.1%</td><td class="w">行业销量持平，纯靠吨价与结构</td></tr>
+    <tr class="sum"><td>5 年 CAGR</td><td>—</td><td>−0.1%</td><td>—</td><td>+1.7%</td><td>—</td><td>—</td></tr>
+  </tbody>
+</table>
+<div class="note">注：本表全部为预测值（带 E 后缀），非既成事实；“5 年 CAGR”为 2025 年实际 → 2030 年预测的年均复合增速。</div>
+
+<h3>T4-B　三情景对照（预测）</h3>
+<table class="t wrap">
+  <colgroup><col style="width:11%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:33%"><col style="width:8%"></colgroup>
+  <thead><tr><th>情景</th><th>5 年营收 CAGR</th><th>FY2030E 营收</th><th>5 年净利 CAGR</th><th>FY2030E 净利</th><th>触发条件（可验证）</th><th>权重</th></tr></thead>
+  <tbody>
+    <tr><td>乐观</td><td class="pos">+3.5%</td><td>174.9</td><td class="pos">+8.4%</td><td>18.4</td><td class="w">销量年增 1.5% + 吨价年增 2%，中区份额企稳，费用率降至 15% 以下</td><td>25%</td></tr>
+    <tr><td>中性（基准）</td><td class="neg">−0.1%</td><td>146.8</td><td class="pos">+1.7%</td><td>13.4</td><td class="w">销量持平、吨价年增 1%、净利率修复到 9.1%</td><td>50%</td></tr>
+    <tr><td>悲观</td><td class="neg">−4.0%</td><td>120.1</td><td class="neg">−8.6%</td><td>7.8</td><td class="w">销量年降 3% + 价格战致吨价 −1%，中区继续流失，费用率升至 19%</td><td>25%</td></tr>
+  </tbody>
+</table>
+<div class="note">注：三档权重之和为 100%。未获取到券商一致预期，本预测为独立推演；取到一致预期后应重做对照。</div>
+
+<p><b>T4 假设清单（可证伪）：</b></p>
+<p>① 若 2027 年一季报中区营收同比转正（2026Q3 为 −16.9%），则中性情景的“销量止跌”成立；反之直接落入悲观情景。<br>
+② 若高档产品收入增速回到 0 以上（2026 前三季 −4.5%），则吨价年增 1% 的假设成立，对应净利率每年 +0.3pct。<br>
+③ 若包材成本维持 2025 年下行趋势（2026Q3 吨成本曾 +4.6%），则毛利率回到 52% 以上，是中性情景利润修复的主要来源。<br>
+④ 若销售费用率不再上升（2026 前三季 20.71 亿元、连续三年增长），则净利率修复成立；若为守份额继续加投，中性情景需下调 1.5pct 净利率。<br>
+⑤ 若公司维持 ~100% 分红，则 2028 年前后现金将降至 3 亿元以下，分红能力见顶——这条是“悲观情景的加速器”。</p>
+
+<h3>T5-A　市场变化表（未来五年行业环境）</h3>
+<table class="t wrap">
+  <colgroup><col style="width:14%"><col style="width:11%"><col style="width:36%"><col style="width:29%"><col style="width:10%"></colgroup>
+  <thead><tr><th>维度</th><th>方向</th><th>关键数据 / 证据</th><th>对公司影响（落到科目）</th><th>时点</th></tr></thead>
+  <tbody>
+    <tr><td>市场规模（<abbr title="可服务市场总规模">TAM</abbr>）</td><td>平台期 / 微缩</td><td class="w">2025 年规上啤酒产量 3536 万千升（−1.1%），较 2013 年峰值下降 30.1%；销售收入约 1800 亿元（+4%）</td><td class="w">销量零增长成为常态，营收增长只能来自吨价，营收 CAGR 上限约 1%–2%</td><td>持续</td></tr>
+    <tr><td>价格与吨价</td><td>高端化放缓、分化</td><td class="w">2025 年吨价：百威 5086 元（−3%）、重啤 4774 元（+0.2%）、青啤 4161 元（微降）、燕京约 3600 元（+1.3%）、华润 3308 元（−1.4%）</td><td class="w">吨价增速从 2021 年 +5% 级降到 0%–1%，直接压住毛利率改善空间</td><td>2026–2028</td></tr>
+    <tr><td>渠道结构</td><td>非现饮占比上升</td><td class="w">非现饮渠道占比约 60%（2024 年首次超过现饮）；酒类即时零售规模约 500 亿元（+40%）</td><td class="w">公司强项在现饮（餐饮/夜场），渠道迁移要求重做终端与包装，1L 装是应对，但短期抬升销售费用率</td><td>2026–2030</td></tr>
+    <tr><td>竞争格局</td><td>高度集中、贴身竞争</td><td class="w">2025 年销量份额：华润 21.6%、百威 17.3%、青啤 16.7%、重啤 9.3%、燕京 8.2%；<abbr title="前五名市场份额合计">CR5</abbr> 营收 65.5%、销量 92%</td><td class="w">份额每丢 0.5pct ≈ 营收 −8 亿元；中区下滑已是现实，而非风险</td><td>已发生</td></tr>
+    <tr><td>品类替代</td><td>精酿/果啤/茶啤分流</td><td class="w">2025 年精酿终端规模 1385.8 亿元（销售额渗透 8.3%）；果啤 +44.7%、茶啤 +23.8%，黄啤 −10.3%</td><td class="w">传统黄啤（占样本 78.2%）被分流，公司 50 余款新品是对冲，但新品成功率与费用投入是双刃剑</td><td>2026–2030</td></tr>
+    <tr><td>政策与监管</td><td>中性偏紧（现饮场景）</td><td class="w">2025 年起对公务/国企宴请的禁酒规定趋严；消费刺激政策对大众餐饮有边际支持（定性判断，无量化数据）</td><td class="w">夜场与商务宴请占比下降，高档酒销量承压（2026Q3 高档 −10.9%）</td><td>已发生</td></tr>
+    <tr><td>成本</td><td>2026 短期上行</td><td class="w">2026Q3 吨成本 +4.6%（包材涨价 + 销量下滑导致固定成本摊销上升）</td><td class="w">毛利率 2026Q3 同比 −2.3pct 至 48.6%；2027 年大部分原材料已锁价，风险可控</td><td>2026–2027</td></tr>
+  </tbody>
+</table>
+<div class="src">数据来源：国家统计局、中国酒业协会、公司 2025 年报与 2026 三季报、券商研报（华创证券、光大证券）转述；取数时点 2026-12-08。</div>
+<p><b>对五年财务的影响：</b>上面七条里，只有“成本回落”和“非现饮渠道扩张”是顺风，其余五条都是逆风或中性；<b>行业已经不给“量”的增长，公司只能靠“价”和“结构”，这决定了中性情景的营收 CAGR 只能是 0 附近、利润 CAGR 只能靠净利率修复（约 +2%）</b>。这也正是 T4 中性情景的由来——不是保守，是行业算术决定的。</p>
+
+<h3>T5-B　同行竞争对比表（2025 财年，人民币，同一时点估值）</h3>
+<table class="t">
+  <colgroup><col style="width:13%"><col style="width:8%"><col style="width:9%"><col style="width:9%"><col style="width:7%"><col style="width:9%"><col style="width:7%"><col style="width:8%"><col style="width:8%"><col style="width:7%"><col style="width:7%"><col style="width:8%"></colgroup>
+  <thead><tr><th>公司</th><th>代码</th><th>市值<br>（亿元）</th><th>营收<br>（亿元）</th><th>同比</th><th>归母净利<br>（亿元）</th><th>毛利率</th><th>净利率<br>（归母）</th><th>ROE</th><th>PE</th><th>PB</th><th>PS</th></tr></thead>
+  <tbody>
+    <tr><td><b>重庆啤酒</b></td><td>600132</td><td>210.58</td><td>147.22</td><td class="pos">+0.5%</td><td>12.31</td><td>50.9%</td><td>8.4%</td><td>81.7%</td><td>18.98</td><td>11.07</td><td>1.50</td></tr>
+    <tr><td>青岛啤酒</td><td>600600</td><td>802.15</td><td>324.73</td><td class="pos">+1.0%</td><td>45.88</td><td>41.8%</td><td>14.1%</td><td>15.5%</td><td>18.36</td><td>2.47</td><td>2.32</td></tr>
+    <tr><td>燕京啤酒</td><td>000729</td><td>354.85</td><td>153.33</td><td class="pos">+4.5%</td><td>16.79</td><td>43.6%</td><td>11.0%</td><td>11.1%</td><td>17.37</td><td>2.12</td><td>2.23</td></tr>
+    <tr><td>珠江啤酒</td><td>002461</td><td>195.22</td><td>58.78</td><td class="pos">+2.6%</td><td>9.04</td><td>48.3%</td><td>15.4%</td><td>8.4%</td><td>20.55</td><td>1.68</td><td>3.23</td></tr>
+  </tbody>
+</table>
+<div class="note">注：ROE＝加权净资产收益率；PE＝滚动市盈率；PB＝市净率；PS＝市销率（市值 ÷ 营收）。<b>重啤的“归母净利率 8.4%”与“ROE 81.7%”均不可与同行直接比</b>：其净利中约 50% 归属少数股东（嘉士伯香港持重庆嘉酿 48.58%），全口径净利率为 16.8%，为四家最高；ROE 高则因高分红 + 少数股东权益把归母净资产压到约 19 亿元。更有可比性的是 ROA：重啤 22.9%、青啤 9.1%、燕京 8.6%、珠江 5.7%。<br>
+选样说明：四家均为 A 股、同一财年、同一币种、同用归母净利；市占率为销量口径第三方数据（2025 年）：青啤 16.7%、重啤 9.3%、燕京 8.2%、珠江约 3.5%；华润啤酒（00291.HK）、百威亚太（01876.HK）因港股口径与汇率差异未纳入。</div>
+<div class="src">数据来源：四家公司 2025 年年报、同花顺金融数据接口、腾讯行情快照；估值取 2026-12-08 收盘；市占率引自第三方行业统计（销量口径）。</div>
+<p><b>横向三句：</b>① 增速排第 3（燕京 +4.5% > 珠江 +2.6% > 青啤 +1.0% > 重啤 +0.5%），毛利率第 1（50.9%），ROA 第 1（22.9%）——<b>赚钱效率最高，但增长最慢</b>。<br>② 估值上没有溢价也没有折价：PE 18.98 倍处于四家中位，PS 1.50 倍最低，股息率最高，<b>市场把它当“高息防御资产”而非“成长股”定价，这个定价是自洽的</b>。<br>③ 未来五年竞争格局只会更差不会更好——CR5 已 92%（销量口径），增量只能从对手手里抢，而重啤是五家里体量最小、区域最集中的那个，<b>守份额的难度高于抢份额</b>。</p>
+
+<h2>第四层：投资大师视角（基于公开方法论的模拟推演）</h2>
+<div class="masters">
+
+  <div class="master">
+    <h4>沃伦·巴菲特</h4>
+    <div class="tag">价值投资谱系｜能力圈 · 护城河 · 安全边际 · 永久持有</div>
+    <div class="judge" style="color:#8a5f12">判断：观察等待（好生意，但价格未到安全边际）</div>
+    <ul>
+      <li><b>能力圈：</b>通过。一门“把酒卖给饭桌”的生意，一句话能说清，不需要理解芯片或模型。</li>
+      <li><b>护城河：</b>品牌（嘉士伯/1664/乌苏）+ 区域渠道 + 规模，五类护城河里占三类；但 T5-B 显示中区营收 −10.6%、份额被华润/青啤/燕京贴身蚕食，<b>护城河在变窄而非加宽</b>。</li>
+      <li><b>资本回报：</b>ROE 81.68% 远超 15% 门槛，但 T2-B 已证明这是分红与少数股东权益的算术产物，真本事看 ROA 22.9%——依然优秀。</li>
+      <li><b>1 美元原则：</b>存疑。留存利润几乎为零（分红率 98%），公司没有用留存利润再投资的记录，增长靠提价而非资本投入，这一项无法正面验证。</li>
+      <li><b>安全边际：</b>DDM 反推的合理价 42.5 元（8% 要求回报 / 2% 永续增长），现价 43.51 元，<b>折让为负</b>，不满足 25% 折让要求。</li>
+      <li><b>永久持有测试：</b>十年后中国人还会喝啤酒，公司大概率还在；但“更好”存疑——行业总量已较峰值 −30%。</li>
+    </ul>
+    <div class="quote">“以合理的价格买入一家优秀的公司，远胜于以优惠的价格买入一家平庸的公司。”——现价是“合理”，不是“优惠”。</div>
+    <div class="quote"><b>对 T4 的态度：认可中性情景。</b>营收 0 增长、利润靠净利率修复，符合他对成熟消费品的经验值；但他会指出假设⑤（维持 100% 分红）与“永续经营”存在张力。</div>
+  </div>
+
+  <div class="master">
+    <h4>查理·芒格</h4>
+    <div class="tag">价值投资谱系｜多元思维 · 反过来想 · 避免愚蠢</div>
+    <div class="judge" style="color:#8a5f12">判断：谨慎（未否决，但大错风险在累积）</div>
+    <ul>
+      <li><b>会计学：</b>利润与现金流一致，OCF/净利 2.13，无纸面利润嫌疑——这一项干净。</li>
+      <li><b>经济学：</b>定价权正在削弱。吨价从 +5% 降到 +0.2%（2025）再到 −0.7%（2026Q3），说明“提价”这条腿已经用尽。</li>
+      <li><b>心理学：</b>品牌心智仍在（乌苏的“大瓶分享”心智、1664 的女性客群），但年轻消费者正在被精酿、果啤分流。</li>
+      <li><b>反过来想——它怎么才会死？</b>①高端化彻底失效（已发生）；②区域基本盘被蚕食（中区 −10.6%，正在发生）；③管理层动荡（总裁李志刚 2026-11 提前离任）；④100% 分红耗尽现金后被迫降分红（现金已从 34.0 亿降到 7.5 亿）。<b>四条里有三条已经在发生。</b></li>
+      <li><b>避免愚蠢：</b>最大的蠢是“把 5.75% 股息率当成无风险债券”，忽略了分红来自逐年变薄的现金池。</li>
+    </ul>
+    <div class="quote">“反过来想，总是反过来想。告诉我我会死在哪里，我就永远不去那儿。”</div>
+    <div class="quote"><b>对 T4 的态度：存疑。</b>认为中性情景假设②（高档收入转正）可证伪性弱，且未给“中区份额继续流失”设置足够权重，实际概率应更接近悲观档。</div>
+  </div>
+
+  <div class="master">
+    <h4>乔治·索罗斯</h4>
+    <div class="tag">市场博弈谱系｜反身性 · 趋势与拐点 · 生存优先</div>
+    <div class="judge" style="color:#1e8e5a">判断：不参与（负向反身性未走完）</div>
+    <ul>
+      <li><b>反身性循环：</b>负向循环已启动——业绩下滑 → 股价五年阴跌（−79%）→ 渠道信心与人才流失（总裁离职）→ 业绩进一步下滑。2026Q3 营收降幅扩大到 −9.6%，说明<b>循环在自我强化，不在衰减</b>。</li>
+      <li><b>错误认知：</b>市场当前的共识是“高股息防守”，这可能本身就是错的——如果 2027 年分红被迫下调，股息率逻辑瞬间失效，会触发第二轮杀估值。</li>
+      <li><b>拐点信号：</b>尚未出现。需要看到单季销量降幅收窄至 −3% 以内、中区营收转正、吨价重新上行，三者至少两条。</li>
+      <li><b>生存优先：</b>下行风险是“阴跌”而非“爆雷”（零有息负债、现金流为正），属于“输时间不输本金”，但这不构成下注理由。</li>
+      <li><b>阶段判断：</b>不是泡沫末期（估值已回到 19 倍），但也<b>不是趋势反转</b>，属于“下跌趋势中段的价值支撑区”。</li>
+    </ul>
+    <div class="quote">“我富有，只是因为我承认自己犯错。”“市场总是错的。”——目前错的是“便宜就该买”，对的是“趋势还没走完”。</div>
+    <div class="quote"><b>对 T4 的态度：认为过于乐观。</b>他只看一件事：中性情景假设销量“持平”，而 2026 年逐季销量是 −5.1%、−9.6% 的加速下滑，没有证据支持“明年就止跌”。</div>
+  </div>
+
+  <div class="master">
+    <h4>段永平</h4>
+    <div class="tag">价值投资谱系｜商业模式 · 本分 · 不懂不投 · 十年视角</div>
+    <div class="judge" style="color:#1e8e5a">判断：看得懂，可小仓位（商业模式满分，成长性不及格）</div>
+    <ul>
+      <li><b>商业模式：</b>接近满分。毛利率 50.9%、轻资产（十年资本开支仅 57.5 亿元 vs 经营现金流 235.1 亿元）、零有息负债、现金流是净利的 2 倍、上下游占款能力强（流动比率 0.49 反而是议价力的体现）。</li>
+      <li><b>本分：</b>加分项。不蹭概念、专注啤酒、新品围绕真实场景（1L 装对应分享场景）、分红不吝啬；2025 年主动砍 SKU、聚焦核心单品，属于“stop doing list”的正确用法。</li>
+      <li><b>十年可预见性：</b>这是扣分项。十年前它能讲“吨价从 3,400 涨到 4,800”的故事，现在吨价 4774 元已接近百威，<b>未来十年只剩“跟随通胀提价 + 守住份额”，更像债券而非成长股</b>。</li>
+      <li><b>价格与价值：</b>5.75% 股息率 + 2% 永续增长 ≈ 8% 的长期回报，对“真的好公司”可以接受；这不是“贵一点点”，是“便宜但没成长”。</li>
+    </ul>
+    <div class="quote">“买股票就是买公司。”“做对的事情，把事情做对。”——买它等于买一张年息 5.75%、票面不涨的永续债，附赠一个可能变好的期权。</div>
+    <div class="quote"><b>对 T4 的态度：认可中性情景，但认为乐观情景“不现实”。</b>销量年增 1.5% + 吨价年增 2% 的组合，在总量 −30% 的行业里等于持续抢份额，与 T5-B 的竞争格局矛盾。</div>
+  </div>
+
+</div>
+
+<p><b>分歧与共识：</b>四位里三位（巴菲特、芒格、段永平）都承认“这是一门好生意”，分歧在于<b>价格与时机</b>——巴菲特要 25% 折让（没到），芒格担心中区失守与分红见顶（风险在累积），段永平认为 8% 的长期回报可以接受（愿意小仓位）。索罗斯则完全不看生意质地，只判断趋势，结论是“负向循环未完，不参与”。<b>这不是对错之争，是问题不同：价值派回答“这家公司值多少钱”，博弈派回答“现在是不是买点”。</b></p>
+<p><b>大师共识度：分歧明显。</b>没有一位给出“强共识看好”，也没有一位彻底否决——这种组合通常出现在“好公司 + 坏时点”的标的上。</p>
+
+<h2>点睛：只看前三层会犯什么错</h2>
+<div class="warnbox">
+<p><b>只看前三层</b>会得出一个很诱人的结论：PE 19 倍（五年最低）、股息率 5.75%（十年最高）、股价在十年 16.8% 分位、ROA 22.9% 行业第一——四条指标全指向“便宜的好公司，可以买”。</p>
+<p><b>加上第四层</b>才会看到三件被数字掩盖的事：① 便宜是对“增长归零”的<b>合理定价</b>，不是错杀（DDM 反推的合理价 42.5 元 ≈ 现价）；② 高股息的现金来源正在枯竭（现金 34.0 → 7.5 亿元），分红率 100% 不可长期维持，<b>股息率这个买入理由本身有到期日</b>；③ 高 ROE 与低 PB 都是“分红 + 少数股东”的会计结果，一旦分红政策变化，估值锚会一起变。</p>
+<p><b>一句话：</b>它现在的价格买的是“一张 5.75% 的票息”，而不是“一家会成长的公司”。如果你要的是票息，它合格；如果你要的是成长，它已经交不出答卷。</p>
+</div>
+
+<h2>风险提示与后续跟踪信号</h2>
+<p><b>核心风险：</b>① 中区（占营收约四成）份额继续流失，2026Q3 已 −16.9%；② 高档产品首次全年负增长（2026 前三季 −4.5%），高端化故事破产；③ 100% 分红撞上现金天花板，2027–2028 年存在降分红或举债的可能；④ 管理层更替（总裁提前离任）带来战略摇摆；⑤ 大股东嘉士伯的全球策略变化（如对华投入收缩）。</p>
+<p><b>四个可验证的跟踪指标（按可验证时间排序）：</b></p>
+<p>① <b>2026 年报（2027 年 3 月）</b>：全年营收是否跌破 140 亿元、Q4 去库存是否导致单季亏损扩大——直接验证 T4 的 2026E。<br>
+② <b>2027 年一季报（2027 年 4 月）</b>：中区营收同比能否收窄至 −5% 以内、高档产品能否转正——这是“中性情景 vs 悲观情景”的分水岭。<br>
+③ <b>分红公告（2027 年 3–6 月）</b>：2026 年度分红率是否仍 ≥90%、是否首次动用中期分红之外的方式——验证“现金天花板”假设。<br>
+④ <b>季度销量</b>：单季销量降幅是否收窄到 −3% 以内——索罗斯派唯一认的拐点信号。</p>
+
+<div class="disc">
+  <h4>数据来源与时点</h4>
+  <p>财务数据：公司 2016–2025 年年度报告、2026 年三季报；东方财富 F10 主要财务指标（ROE、ROA、扣非净利、EPS）；同花顺金融数据接口（利润表、资产负债表、现金流量表）；分红数据取自东方财富分红送配库。行情数据：腾讯行情接口（周线不复权 / 后复权，2016-01 至 2026-12-08）。行业数据：国家统计局、中国酒业协会、第三方行业统计（2025 年产量、份额、吨价）。估值数据：同花顺 A 股估值快照与腾讯快照，取 2026-12-08 收盘。全部取数时点：2026-12-08。</p>
+  <h4>已知数据缺口</h4>
+  <p>① 2019 年及以前为重组前/追溯重述混合口径，十年 CAGR 不具可比性，故另给 2019–2025 可比口径；② 分档收入仅 2023–2025 可追溯，2020–2022 未取到，标 N/A 未做插值；③ 有息负债明细未单独取数，以利润表“利息费用”为空侧证其极低，非年报原文；④ 未获取券商一致预期，T4 为独立推演；⑤ 2019 年 ROE 采用东方财富加权口径 43.66%，与部分数据源（52.49%）存在差异，本报告统一采用前者以保持全表一致。</p>
+  <h4>预测假设与局限</h4>
+  <p>T4 全部数字为假设推演（带 E 后缀），非既成事实；三情景概率权重为主观赋值；未建模极端事件（食品安全、重大诉讼、大股东减持）。行业数据中“非现饮占比 60%”“精酿渗透率 8.3%”来自第三方统计，口径可能与其他机构不同。</p>
+  <h4>大师评估的局限性</h4>
+  <p>第四层为基于公开著作与投资哲学的<b>模拟推演</b>，非四位大师本人对重庆啤酒的真实观点；大师原话引自公开访谈与著作，属通行转述，未逐字核对原始出处；A 股制度环境（涨跌停、T+1、分红税）与大师主要投资区域存在差异，结论应与前三层数据交叉印证，不可单独作为决策依据。</p>
+  <p style="margin-top:14px">以上内容基于公开数据和量化分析，包含十年历史回溯与未来五年前瞻预测（预测部分为假设推演、非既成事实），叠加投资大师方法论的模拟推演，仅供参考，不构成投资建议。第四层大师视角为基于公开著作与投资哲学的推演，非大师本人观点。市场有风险，投资需谨慎。任何投资决策应结合个人风险承受能力、资金状况和投资目标独立判断，必要时咨询持牌专业机构。过往表现不预示未来收益，预测数据可能与实际结果存在重大差异。</p>
+</div>
+
+</div>
+</body>
+</html>

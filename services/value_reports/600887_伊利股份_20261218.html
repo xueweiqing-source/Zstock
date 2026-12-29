@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>伊利股份（600887.SH）凡人资本分析</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --card:#ffffff; --ink:#1f2733; --sub:#697386; --line:#e3e8ef;
+    --up:#d64541; --down:#2e9e5b; --accent:#2b6cb0; --gold:#b8860b;
+    --t1:#2b6cb0; --t2:#2c7a7b; --t3:#805ad5; --t4:#c05621;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+    font-size:14px;line-height:1.7;padding:0 0 60px;}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 20px;}
+  header{background:linear-gradient(135deg,#1a365d,#2b6cb0);color:#fff;padding:34px 20px 28px;margin-bottom:22px;}
+  header .wrap{max-width:1180px;}
+  header h1{margin:0 0 6px;font-size:27px;letter-spacing:.5px;}
+  header .meta{opacity:.9;font-size:13px;}
+  .badge-row{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 6px;}
+  .badge{display:inline-flex;align-items:center;gap:6px;border-radius:20px;padding:7px 14px;font-size:13px;font-weight:600;color:#fff;}
+  .badge small{font-weight:400;opacity:.92;}
+  .b1{background:var(--t1);}.b2{background:var(--t2);}.b3{background:var(--t3);}.b4{background:var(--t4);}
+  section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px 24px;margin-bottom:18px;box-shadow:0 1px 3px rgba(20,40,80,.04);}
+  h2{font-size:19px;margin:0 0 14px;padding-left:11px;border-left:4px solid var(--accent);color:#1a365d;}
+  h3{font-size:15px;margin:20px 0 8px;color:#244059;}
+  p{margin:8px 0;}
+  .lead{background:#eef4fb;border-left:4px solid var(--accent);padding:12px 16px;border-radius:6px;margin:10px 0 16px;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  @media(max-width:760px){.grid2{grid-template-columns:1fr;}}
+  table{border-collapse:collapse;width:100%;font-size:12.3px;margin:10px 0 4px;}
+  th,td{border:1px solid var(--line);padding:6px 7px;text-align:right;white-space:nowrap;}
+  th{background:#eef2f7;color:#334;font-weight:600;text-align:center;}
+  td.l,th.l{text-align:left;}
+  tbody tr:nth-child(even){background:#fafbfd;}
+  tr.total td{font-weight:700;background:#eef4fb !important;border-top:2px solid #b9c9dd;}
+  .up{color:var(--up);}.down{color:var(--down);}
+  .na{color:#a0a8b3;}
+  .pred{background:#fff7ec !important;}
+  .src{font-size:11px;color:#8a94a3;margin:6px 0 2px;}
+  .note{font-size:11px;color:#9aa3af;margin:2px 0 10px;}
+  abbr[title]{border-bottom:1px dashed #999;cursor:help;text-decoration:none;}
+  .concl{background:#f7fafc;border:1px dashed #cbd5e0;border-radius:6px;padding:10px 14px;margin:10px 0;font-size:13px;}
+  .concl b{color:#1a365d;}
+  span.k{color:var(--gold);font-weight:600;}
+  .cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  @media(max-width:760px){.cards{grid-template-columns:1fr;}}
+  .mcard{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:#fcfdfe;}
+  .mcard h4{margin:0 0 4px;font-size:15px;}
+  .mcard .phy{font-size:11px;color:#8a94a3;margin-bottom:8px;}
+  .vbadge{display:inline-block;font-size:11px;font-weight:600;padding:3px 9px;border-radius:12px;margin-bottom:8px;}
+  .vpos{background:#fdecec;color:var(--up);}.vneu{background:#fff3e0;color:#b7791f;}.vneg{background:#e6f4ea;color:var(--down);}
+  .quote{font-size:12px;color:#5a6472;font-style:italic;border-left:3px solid #e2e8f0;padding-left:9px;margin:8px 0;}
+  .t4tag{font-size:11px;color:#805ad5;font-weight:600;}
+  .disc{background:#fffaf0;border:1px solid #f0d9a8;border-radius:8px;padding:16px 18px;font-size:12.5px;color:#6b5a33;}
+  .risk li{margin:5px 0;}
+  .kv{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0;}
+  .kv span{background:#eef2f7;border-radius:6px;padding:4px 10px;font-size:12px;}
+  .kline-box svg{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;}
+  .small{font-size:12px;color:var(--sub);}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>伊利股份（600887.SH）· 凡人资本分析</h1>
+  <div class="meta">A股 · 上交所主板 · 乳制品龙头 ｜ 数据基准：2026-12-18 收盘 33.90 元，总市值约 2144 亿元 ｜ 分析区间：向后十年（FY2016–FY2025）+ 向前五年（FY2026E–FY2030E）</div>
+  <div class="badge-row">
+    <div class="badge b1">基本面 <small>优质龙头 · 质地渐强</small></div>
+    <div class="badge b2">估值 <small>合理偏上 · 分位 65%</small></div>
+    <div class="badge b3">技术面 <small>十年区间 48% 分位 · 中位</small></div>
+    <div class="badge b4">大师视角 <small>强共识看好（质地）· 估值有分歧</small></div>
+  </div>
+</div></header>
+
+<div class="wrap">
+
+<section>
+<h2>结论先行</h2>
+<div class="lead">伊利是中国规模最大、品类最全的乳制品龙头，靠"品牌+全国渠道+规模成本"把牛奶、奶粉、冷饮卖给消费者赚钱。十年营收 <abbr title="复合年增长率，年均增速">CAGR</abbr> 7.5%、净利 CAGR 8.3%，质地在消费股中属上乘；当前正处"原奶周期拐点 + 澳优商誉一次性减值出清 + 液奶复苏"的三重修复窗口。四位大师对质地高度一致看好，但对估值安全边际与周期持续性存在分歧。</div>
+<div class="kv">
+  <span>十年营收 CAGR <b class="up">7.5%</b></span>
+  <span>十年净利 CAGR <b class="up">8.3%</b></span>
+  <span>累计自由现金流 <b>715 亿</b>（9年）</span>
+  <span>资产负债率 <b>61.5%</b></span>
+  <span>股息率(TTM) <b>3.89%</b></span>
+  <span>五年营收预测 CAGR <b class="up">4.5%</b></span>
+</div>
+<p class="small">技术面一行：近十年先升后高位震荡、2021 年 1 月见顶后回落，2025 年起底部抬升；现价处于十年区间 48% 分位（盘中口径），含分红总回报年化 6.8%。</p>
+</section>
+
+<section>
+<h2>第一层 · 基本面：值不值得买</h2>
+<h3>一句人话</h3>
+<p>伊利把原奶加工成液体乳（金典、安慕希、伊利纯牛奶）、奶粉及奶制品（金领冠婴配粉、成人粉、奶酪）、冷饮（巧乐兹），靠覆盖全国的 1.7 万家经销商和强品牌心智卖货赚钱；护城河是品牌、渠道密度与规模成本，且在双寡头格局中持续加宽。</p>
+<div class="concl">
+<b>九问精要：</b>① 商业模式一句话可懂；② 经营现金流/净利长期＞1，是<b>真钱</b>；③ 十年营收净利同向、净利略快于营收（经营杠杆）；④ 负债率由 41% 升至 62%，但有息负债以短借为主、属"负营运资本"占用上下游模式，需跟踪；⑤ 乳制品龙头、护城河稳固；⑥ 增长引擎已从液奶切换到<b>奶粉/深加工</b>（见 T3）；⑦ 连续多年分红、股息率逐年抬升；⑧ 现金"自己赚、自己投、还股东"，属成熟优质档；⑨ ROE 由效率驱动转向"效率+杠杆混合"，但绝对值仍高。
+</div>
+
+<h3>T1 · 十年成长与盈利表</h3>
+<table>
+<thead><tr><th class="l">财年</th><th>营业收入<br>(亿元)</th><th>营收同比</th><th>归母净利<br>(亿元)</th><th>净利同比</th><th>扣非归母<br>(亿元)</th><th>毛利率</th><th>净利率</th><th>ROE</th><th>PE<br>(年末静态)</th></tr></thead>
+<tbody>
+<tr><td class="l">FY2016</td><td>606.09</td><td class="up">+0.41%</td><td>56.62</td><td class="up">+22.24%</td><td>45.27</td><td>37.94%</td><td>9.40%</td><td>26.58%</td><td>18.9</td></tr>
+<tr><td class="l">FY2017</td><td>680.58</td><td class="up">+12.29%</td><td>60.01</td><td class="up">+5.99%</td><td>53.28</td><td>37.28%</td><td>8.89%</td><td>25.22%</td><td>32.5</td></tr>
+<tr><td class="l">FY2018</td><td>795.53</td><td class="up">+16.89%</td><td>64.40</td><td class="up">+7.32%</td><td>58.78</td><td>37.82%</td><td>8.17%</td><td>24.33%</td><td>21.6</td></tr>
+<tr><td class="l">FY2019</td><td>902.23</td><td class="up">+13.41%</td><td>69.34</td><td class="up">+7.67%</td><td>62.68</td><td>37.35%</td><td>7.72%</td><td>26.38%</td><td>26.9</td></tr>
+<tr><td class="l">FY2020</td><td>968.86</td><td class="up">+7.39%</td><td>70.78</td><td class="up">+2.08%</td><td>66.25</td><td>30.12%</td><td>7.35%</td><td>25.18%</td><td>37.9</td></tr>
+<tr><td class="l">FY2021</td><td>1105.95</td><td class="up">+14.15%</td><td>87.05</td><td class="up">+22.99%</td><td>79.44</td><td>30.62%</td><td>7.93%</td><td>25.59%</td><td>29.0</td></tr>
+<tr><td class="l">FY2022</td><td>1231.71</td><td class="up">+11.37%</td><td>94.31</td><td class="up">+8.34%</td><td>85.86</td><td>32.26%</td><td>7.59%</td><td>19.23%</td><td>20.9</td></tr>
+<tr><td class="l">FY2023</td><td>1261.79</td><td class="up">+2.44%</td><td>104.29</td><td class="up">+10.58%</td><td>100.26</td><td>32.58%</td><td>8.18%</td><td>20.20%</td><td>16.3</td></tr>
+<tr><td class="l">FY2024</td><td>1157.80</td><td class="down">-8.24%</td><td>84.53</td><td class="down">-18.95%</td><td>60.11</td><td>33.88%</td><td>7.33%</td><td>15.81%</td><td>22.7</td></tr>
+<tr><td class="l">FY2025</td><td>1159.31</td><td class="up">+0.13%</td><td>115.65</td><td class="up">+36.82%</td><td>110.68</td><td>34.58%</td><td>9.96%</td><td>20.87%</td><td>15.6</td></tr>
+<tr class="total"><td class="l">10年 CAGR</td><td>—</td><td class="up">7.47%</td><td>—</td><td class="up">8.26%</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+</tbody></table>
+<div class="src">数据来源：东方财富 F10 主要财务指标（报告期=年报），取数时点 2026-12-18；营收/净利金额由接口原始值换算为亿元。</div>
+<div class="note">注：CAGR＝复合年增长率（年均增速）；归母净利＝归属母公司股东净利润；扣非＝扣除一次性损益后的净利润；毛利率＝(营收−营业成本)/营收；净利率＝净利/营收；ROE＝净资产收益率（归母净利/平均归母净资产，加权口径）；PE（年末静态）＝该年末收盘价÷当年基本每股收益，与第二层 PE(TTM) 口径不同。</div>
+<div class="concl"><b>读表三句：</b>① 十年营收与净利同向、净利增速（8.26%）略快于营收（7.47%），经营杠杆温和正向。② 十年出现 2 次负增长：2024 年营收 -8.24%、净利 -18.95%（液奶存量竞争 + 澳优减值），与乳制品行业 2022–2024 下行周期吻合。③ 斜率：前 7 年营收 CAGR 约 9.6%，近 3 年（2022→2025）约 -0.7%，增长明显降速并进入存量阶段；2025 年净利大增 36.8% 主因低基数与减值出清，非收入加速。</div>
+
+<h3>T2 · 十年现金与股东回报表（含逐年股息率）</h3>
+<table>
+<thead><tr><th class="l">财年</th><th>经营现金流<br>净额(亿元)</th><th>OCF/净利</th><th>资本开支<br>(亿元)</th><th>自由现金流<br>(亿元)</th><th>每股股息<br>DPS(元)</th><th>股息率<br>(年末价)</th><th>分红率</th></tr></thead>
+<tbody>
+<tr><td class="l">FY2016</td><td>128.17</td><td>2.26</td><td>34.19</td><td class="up">93.98</td><td>0.60</td><td>3.41%</td><td>64.5%</td></tr>
+<tr><td class="l">FY2017</td><td class="na">N/A</td><td class="na">N/A</td><td class="na">N/A</td><td class="na">N/A</td><td>0.70</td><td>2.17%</td><td>70.7%</td></tr>
+<tr><td class="l">FY2018</td><td>86.25</td><td>1.34</td><td>50.91</td><td class="up">35.34</td><td>0.70</td><td>3.06%</td><td>66.0%</td></tr>
+<tr><td class="l">FY2019</td><td>84.55</td><td>1.22</td><td>92.43</td><td class="down">-7.88</td><td>0.81</td><td>2.62%</td><td>70.4%</td></tr>
+<tr><td class="l">FY2020</td><td>98.52</td><td>1.39</td><td>65.22</td><td class="up">33.30</td><td>0.82</td><td>1.85%</td><td>70.1%</td></tr>
+<tr><td class="l">FY2021</td><td>155.28</td><td>1.78</td><td>66.83</td><td class="up">88.45</td><td>0.96</td><td>2.32%</td><td>67.1%</td></tr>
+<tr><td class="l">FY2022</td><td>134.20</td><td>1.42</td><td>66.46</td><td class="up">67.74</td><td>1.04</td><td>3.35%</td><td>70.3%</td></tr>
+<tr><td class="l">FY2023</td><td>182.90</td><td>1.75</td><td>69.56</td><td class="up">113.34</td><td>1.20</td><td>4.49%</td><td>73.2%</td></tr>
+<tr><td class="l">FY2024</td><td>217.40</td><td>2.57</td><td>39.78</td><td class="up">177.62</td><td>1.22</td><td>4.04%</td><td>91.7%</td></tr>
+<tr><td class="l">FY2025</td><td>143.44</td><td>1.24</td><td>30.37</td><td class="up">113.07</td><td>0.90</td><td>3.15%</td><td>49.2%</td></tr>
+<tr class="total"><td class="l">十年均值</td><td>—</td><td>1.66</td><td>—</td><td>—</td><td>—</td><td>3.04%</td><td>69.3%</td></tr>
+</tbody></table>
+<div class="src">数据来源：东方财富数据浏览器（现金流量表、分红送配），取数时点 2026-12-18；经营现金流净额、资本开支（购建固定资产等支付的现金）为年报口径。</div>
+<div class="note">注：OCF＝经营现金流；OCF/净利＝经营现金流÷归母净利（＞1 视为利润含金量高）；资本开支＝购建固定资产、无形资产及其他长期资产支付的现金；自由现金流＝OCF−资本开支；DPS＝每股股息（税前，按年报所属年度，含中期需另加）；股息率＝DPS÷该财年末收盘价（不复权）；分红率＝DPS÷每股收益。FY2017 现金流接口未返回年报数，标 N/A、未插值。</div>
+<div class="concl"><b>读表两句：</b>① 可得 9 年累计自由现金流约 715 亿元、累计净利 807 亿元，自由现金流/净利约 0.9，利润基本转化为真金白银；2024 年经营现金流 217 亿创新高，资本开支持续下降（30 亿），现金创造力强。② 股息率由 2016 年 3.4% 升至 2023–2024 年 4% 上方，分红政策稳定递增；2024 年分红率 91.7% 是净利下滑导致的被动抬升，2025 年公司承诺年度分红率不低于 75%、每股不低于 1.22 元（含中期分红合计口径），回报确定性强。</div>
+
+<h3>T2-B · 十年资产负债与现金流结构表</h3>
+<table>
+<thead><tr><th class="l">财年</th><th>经营现金流<br>(亿元)</th><th>投资现金流<br>(亿元)</th><th>筹资现金流<br>(亿元)</th><th>期末现金<br>(亿元)</th><th>资产总额<br>(亿元)</th><th>负债总额<br>(亿元)</th><th>资产负债率</th><th>ROA</th><th>ROE</th></tr></thead>
+<tbody>
+<tr><td class="l">FY2016</td><td>128.17</td><td>-32.43</td><td>-88.15</td><td>132.11</td><td>392.62</td><td>160.26</td><td>40.82%</td><td>14.37%</td><td>26.58%</td></tr>
+<tr><td class="l">FY2017</td><td class="na">N/A</td><td class="na">N/A</td><td class="na">N/A</td><td class="na">N/A</td><td class="na">N/A</td><td class="na">N/A</td><td>48.80%</td><td>13.56%</td><td>25.22%</td></tr>
+<tr><td class="l">FY2018</td><td>86.25</td><td>-53.74</td><td>-107.49</td><td>135.65</td><td>476.06</td><td>195.69</td><td>41.11%</td><td>13.32%</td><td>24.33%</td></tr>
+<tr><td class="l">FY2019</td><td>84.55</td><td>-99.99</td><td>-10.16</td><td>110.67</td><td>604.61</td><td>341.87</td><td>56.54%</td><td>12.86%</td><td>26.38%</td></tr>
+<tr><td class="l">FY2020</td><td>98.52</td><td>-90.43</td><td>-0.47</td><td>114.34</td><td>711.54</td><td>406.22</td><td>57.09%</td><td>10.79%</td><td>25.18%</td></tr>
+<tr><td class="l">FY2021</td><td>155.28</td><td>-77.97</td><td class="up">+119.45</td><td>310.81</td><td>1019.62</td><td>531.71</td><td>52.15%</td><td>10.09%</td><td>25.59%</td></tr>
+<tr><td class="l">FY2022</td><td>134.20</td><td>-195.14</td><td class="up">+87.81</td><td>331.88</td><td>1309.65</td><td>768.22</td><td>58.66%</td><td>8.00%</td><td>19.23%</td></tr>
+<tr><td class="l">FY2023</td><td>182.90</td><td>-160.45</td><td class="up">+72.58</td><td>428.12</td><td>1516.20</td><td>943.00</td><td>62.19%</td><td>7.28%</td><td>20.20%</td></tr>
+<tr><td class="l">FY2024</td><td>217.40</td><td>-327.09</td><td>-72.78</td><td>245.47</td><td>1537.18</td><td>967.10</td><td>62.91%</td><td>5.54%</td><td>15.81%</td></tr>
+<tr><td class="l">FY2025</td><td>143.44</td><td>-77.96</td><td>-134.73</td><td>176.78</td><td>1520.99</td><td>935.54</td><td>61.51%</td><td>7.53%</td><td>20.87%</td></tr>
+<tr class="total"><td class="l">累计/均值</td><td>累计1231</td><td>累计-1115</td><td>累计-135</td><td>—</td><td>—</td><td>—</td><td>均值54.2%</td><td>均值10.3%</td><td>均值22.9%</td></tr>
+</tbody></table>
+<div class="src">数据来源：东方财富数据浏览器（现金流量表、资产负债表、主要财务指标），取数时点 2026-12-18；累计值基于可得 9 年（2017 缺），均值基于可得年份。</div>
+<div class="note">注：投资现金流＝投资活动现金流量净额（负为净投入）；筹资现金流＝筹资活动现金流量净额；期末现金＝期末现金及现金等价物余额；资产负债率＝负债总额/资产总额（期末）；ROA＝总资产收益率（净利润/平均资产总额）；ROE＝净资产收益率（与 T1 同口径）。三项现金流＋汇率影响应等于期末−期初现金，个别年份差额来自理财/受限资金分类。</div>
+<div class="concl"><b>读表三句：</b>① 现金创造与投向：可得 9 年累计经营现金流约 1231 亿元、投资净流出约 1115 亿元，扩张主要靠自身造血（现金自给率多数年份＞1）；2021–2023 筹资为正系低息加杠杆与理财配置，2024–2025 转为净还债与分红。② 家底：资产负债率从 41% 升至 62%，期末现金 2023 年峰值 428 亿后回落至 177 亿，短期借款约 599 亿、流动比率 0.59，短债覆盖偏紧但经营现金流（TTM 约 204 亿）可覆盖。③ 回报来源：ROA 从 14.4% 降至 7.5% 的幅度大于 ROE（26.6%→20.9%），说明 ROE 由早期"效率驱动"转向近年"效率＋杠杆混合"——绝对水平仍高，但高 ROE 含杠杆成分，不可只看 ROE 数值。</div>
+
+<h3>T3 · 主要增长业务拆解</h3>
+<p class="small">T3-A 业务结构（FY2025 年报口径）：以下板块划分来自公司年报分部报告。</p>
+<table>
+<thead><tr><th class="l">业务板块</th><th>FY2025收入<br>(亿元)</th><th>收入占比</th><th>近3年<br>CAGR</th><th>毛利率</th><th class="l">增长驱动（一句话）</th><th class="l">判断</th></tr></thead>
+<tbody>
+<tr><td class="l">液体乳</td><td>704.2</td><td>60.75%</td><td class="down">-3.3%</td><td>31.43%</td><td class="l">常温白奶/酸奶卖给大众，金典结构升级、安慕希企稳，行业存量</td><td class="l">稳定基本盘（承压）</td></tr>
+<tr><td class="l">奶粉及奶制品</td><td>327.7</td><td>28.27%</td><td class="up">+5.2%</td><td>41.58%</td><td class="l">婴配粉金领冠份额第一+成人粉连续11年第一+奶酪B端</td><td class="l"><span class="k">核心引擎</span></td></tr>
+<tr><td class="l">冷饮产品</td><td>98.22</td><td>8.47%</td><td class="up">+4.1%</td><td>37.89%</td><td class="l">巧乐兹等冰淇淋，连续31年行业第一，季节波动</td><td class="l">稳定贡献</td></tr>
+<tr><td class="l">其他（深加工/营养品等）</td><td>27.3</td><td>2.35%</td><td class="up">高增</td><td>—</td><td class="l">稀奶油/黄油/乳铁蛋白、成人营养品，目标"双百亿"</td><td class="l">培育期（第二曲线）</td></tr>
+</tbody></table>
+<div class="note">注：CAGR＝复合年增长率；毛利率＝(收入−成本)/收入。占比按主营构成口径，含少量其他业务。</div>
+<p class="small">T3-B 业务收入矩阵（亿元，近 10 年，与 T1 同区间）：</p>
+<table>
+<thead><tr><th class="l">业务板块</th><th>2016</th><th>2017</th><th>2018</th><th>2019</th><th>2020</th><th>2021</th><th>2022</th><th>2023</th><th>2024</th><th>2025</th><th>10年CAGR</th></tr></thead>
+<tbody>
+<tr><td class="l">液体乳</td><td>495.2</td><td>557.7</td><td>656.8</td><td>737.6</td><td>761.2</td><td>849.1</td><td>849.3</td><td>855.4</td><td>750.0</td><td>704.2</td><td class="up">3.98%</td></tr>
+<tr><td class="l">奶粉及奶制品</td><td>54.56</td><td>64.28</td><td>80.45</td><td>100.5</td><td>128.9</td><td>162.1</td><td>262.6</td><td>276.0</td><td>296.8</td><td>327.7</td><td class="up">22.05%</td></tr>
+<tr><td class="l">冷饮产品</td><td>41.94</td><td>46.06</td><td>49.97</td><td>56.31</td><td>61.58</td><td>71.61</td><td>95.67</td><td>106.9</td><td>87.21</td><td>98.22</td><td class="up">9.91%</td></tr>
+</tbody></table>
+<div class="src">数据来源：东方财富 F10 主营构成分析（分产品），取数时点 2026-12-18；2022 年奶粉板块含澳优并表影响。</div>
+<div class="note">注：2021→2022 奶粉收入跳升主因 2022 年 1 月完成澳优乳业并表（内生+并购），非纯内生增长；板块 CAGR 为 2016→2025 年化。</div>
+<div class="concl"><b>引擎与拖累判定：</b><span class="k">核心引擎＝奶粉及奶制品</span>（占比 28% 且近 3 年 CAGR 高于公司整体，婴配粉份额 18.6% 全国第一、成人粉 26.8% 连续 11 年第一）；<span class="k">拖累项＝液体乳</span>（占比降至 61%、近 3 年负增长，常温奶行业存量竞争）；<b>培育期</b>＝乳制品深加工/成人营养（高毛利、目标五年"双百亿"）。结论：增长引擎已从"液奶单轮"切换为"奶粉+深加工双轮"，这直接支撑前瞻模块中性情景的降速 assumption。</div>
+<p class="lead"><b>质地判断：好公司。</b>品牌+渠道+规模护城河稳固且在加宽，现金流真实、分红慷慨、多元化程度优于蒙牛；但液体乳进入存量时代、ROE 含杠杆成分、短期债务偏紧，属于"质地没变坏、但增长中枢下移"的优质成熟龙头，而非高成长股。</p>
+</section>
+
+<section>
+<h2>第二层 · 估值：贵不贵</h2>
+<div class="grid2">
+<div>
+<p><b>当前估值快照（2026-12-18）：</b></p>
+<div class="kv">
+  <span><abbr title="滚动市盈率：按最近四个季度净利计算的市盈率">PE(TTM)</abbr> <b>21.57×</b></span>
+  <span>PE(静态/LYR) <b>18.54×</b></span>
+  <span><abbr title="市净率：市值除以归母净资产">PB</abbr> <b>3.96×</b></span>
+  <span><abbr title="市销率：市值除以营业收入">PS(TTM)</abbr> <b>1.78×</b></span>
+  <span>股息率(TTM) <b>3.89%</b></span>
+</div>
+<p class="small">PE(TTM) 近 5 年分位 65.4%、PB 近 5 年分位 77.5%；食品饮料行业 PE(TTM) 23.93×、PB 3.61×。机构一致预期目标价 35.65 元（+6.8%），近 3 月 31 家机构 100% 买入/增持。</p>
+</div>
+<div>
+<p><b>增速匹配与预期：</b></p>
+<p>2026 年净利因澳优减值、补缴税款等一次性因素预期下滑 11.4%（至约 102 亿），导致静态 PE 被动抬升、PEG 失效（负增长）；2027 年一致预期净利修复 +28.5%（约 132 亿），对应前瞻 PE 约 16 倍。当前股价已包含"一次性因素出清 + 2027 周期修复 + 高分红延续"的预期。</p>
+</div>
+</div>
+<div class="concl"><b>判断：合理偏上。</b>区别于"低估值+高确定性"与"低估值+待验证"，伊利属"<b>合理估值+高确定性</b>"——PE 处于自身近 5 年 65% 分位不算便宜，但 3.89% 股息率、75% 分红承诺与行业龙头地位提供了确定性支撑；相对食品饮料行业 PE 略折价、PB 略溢价（高 ROE 支撑）。高盛目标价 39 元、大摩 40 元隐含估值修复空间，但需 2027 年利润兑现。</div>
+<div class="note">注：PE(TTM)＝滚动市盈率（最近四季净利）；PB＝市净率；PS＝市销率；PEG＝PE÷净利增速（利润下滑时失效）；分位＝当前估值在过去 5 年所处的百分位置。</div>
+</section>
+
+<section>
+<h2>第三层 · 技术面：现价处在十年什么位置</h2>
+<div class="kline-box"><svg viewBox="0 0 1200 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="伊利股份近十年月K线图">
+<rect width="1200" height="470" fill="#ffffff"/>
+<line x1="58" y1="383.8" x2="1108" y2="383.8" stroke="#e8ecf1" stroke-width="1"/><text x="50" y="387.8" text-anchor="end" font-size="11" fill="#8a94a3">20</text><line x1="58" y1="328.5" x2="1108" y2="328.5" stroke="#e8ecf1" stroke-width="1"/><text x="50" y="332.5" text-anchor="end" font-size="11" fill="#8a94a3">25</text><line x1="58" y1="273.2" x2="1108" y2="273.2" stroke="#e8ecf1" stroke-width="1"/><text x="50" y="277.2" text-anchor="end" font-size="11" fill="#8a94a3">30</text><line x1="58" y1="217.9" x2="1108" y2="217.9" stroke="#e8ecf1" stroke-width="1"/><text x="50" y="221.9" text-anchor="end" font-size="11" fill="#8a94a3">35</text><line x1="58" y1="162.7" x2="1108" y2="162.7" stroke="#e8ecf1" stroke-width="1"/><text x="50" y="166.7" text-anchor="end" font-size="11" fill="#8a94a3">40</text><line x1="58" y1="107.4" x2="1108" y2="107.4" stroke="#e8ecf1" stroke-width="1"/><text x="50" y="111.4" text-anchor="end" font-size="11" fill="#8a94a3">45</text><line x1="58" y1="52.1" x2="1108" y2="52.1" stroke="#e8ecf1" stroke-width="1"/><text x="50" y="56.1" text-anchor="end" font-size="11" fill="#8a94a3">50</text><line x1="71.0" y1="30" x2="71.0" y2="428" stroke="#f0f2f5" stroke-width="1"/><text x="71.0" y="454" text-anchor="middle" font-size="11" fill="#8a94a3">2017</text><line x1="175.1" y1="30" x2="175.1" y2="428" stroke="#f0f2f5" stroke-width="1"/><text x="175.1" y="454" text-anchor="middle" font-size="11" fill="#8a94a3">2018</text><line x1="279.3" y1="30" x2="279.3" y2="428" stroke="#f0f2f5" stroke-width="1"/><text x="279.3" y="454" text-anchor="middle" font-size="11" fill="#8a94a3">2019</text><line x1="383.4" y1="30" x2="383.4" y2="428" stroke="#f0f2f5" stroke-width="1"/><text x="383.4" y="454" text-anchor="middle" font-size="11" fill="#8a94a3">2020</text><line x1="487.5" y1="30" x2="487.5" y2="428" stroke="#f0f2f5" stroke-width="1"/><text x="487.5" y="454" text-anchor="middle" font-size="11" fill="#8a94a3">2021</text><line x1="591.7" y1="30" x2="591.7" y2="428" stroke="#f0f2f5" stroke-width="1"/><text x="591.7" y="454" text-anchor="middle" font-size="11" fill="#8a94a3">2022</text><line x1="695.8" y1="30" x2="695.8" y2="428" stroke="#f0f2f5" stroke-width="1"/><text x="695.8" y="454" text-anchor="middle" font-size="11" fill="#8a94a3">2023</text><line x1="799.9" y1="30" x2="799.9" y2="428" stroke="#f0f2f5" stroke-width="1"/><text x="799.9" y="454" text-anchor="middle" font-size="11" fill="#8a94a3">2024</text><line x1="904.1" y1="30" x2="904.1" y2="428" stroke="#f0f2f5" stroke-width="1"/><text x="904.1" y="454" text-anchor="middle" font-size="11" fill="#8a94a3">2025</text><line x1="1008.2" y1="30" x2="1008.2" y2="428" stroke="#f0f2f5" stroke-width="1"/><text x="1008.2" y="454" text-anchor="middle" font-size="11" fill="#8a94a3">2026</text><line x1="62.3" y1="376.5" x2="62.3" y2="416.2" stroke="#2e9e5b" stroke-width="1"/><rect x="59.6" y="381.6" width="5.4" height="28.7" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="71.0" y1="399.6" x2="71.0" y2="412.7" stroke="#d64541" stroke-width="1"/><rect x="68.3" y="401.4" width="5.4" height="9.0" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="79.7" y1="399.1" x2="79.7" y2="408.5" stroke="#2e9e5b" stroke-width="1"/><rect x="77.0" y="401.4" width="5.4" height="3.9" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="88.4" y1="390.3" x2="88.4" y2="407.4" stroke="#d64541" stroke-width="1"/><rect x="85.7" y="395.8" width="5.4" height="9.4" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="97.0" y1="394.1" x2="97.0" y2="404.2" stroke="#2e9e5b" stroke-width="1"/><rect x="94.4" y="396.9" width="5.4" height="6.1" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="105.7" y1="383.8" x2="105.7" y2="412.7" stroke="#d64541" stroke-width="1"/><rect x="103.0" y="390.3" width="5.4" height="12.5" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="114.4" y1="365.2" x2="114.4" y2="396.4" stroke="#d64541" stroke-width="1"/><rect x="111.7" y="366.2" width="5.4" height="23.1" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="123.1" y1="364.1" x2="123.1" y2="381.3" stroke="#2e9e5b" stroke-width="1"/><rect x="120.4" y="364.5" width="5.4" height="12.3" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="131.8" y1="341.8" x2="131.8" y2="380.5" stroke="#d64541" stroke-width="1"/><rect x="129.1" y="347.1" width="5.4" height="29.7" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="140.4" y1="296.7" x2="140.4" y2="349.2" stroke="#d64541" stroke-width="1"/><rect x="137.7" y="300.9" width="5.4" height="45.3" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="149.1" y1="259.7" x2="149.1" y2="307.5" stroke="#d64541" stroke-width="1"/><rect x="146.4" y="278.2" width="5.4" height="17.1" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="157.8" y1="237.2" x2="157.8" y2="292.5" stroke="#2e9e5b" stroke-width="1"/><rect x="155.1" y="278.1" width="5.4" height="9.7" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="166.5" y1="232.3" x2="166.5" y2="292.6" stroke="#d64541" stroke-width="1"/><rect x="163.8" y="249.0" width="5.4" height="37.5" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="175.1" y1="207.7" x2="175.1" y2="258.0" stroke="#d64541" stroke-width="1"/><rect x="172.5" y="227.9" width="5.4" height="18.7" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="183.8" y1="217.9" x2="183.8" y2="276.0" stroke="#2e9e5b" stroke-width="1"/><rect x="181.1" y="226.9" width="5.4" height="19.2" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="192.5" y1="241.1" x2="192.5" y2="311.0" stroke="#2e9e5b" stroke-width="1"/><rect x="189.8" y="248.2" width="5.4" height="41.7" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="201.2" y1="270.1" x2="201.2" y2="314.3" stroke="#2e9e5b" stroke-width="1"/><rect x="198.5" y="288.1" width="5.4" height="26.2" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="209.9" y1="261.7" x2="209.9" y2="336.8" stroke="#d64541" stroke-width="1"/><rect x="207.2" y="261.8" width="5.4" height="68.3" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="218.5" y1="250.0" x2="218.5" y2="309.9" stroke="#2e9e5b" stroke-width="1"/><rect x="215.8" y="265.5" width="5.4" height="31.0" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="227.2" y1="284.9" x2="227.2" y2="327.3" stroke="#2e9e5b" stroke-width="1"/><rect x="224.5" y="296.4" width="5.4" height="16.1" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="235.9" y1="298.2" x2="235.9" y2="345.4" stroke="#2e9e5b" stroke-width="1"/><rect x="233.2" y="310.9" width="5.4" height="26.4" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="244.6" y1="320.2" x2="244.6" y2="361.0" stroke="#d64541" stroke-width="1"/><rect x="241.9" y="321.0" width="5.4" height="18.6" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="253.2" y1="308.6" x2="253.2" y2="377.1" stroke="#2e9e5b" stroke-width="1"/><rect x="250.6" y="328.5" width="5.4" height="32.3" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="261.9" y1="337.6" x2="261.9" y2="359.3" stroke="#d64541" stroke-width="1"/><rect x="259.2" y="341.4" width="5.4" height="15.4" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="270.6" y1="331.8" x2="270.6" y2="365.0" stroke="#2e9e5b" stroke-width="1"/><rect x="267.9" y="332.9" width="5.4" height="19.0" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="279.3" y1="329.6" x2="279.3" y2="361.3" stroke="#d64541" stroke-width="1"/><rect x="276.6" y="337.6" width="5.4" height="13.0" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="288.0" y1="298.1" x2="288.0" y2="339.0" stroke="#d64541" stroke-width="1"/><rect x="285.3" y="305.9" width="5.4" height="29.2" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="296.6" y1="279.5" x2="296.6" y2="316.3" stroke="#d64541" stroke-width="1"/><rect x="293.9" y="283.1" width="5.4" height="18.6" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="305.3" y1="249.0" x2="305.3" y2="291.4" stroke="#d64541" stroke-width="1"/><rect x="302.6" y="262.2" width="5.4" height="16.8" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="314.0" y1="255.0" x2="314.0" y2="284.2" stroke="#2e9e5b" stroke-width="1"/><rect x="311.3" y="267.8" width="5.4" height="5.3" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="322.7" y1="234.5" x2="322.7" y2="274.3" stroke="#d64541" stroke-width="1"/><rect x="320.0" y="235.5" width="5.4" height="36.8" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="331.3" y1="221.7" x2="331.3" y2="261.6" stroke="#2e9e5b" stroke-width="1"/><rect x="328.7" y="229.0" width="5.4" height="31.0" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="340.0" y1="257.9" x2="340.0" y2="307.7" stroke="#2e9e5b" stroke-width="1"/><rect x="337.3" y="261.1" width="5.4" height="27.1" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="348.7" y1="269.0" x2="348.7" y2="297.8" stroke="#2e9e5b" stroke-width="1"/><rect x="346.0" y="288.9" width="5.4" height="1.2" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="357.4" y1="281.1" x2="357.4" y2="306.4" stroke="#d64541" stroke-width="1"/><rect x="354.7" y="284.3" width="5.4" height="6.1" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="366.1" y1="272.6" x2="366.1" y2="288.0" stroke="#2e9e5b" stroke-width="1"/><rect x="363.4" y="282.4" width="5.4" height="1.2" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="374.7" y1="261.2" x2="374.7" y2="282.8" stroke="#d64541" stroke-width="1"/><rect x="372.0" y="262.8" width="5.4" height="19.3" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="383.4" y1="232.9" x2="383.4" y2="268.8" stroke="#2e9e5b" stroke-width="1"/><rect x="380.7" y="260.4" width="5.4" height="5.7" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="392.1" y1="260.0" x2="392.1" y2="298.7" stroke="#d64541" stroke-width="1"/><rect x="389.4" y="285.3" width="5.4" height="13.4" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="400.8" y1="259.1" x2="400.8" y2="307.6" stroke="#d64541" stroke-width="1"/><rect x="398.1" y="274.8" width="5.4" height="9.0" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="409.4" y1="255.8" x2="409.4" y2="286.7" stroke="#2e9e5b" stroke-width="1"/><rect x="406.8" y="278.9" width="5.4" height="2.8" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="418.1" y1="273.6" x2="418.1" y2="300.3" stroke="#2e9e5b" stroke-width="1"/><rect x="415.4" y="287.5" width="5.4" height="2.9" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="426.8" y1="257.3" x2="426.8" y2="292.0" stroke="#d64541" stroke-width="1"/><rect x="424.1" y="260.7" width="5.4" height="26.9" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="435.5" y1="195.9" x2="435.5" y2="261.2" stroke="#d64541" stroke-width="1"/><rect x="432.8" y="199.9" width="5.4" height="59.5" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="444.2" y1="128.6" x2="444.2" y2="230.7" stroke="#d64541" stroke-width="1"/><rect x="441.5" y="141.2" width="5.4" height="51.3" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="452.8" y1="129.2" x2="452.8" y2="190.2" stroke="#2e9e5b" stroke-width="1"/><rect x="450.1" y="144.1" width="5.4" height="35.2" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="461.5" y1="112.5" x2="461.5" y2="172.9" stroke="#d64541" stroke-width="1"/><rect x="458.8" y="165.7" width="5.4" height="2.5" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="470.2" y1="161.5" x2="470.2" y2="192.1" stroke="#2e9e5b" stroke-width="1"/><rect x="467.5" y="177.1" width="5.4" height="9.9" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="478.9" y1="107.4" x2="478.9" y2="184.9" stroke="#d64541" stroke-width="1"/><rect x="476.2" y="114.4" width="5.4" height="69.1" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="487.5" y1="31.7" x2="487.5" y2="123.1" stroke="#2e9e5b" stroke-width="1"/><rect x="484.9" y="111.8" width="5.4" height="4.4" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="496.2" y1="70.0" x2="496.2" y2="133.8" stroke="#2e9e5b" stroke-width="1"/><rect x="493.5" y="109.6" width="5.4" height="17.5" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="504.9" y1="115.3" x2="504.9" y2="187.9" stroke="#2e9e5b" stroke-width="1"/><rect x="502.2" y="122.9" width="5.4" height="39.5" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="513.6" y1="133.3" x2="513.6" y2="183.3" stroke="#d64541" stroke-width="1"/><rect x="510.9" y="152.2" width="5.4" height="10.3" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="522.3" y1="146.3" x2="522.3" y2="195.3" stroke="#2e9e5b" stroke-width="1"/><rect x="519.6" y="155.4" width="5.4" height="1.9" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="530.9" y1="149.3" x2="530.9" y2="201.9" stroke="#2e9e5b" stroke-width="1"/><rect x="528.2" y="151.4" width="5.4" height="46.3" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="539.6" y1="193.0" x2="539.6" y2="263.3" stroke="#2e9e5b" stroke-width="1"/><rect x="536.9" y="197.7" width="5.4" height="38.0" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="548.3" y1="201.5" x2="548.3" y2="244.5" stroke="#d64541" stroke-width="1"/><rect x="545.6" y="228.9" width="5.4" height="11.2" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="557.0" y1="179.1" x2="557.0" y2="230.0" stroke="#d64541" stroke-width="1"/><rect x="554.3" y="188.1" width="5.4" height="38.6" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="565.6" y1="126.0" x2="565.6" y2="191.6" stroke="#d64541" stroke-width="1"/><rect x="563.0" y="129.5" width="5.4" height="58.6" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="574.3" y1="115.7" x2="574.3" y2="178.1" stroke="#2e9e5b" stroke-width="1"/><rect x="571.6" y="128.3" width="5.4" height="43.6" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="583.0" y1="119.3" x2="583.0" y2="181.2" stroke="#d64541" stroke-width="1"/><rect x="580.3" y="146.5" width="5.4" height="27.2" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="591.7" y1="138.6" x2="591.7" y2="186.4" stroke="#2e9e5b" stroke-width="1"/><rect x="589.0" y="151.1" width="5.4" height="32.9" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="600.4" y1="149.4" x2="600.4" y2="188.1" stroke="#d64541" stroke-width="1"/><rect x="597.7" y="168.0" width="5.4" height="10.2" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="609.0" y1="165.9" x2="609.0" y2="217.7" stroke="#2e9e5b" stroke-width="1"/><rect x="606.3" y="168.9" width="5.4" height="28.2" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="617.7" y1="168.2" x2="617.7" y2="204.7" stroke="#d64541" stroke-width="1"/><rect x="615.0" y="179.6" width="5.4" height="18.0" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="626.4" y1="168.2" x2="626.4" y2="199.0" stroke="#2e9e5b" stroke-width="1"/><rect x="623.7" y="168.2" width="5.4" height="16.6" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="635.1" y1="172.6" x2="635.1" y2="214.4" stroke="#d64541" stroke-width="1"/><rect x="632.4" y="174.3" width="5.4" height="20.5" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="643.7" y1="172.2" x2="643.7" y2="211.2" stroke="#2e9e5b" stroke-width="1"/><rect x="641.1" y="175.5" width="5.4" height="33.3" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="652.4" y1="198.6" x2="652.4" y2="219.5" stroke="#2e9e5b" stroke-width="1"/><rect x="649.7" y="208.8" width="5.4" height="1.2" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="661.1" y1="212.0" x2="661.1" y2="252.8" stroke="#2e9e5b" stroke-width="1"/><rect x="658.4" y="213.4" width="5.4" height="26.9" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="669.8" y1="235.5" x2="669.8" y2="333.9" stroke="#2e9e5b" stroke-width="1"/><rect x="667.1" y="243.9" width="5.4" height="81.9" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="678.5" y1="277.4" x2="678.5" y2="328.4" stroke="#d64541" stroke-width="1"/><rect x="675.8" y="285.9" width="5.4" height="36.0" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="687.1" y1="250.4" x2="687.1" y2="278.5" stroke="#d64541" stroke-width="1"/><rect x="684.4" y="262.2" width="5.4" height="14.4" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="695.8" y1="231.2" x2="695.8" y2="269.6" stroke="#d64541" stroke-width="1"/><rect x="693.1" y="244.7" width="5.4" height="17.5" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="704.5" y1="241.7" x2="704.5" y2="271.1" stroke="#2e9e5b" stroke-width="1"/><rect x="701.8" y="242.5" width="5.4" height="25.6" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="713.2" y1="258.3" x2="713.2" y2="290.7" stroke="#2e9e5b" stroke-width="1"/><rect x="710.5" y="267.4" width="5.4" height="15.6" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="721.8" y1="273.3" x2="721.8" y2="305.3" stroke="#d64541" stroke-width="1"/><rect x="719.2" y="278.1" width="5.4" height="5.0" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="730.5" y1="262.2" x2="730.5" y2="288.5" stroke="#2e9e5b" stroke-width="1"/><rect x="727.8" y="278.9" width="5.4" height="7.5" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="739.2" y1="272.0" x2="739.2" y2="294.1" stroke="#2e9e5b" stroke-width="1"/><rect x="736.5" y="289.7" width="5.4" height="2.1" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="747.9" y1="281.5" x2="747.9" y2="307.6" stroke="#d64541" stroke-width="1"/><rect x="745.2" y="288.0" width="5.4" height="3.8" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="756.6" y1="285.8" x2="756.6" y2="317.4" stroke="#2e9e5b" stroke-width="1"/><rect x="753.9" y="288.7" width="5.4" height="28.7" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="765.2" y1="307.2" x2="765.2" y2="321.9" stroke="#d64541" stroke-width="1"/><rect x="762.5" y="311.6" width="5.4" height="4.8" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="773.9" y1="295.4" x2="773.9" y2="326.3" stroke="#d64541" stroke-width="1"/><rect x="771.2" y="301.7" width="5.4" height="9.8" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="782.6" y1="297.5" x2="782.6" y2="310.1" stroke="#2e9e5b" stroke-width="1"/><rect x="779.9" y="299.2" width="5.4" height="4.4" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="791.3" y1="304.1" x2="791.3" y2="325.6" stroke="#2e9e5b" stroke-width="1"/><rect x="788.6" y="304.2" width="5.4" height="5.0" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="799.9" y1="299.4" x2="799.9" y2="319.7" stroke="#d64541" stroke-width="1"/><rect x="797.3" y="305.4" width="5.4" height="2.7" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="808.6" y1="282.1" x2="808.6" y2="311.1" stroke="#d64541" stroke-width="1"/><rect x="805.9" y="291.5" width="5.4" height="13.9" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="817.3" y1="281.1" x2="817.3" y2="298.3" stroke="#2e9e5b" stroke-width="1"/><rect x="814.6" y="292.0" width="5.4" height="4.4" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="826.0" y1="284.4" x2="826.0" y2="311.4" stroke="#d64541" stroke-width="1"/><rect x="823.3" y="288.6" width="5.4" height="6.9" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="834.7" y1="279.3" x2="834.7" y2="299.4" stroke="#2e9e5b" stroke-width="1"/><rect x="832.0" y="286.3" width="5.4" height="5.6" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="843.3" y1="285.9" x2="843.3" y2="324.1" stroke="#2e9e5b" stroke-width="1"/><rect x="840.6" y="291.8" width="5.4" height="27.4" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="852.0" y1="311.0" x2="852.0" y2="336.9" stroke="#2e9e5b" stroke-width="1"/><rect x="849.3" y="319.2" width="5.4" height="8.3" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="860.7" y1="328.3" x2="860.7" y2="367.4" stroke="#2e9e5b" stroke-width="1"/><rect x="858.0" y="328.5" width="5.4" height="26.2" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="869.4" y1="277.9" x2="869.4" y2="371.3" stroke="#d64541" stroke-width="1"/><rect x="866.7" y="283.5" width="5.4" height="74.3" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="878.0" y1="251.6" x2="878.0" y2="325.4" stroke="#2e9e5b" stroke-width="1"/><rect x="875.4" y="251.6" width="5.4" height="44.8" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="886.7" y1="267.9" x2="886.7" y2="299.1" stroke="#d64541" stroke-width="1"/><rect x="884.0" y="288.9" width="5.4" height="9.0" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="895.4" y1="266.0" x2="895.4" y2="290.0" stroke="#d64541" stroke-width="1"/><rect x="892.7" y="271.2" width="5.4" height="18.4" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="904.1" y1="267.9" x2="904.1" y2="305.2" stroke="#2e9e5b" stroke-width="1"/><rect x="901.4" y="272.1" width="5.4" height="25.1" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="912.8" y1="285.9" x2="912.8" y2="308.5" stroke="#d64541" stroke-width="1"/><rect x="910.1" y="292.2" width="5.4" height="6.2" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="921.4" y1="272.2" x2="921.4" y2="304.7" stroke="#2e9e5b" stroke-width="1"/><rect x="918.7" y="292.0" width="5.4" height="2.4" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="930.1" y1="271.2" x2="930.1" y2="310.3" stroke="#d64541" stroke-width="1"/><rect x="927.4" y="275.9" width="5.4" height="18.5" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="938.8" y1="260.8" x2="938.8" y2="281.0" stroke="#d64541" stroke-width="1"/><rect x="936.1" y="269.9" width="5.4" height="4.2" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="947.5" y1="264.3" x2="947.5" y2="302.0" stroke="#2e9e5b" stroke-width="1"/><rect x="944.8" y="273.1" width="5.4" height="23.5" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="956.1" y1="289.4" x2="956.1" y2="304.3" stroke="#2e9e5b" stroke-width="1"/><rect x="953.5" y="296.9" width="5.4" height="5.0" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="964.8" y1="278.8" x2="964.8" y2="306.5" stroke="#d64541" stroke-width="1"/><rect x="962.1" y="289.0" width="5.4" height="12.9" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="973.5" y1="285.1" x2="973.5" y2="308.6" stroke="#2e9e5b" stroke-width="1"/><rect x="970.8" y="289.3" width="5.4" height="14.0" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="982.2" y1="294.3" x2="982.2" y2="307.7" stroke="#d64541" stroke-width="1"/><rect x="979.5" y="301.9" width="5.4" height="2.8" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="990.9" y1="275.7" x2="990.9" y2="307.1" stroke="#d64541" stroke-width="1"/><rect x="988.2" y="280.1" width="5.4" height="21.8" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="999.5" y1="278.1" x2="999.5" y2="291.7" stroke="#2e9e5b" stroke-width="1"/><rect x="996.8" y="279.9" width="5.4" height="8.8" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="1008.2" y1="285.3" x2="1008.2" y2="319.7" stroke="#2e9e5b" stroke-width="1"/><rect x="1005.5" y="288.7" width="5.4" height="25.0" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="1016.9" y1="301.1" x2="1016.9" y2="317.3" stroke="#2e9e5b" stroke-width="1"/><rect x="1014.2" y="310.0" width="5.4" height="6.5" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="1025.6" y1="305.8" x2="1025.6" y2="324.6" stroke="#d64541" stroke-width="1"/><rect x="1022.9" y="313.6" width="5.4" height="4.4" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="1034.2" y1="295.4" x2="1034.2" y2="327.1" stroke="#d64541" stroke-width="1"/><rect x="1031.5" y="301.3" width="5.4" height="9.7" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="1042.9" y1="290.9" x2="1042.9" y2="318.6" stroke="#2e9e5b" stroke-width="1"/><rect x="1040.2" y="301.4" width="5.4" height="5.9" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="1051.6" y1="305.1" x2="1051.6" y2="341.5" stroke="#2e9e5b" stroke-width="1"/><rect x="1048.9" y="309.7" width="5.4" height="30.3" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="1060.3" y1="298.7" x2="1060.3" y2="342.2" stroke="#d64541" stroke-width="1"/><rect x="1057.6" y="305.3" width="5.4" height="34.3" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="1069.0" y1="299.4" x2="1069.0" y2="328.5" stroke="#2e9e5b" stroke-width="1"/><rect x="1066.3" y="303.6" width="5.4" height="8.3" fill="#2e9e5b" stroke="#2e9e5b" stroke-width="0.5"/><line x1="1077.6" y1="302.2" x2="1077.6" y2="319.0" stroke="#d64541" stroke-width="1"/><rect x="1074.9" y="303.1" width="5.4" height="9.6" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="1086.3" y1="271.5" x2="1086.3" y2="305.1" stroke="#d64541" stroke-width="1"/><rect x="1083.6" y="271.6" width="5.4" height="31.5" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="1095.0" y1="231.4" x2="1095.0" y2="274.0" stroke="#d64541" stroke-width="1"/><rect x="1092.3" y="246.2" width="5.4" height="25.3" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="1103.7" y1="213.2" x2="1103.7" y2="248.6" stroke="#d64541" stroke-width="1"/><rect x="1101.0" y="230.1" width="5.4" height="16.1" fill="#d64541" stroke="#d64541" stroke-width="0.5"/><line x1="58" y1="230.1" x2="1108" y2="230.1" stroke="#2b6cb0" stroke-width="1.5" stroke-dasharray="6 4"/><rect x="1112" y="219.1" width="86" height="21" rx="3" fill="#2b6cb0"/><text x="1155" y="233.1" text-anchor="middle" font-size="11" fill="#fff">现价 33.90</text><circle cx="487.5" cy="31.7" r="3.5" fill="#d64541"/><text x="493.5" y="25.7" font-size="11" fill="#b0302c">高 51.85 (2021-01 盘中)</text><circle cx="62.3" cy="416.2" r="3.5" fill="#2e9e5b"/><text x="70.3" y="432.2" font-size="11" fill="#237a46">低 17.07 (2016-12 盘中)</text>
+<text x="58" y="16" font-size="12" fill="#5a6472">伊利股份 600887.SH · 近十年月K线（2016-12 至 2026-12，不复权，红涨绿跌）</text>
+</svg></div>
+<p class="small">图：伊利股份近十年月 K 线（2016-12 至 2026-12，不复权原始价，红涨绿跌，蜡烛为月线降采样）；已标注区间盘中最高 51.85（2021-01）、盘中最低 17.07（2016-12）与现价 33.90 水平线。</p>
+<div class="concl">
+<b>读图四句：</b>① <b>十年形态</b>：2016–2020 单边上升，2021 年 1 月见顶后高位震荡回落，2022–2024 三年下行寻底，2025 年起底部抬升。② <b>区间位置</b>：现价 33.90 处于十年区间 <b>48% 分位</b>（按盘中高低点 17.07–51.85 计算；若按收盘高低点 17.60–44.37 则为 61% 分位）。③ <b>区间涨跌幅</b>：后复权口径十年含分红总回报约 <b>+93%</b>、年化 6.8%，低于净利 CAGR 8.3%，差额约 1.5pct 反映估值中枢小幅收缩（T1 年末静态 PE 从 18.9 倍波动至当前静态 18.5 倍、TTM 21.6 倍）。④ <b>位置定性</b>：十年区间中位，非高位非低位。
+</div>
+</section>
+
+<section>
+<h2>前瞻与竞争：把历史延伸成可证伪的数字</h2>
+<h3>T4-A · 五年营收利润预测（中性情景逐年明细，<span class="pred">预测，非事实</span>）</h3>
+<table>
+<thead><tr><th class="l">财年E</th><th>营业收入<br>(亿元)</th><th>营收同比</th><th>归母净利<br>(亿元)</th><th>净利同比</th><th>净利率</th><th class="l">关键假设</th></tr></thead>
+<tbody>
+<tr class="pred"><td class="l">FY2026E</td><td>1206.75</td><td class="up">+4.1%</td><td>102.47</td><td class="down">-11.4%</td><td>8.49%</td><td class="l">减值/补税一次性出清，液奶 Q4 复苏</td></tr>
+<tr class="pred"><td class="l">FY2027E</td><td>1265.00</td><td class="up">+4.8%</td><td>131.63</td><td class="up">+28.5%</td><td>10.41%</td><td class="l">低基数修复+奶价温和上行+费用率下降</td></tr>
+<tr class="pred"><td class="l">FY2028E</td><td>1321.00</td><td class="up">+4.4%</td><td>141.56</td><td class="up">+7.6%</td><td>10.72%</td><td class="l">奶粉份额提升+深加工放量</td></tr>
+<tr class="pred"><td class="l">FY2029E</td><td>1380.00</td><td class="up">+4.5%</td><td>152.00</td><td class="up">+7.4%</td><td>11.01%</td><td class="l">结构升级，成人营养/国际化贡献</td></tr>
+<tr class="pred"><td class="l">FY2030E</td><td>1444.70</td><td class="up">+4.7%</td><td>166.00</td><td class="up">+9.2%</td><td>11.49%</td><td class="l">深加工"双百亿"逐步兑现</td></tr>
+<tr class="total"><td class="l">5年 CAGR</td><td>—</td><td class="up">4.5%</td><td>—</td><td class="up">7.5%</td><td>—</td><td class="l">2025→2030</td></tr>
+</tbody></table>
+<div class="src">数据来源：FY2026E–FY2028E 取机构一致预期（2026-12-17，61/49/41 家覆盖）；FY2029E–FY2030E 为基于行业增速与公司战略的独立外推；全部为预测、非事实。</div>
+
+<h3>T4-B · 三情景对照（<span class="pred">预测，非事实</span>）</h3>
+<table>
+<thead><tr><th class="l">情景</th><th>5年营收CAGR</th><th>FY2030E营收<br>(亿元)</th><th>5年净利CAGR</th><th>FY2030E净利<br>(亿元)</th><th class="l">触发条件（可验证）</th><th>概率</th></tr></thead>
+<tbody>
+<tr class="pred"><td class="l">乐观</td><td class="up">7.0%</td><td>1626</td><td class="up">12.0%</td><td>204</td><td class="l">原奶上行+液奶高个位数复苏+深加工双百亿提前兑现</td><td>25%</td></tr>
+<tr class="pred"><td class="l">中性（基准）</td><td class="up">4.5%</td><td>1445</td><td class="up">7.5%</td><td>166</td><td class="l">液奶低个位数企稳、奶粉份额小升、费用率温和改善</td><td>55%</td></tr>
+<tr class="pred"><td class="l">悲观</td><td class="up">1.5%</td><td>1249</td><td class="up">1.0%</td><td>122</td><td class="l">需求持续疲软、竞争再起价格战、奶价超预期上涨压制毛利</td><td>20%</td></tr>
+</tbody></table>
+<div class="note">注：概率权重合计 100%；三情景营收/净利均为 FY2030 预测值（标 E）。预测方法：自下而上分业务量价拆解为主、自上而下"行业规模×市占率"交叉验证，两法差异在 20% 内。</div>
+<p class="small"><b>可证伪假设（对应 T5-A 依据）：</b>① 若液奶经销商库存天数继续下降、2027 年液奶增速回到 4–5%（T5-A 需求行）→ 支撑中性营收 4.5%；② 若原奶合同价温和上行至 3.2–3.3 元/kg 而非急涨（T5-A 价格行）→ 毛利率稳定、费用率下降对冲；③ 若婴配粉份额从 18.6% 升至 20%+（T5-A 竞争格局行）→ 奶粉板块贡献超额；④ 若深加工五年"双百亿"按期推进（T5-A 技术/政策行）→ 第二曲线成立；⑤ 若短期借款/流动比率恶化（T2-B）→ 下修至悲观情景。</p>
+<p class="small"><b>一致预期对照：</b>机构一致预期 FY2026E 营收 1206.75 亿/净利 102.47 亿、FY2027E 1265 亿/131.63 亿、FY2028E 1321 亿/141.56 亿，本中性情景与之一致；FY2029–2030 为独立外推（未获取到更长一致预期）。</p>
+
+<h3>T5-A · 市场变化表（未来五年行业环境）</h3>
+<table>
+<thead><tr><th class="l">维度</th><th class="l">变化方向</th><th class="l">关键数据/证据</th><th class="l">对公司影响（落到财务科目）</th><th class="l">时点</th></tr></thead>
+<tbody>
+<tr><td class="l">市场规模(TAM)</td><td class="l">常温奶收缩、结构分化</td><td class="l">常温纯牛奶 2024 年 1165 亿→2025 年 1144 亿；低温鲜奶/中老年奶粉增长</td><td class="l">液奶收入增速中枢降至低个位数（-1～+2%pct）</td><td class="l">2026–2030</td></tr>
+<tr><td class="l">渗透空间</td><td class="l">深加工/成人营养提升</td><td class="l">人均奶类消费约 41kg（2025 同比降）；深加工国产化率约 30%</td><td class="l">液奶天花板受限，深加工/营养品打开第二曲线（+收入增量）</td><td class="l">2026–2030</td></tr>
+<tr><td class="l">价格与成本</td><td class="l">原奶温和上行</td><td class="l">合同奶价 3.01→3.11 元/kg（+3.3%），存栏降 12.5% 至 577 万头</td><td class="l">成本温和上行，但竞争趋缓使销售费用率下降对冲，毛利率中性偏正</td><td class="l">2026Q2 起</td></tr>
+<tr><td class="l">政策与监管</td><td class="l">利好龙头</td><td class="l">五部门《乳制品产业提质升级指导意见》：2030 年千亿企业 2–3 家、遏制盲目新增产能</td><td class="l">利好份额向头部集中（+份额）、减少无序价格战（+毛利率）</td><td class="l">2026–2030</td></tr>
+<tr><td class="l">技术替代</td><td class="l">低温替代常温</td><td class="l">君乐宝悦鲜活鲜奶份额 27.1%；伊利推"秒鲜/金典鲜活"对标</td><td class="l">需补低温短板，短期费用投入（+费用率），长期补高毛利拼图</td><td class="l">2026–2028</td></tr>
+<tr><td class="l">需求结构/渠道</td><td class="l">新渠道崛起</td><td class="l">直营渠道 +49.7%，新渠道（会员店/即时零售）约占 30%</td><td class="l">渠道结构优化，费投效率提升（-费用率）</td><td class="l">2026–2030</td></tr>
+<tr><td class="l">竞争格局</td><td class="l">集中＋细分混战</td><td class="l">常温奶 TOP5 88%、双寡头＞50%；低温/冰品 TOP5＜70%</td><td class="l">常温格局稳固，细分赛道仍混战（费用率难大幅下降）</td><td class="l">2026–2030</td></tr>
+</tbody></table>
+<div class="src">数据来源：公司公告、券商研报、马上赢/尼尔森零售监测、农业农村部存栏数据、政策文件，检索时点 2026-12-18。</div>
+<div class="note">注：TAM＝潜在市场规模；pct＝百分点；影响列已落到收入增速、毛利率、费用率等财务科目。</div>
+<div class="concl"><b>对五年财务的影响小结：</b>行业从"规模扩张"转入"存量结构升级"，液奶收入增速中枢下移（压制营收 CAGR 至低个位数）；但原奶周期反转、政策遏制新增产能、竞争趋缓推动费用率下行与毛利率修复（支撑净利 CAGR 7.5%＞营收 4.5%）。T4 中性情景的"降速但利润率提升"与 T5-A 逐一对应。</div>
+
+<h3>T5-B · 同行竞争对比表（同一时点 2026-12-18，同币种）</h3>
+<table>
+<thead><tr><th class="l">公司</th><th class="l">代码</th><th>市值<br>(亿元)</th><th>营收<br>(亿元)</th><th>归母净利<br>(亿元)</th><th>毛利率</th><th>ROE<br>(TTM)</th><th>PE<br>(TTM)</th><th>PB</th><th>股息率<br>(TTM)</th></tr></thead>
+<tbody>
+<tr style="background:#eef4fb;"><td class="l"><b>伊利股份</b></td><td class="l">600887.SH</td><td>2144</td><td>938.13<br><span class="small">(前三季)</span></td><td>88.04<br><span class="small">(-15.6%)</span></td><td>35.8%</td><td>17.5%</td><td>21.57</td><td>3.96</td><td>3.89%</td></tr>
+<tr><td class="l">蒙牛乳业</td><td class="l">02319.HK</td><td>≈735</td><td>447.95<br><span class="small">(H1)</span></td><td>23.71<br><span class="small">(+15.9%)</span></td><td>40.8%</td><td>≈11-12%</td><td>39.85</td><td>1.84</td><td>2.70%</td></tr>
+<tr><td class="l">新乳业</td><td class="l">002946.SZ</td><td>157.5</td><td>88.58</td><td>7.05<br><span class="small">(+13.2%)</span></td><td>28.7%</td><td>19.6%</td><td>19.36</td><td>3.87</td><td>2.46%</td></tr>
+<tr><td class="l">妙可蓝多</td><td class="l">600882.SH</td><td>111.2</td><td>48.66</td><td>2.12<br><span class="small">(+20.4%)</span></td><td>29.8%</td><td>3.2%</td><td>72.05</td><td>2.37</td><td>0.91%</td></tr>
+<tr><td class="l">光明乳业</td><td class="l">600597.SH</td><td>89.9</td><td>168.06</td><td>1.61<br><span class="small">(TTM亏损)</span></td><td>17.5%</td><td>-0.8%</td><td>亏损</td><td>0.94</td><td>0%</td></tr>
+</tbody></table>
+<div class="src">数据来源：westock-data 行情与财报、蒙牛 2026 中期业绩公告、中国外汇交易中心 2026-12-18 中间价（100 港元=85.591 元）。A 股为 2026 三季报累计、蒙牛为 2026 中报（错期约 3 个月，已标注），币种统一折算为人民币。</div>
+<div class="note">注：市占率未在表列（口径差异大）；亏损公司 PE 标"亏损"不参与比较；ROE(TTM) 为滚动净资产收益率。选样：同行业龙头（蒙牛）+ 区域/细分龙头（新乳业、妙可蓝多、光明），规模与业务可比。</div>
+<div class="concl"><b>横向三句：</b>① 增速/毛利率/ROE 排位——伊利 ROE 17.5% 高于蒙牛、妙可蓝多、光明，略低于新乳业（规模小）；毛利率 35.8% 在头部中最高。② 估值——伊利 PE 21.6× 低于蒙牛 39.9× 与妙可蓝多 72×、略高于新乳业，PB 3.96× 为最高，溢价由高 ROE 与高股息支撑，有基本面依据。③ 格局——五年内常温双寡头格局稳固、集中度继续提升，但低温/冰品细分赛道仍混战，竞争烈度难大幅下降（对应 T5-A 竞争格局行）。</div>
+</section>
+
+<section>
+<h2>第四层 · 投资大师视角（基于公开方法论的模拟推演，非大师本人观点）</h2>
+<div class="cards">
+
+<div class="mcard">
+<h4>沃伦·巴菲特 <span class="phy">价值投资谱系</span></h4>
+<div class="vbadge vneu">观察 / 以合理价持有</div>
+<p><b>能力圈：</b>"把奶卖给中国人"，一句话可懂 ✓。<b>护城河：</b>品牌（亚洲乳业第一）、渠道（1.7 万经销商）、规模成本，且份额持续提升、护城河加宽 ✓。<b>资本回报：</b>十年 ROE 均值 23%＞15%，9 年累计自由现金流 715 亿、分红 673 亿，符合"1 美元原则" ✓。<b>管理层：</b>本分专注、注销式回购、分红慷慨 ✓。<b>安全边际：</b>PE(TTM) 21.6×、近 5 年 65% 分位，无 25% 以上折让 ✗。</p>
+<div class="quote">"以合理价格买入好公司，远胜以好价格买入平庸公司。"</div>
+<p class="t4tag">对 T4 表态：认可中性情景的稳定复利假设（营收 4.5%/净利 7.5%），符合成熟消费品特性；但对乐观情景 12% 净利 CAGR 持保留。</p>
+</div>
+
+<div class="mcard">
+<h4>查理·芒格 <span class="phy">价值投资谱系</span></h4>
+<div class="vbadge vpos">谨慎看好（避免大错）</div>
+<p><b>多元思维：</b>会计上利润含金量高（OCF/净利长期＞1）；经济学上规模效应与定价权中等；心理学上品牌心智强，但牛奶在中国饮食文化生态位偏弱。<b>反过来想：</b>致命风险＝食品安全、需求永久萎缩（人均消费下降）、商誉减值（澳优已计提 45.84 亿基本出清）、短债偏紧——风险可控但需求端是长期隐忧。<b>合理价格 vs 烟蒂：</b>属"好公司合理价"，非烟蒂。避免愚蠢：勿被原奶周期与机构 100% 买入评级 FOMO 误导。</p>
+<div class="quote">"反过来想，总是反过来想。""告诉我我会死在哪，我就永远不去那儿。"</div>
+<p class="t4tag">对 T4 表态：存疑于乐观情景（奶价上行+液奶高个位数+深加工提前兑现三条件叠加过于理想），认可中性偏保守。</p>
+</div>
+
+<div class="mcard">
+<h4>乔治·索罗斯 <span class="phy">市场博弈谱系</span></h4>
+<div class="vbadge vpos">顺势参与 / 观察拐点</div>
+<p><b>反身性：</b>正循环正在强化——原奶涨价→竞争趋缓→盈利改善预期→股价上行（年初至今 +24%）；政策利好与奶价拐点形成自我强化。<b>错误认知：</b>市场此前对 2024–2025 净利下滑、澳优减值过度悲观，当前正纠偏（目标价 35.65→高盛 39→大摩 40）。<b>趋势与拐点：</b>趋势中段、拐点未破，监测液奶动销与原奶价。<b>生存优先：</b>3.89% 股息率与龙头地位提供下行保护，不对称性偏正面。</p>
+<div class="quote">"我富有只是因为我承认自己犯错。"</div>
+<p class="t4tag">对 T4 表态：认可 2027E +28.5% 是反身性正循环的体现；但若奶价急涨或需求转弱，需快速下修（摒弃悲观情景概率）。</p>
+</div>
+
+<div class="mcard">
+<h4>段永平 <span class="phy">价值投资谱系</span></h4>
+<div class="vbadge vpos">投（偏正面）</div>
+<p><b>买股票就是买公司：</b>以 2144 亿整体买下中国乳业龙头，愿长期持有 ✓。<b>商业模式：</b>高毛利 34.6%、现金流强、资本开支下降、有定价权，但属重资产、需持续营销，非最顶级 ✓。<b>本分：</b>专注主业、不蹭概念、分红回购慷慨、管理层可信 ✓✓。<b>不懂不投：</b>生意易懂、未来十年可预见 ✓。<b>10 年视角：</b>十年后大概率还在且更好 ✓。<b>价格：</b>好公司可接受稍贵，当前"贵一点点可以，但必须真好"。</p>
+<div class="quote">"买股票就是买公司。""做对的事情，把事情做对。"</div>
+<p class="t4tag">对 T4 表态：认可中性情景；深加工"双百亿"是加分项但需验证，5 年净利 CAGR 7.5% 合理，12% 偏乐观。</p>
+</div>
+
+</div>
+<h3>大师分歧与共识</h3>
+<div class="concl">
+<b>共识：</b>四位大师对"伊利是好生意/好公司"高度一致——品牌渠道护城河、真实现金流、高分红、本分经营是共同加分项；均认可十年视角下龙头地位稳固。<br>
+<b>分歧：</b>集中在<b>价格与周期</b>——巴菲特/芒格强调安全边际不足、需求天花板，态度偏"观察/谨慎"；段永平愿为好公司付稍贵价、偏"投"；索罗斯从反身性正循环出发、偏"顺势"。这是"问题不同"而非"对错不同"：价值谱系问"贵不贵、会不会死"，博弈谱系问"认知纠偏与趋势是否延续"。<br>
+<b>共识度评级：强共识看好（质地层面），估值与时机存在分歧。</b>前三层若只给数据会得出"估值不便宜、增长降速"的谨慎结论，第四层补上了"优质公司 + 周期拐点 + 高分红"的长期价值视角。
+</div>
+<p class="small">声明：以上大师评估为基于公开著作与投资哲学的模拟推演，非大师本人真实观点；原话引用取自公开著作，个别表述为近似，需以原文为准。</p>
+</section>
+
+<section>
+<h2>点睛：只看前三层 vs 加上第四层</h2>
+<div class="grid2">
+<div class="concl"><b>只看前三层会犯的错：</b>看到 ROE 从 26% 滑到 21%、负债率升到 62%、2024 净利 -19%、2026 净利再降 15%、PE 处于 65% 分位、股价在十年 48% 分位震荡——容易贴上"增长失速、估值不便宜、周期下行"标签而回避，把一次性减值扰动误读为长期恶化。</div>
+<div class="concl"><b>加上第四层看到什么：</b>这是一门护城河加宽、现金流真实、连续高分红的优质生意；当前是原奶周期拐点 + 商誉减值出清 + 液奶复苏的修复窗口，四位大师一致认可质地；短期估值中性、长期复利可期。核心张力＝"优质公司 + 合理价 + 周期修复"的组合，是否下手取决于你对 2027 修复的信念与自身资金期限。</div>
+</div>
+</section>
+
+<section>
+<h2>风险与后续跟踪信号</h2>
+<h3>风险</h3>
+<ol class="risk">
+<li><b>需求端：</b>人均奶类消费下降、常温奶持续负增长，液奶复苏可能不及预期。</li>
+<li><b>成本端：</b>原奶价格若超预期急涨，成本红利消失、毛利率承压。</li>
+<li><b>竞争端：</b>低温鲜奶、奶酪、冰品仍巨头混战，价格战反复使费用率反弹。</li>
+<li><b>财务端：</b>短期借款约 599 亿、流动比率 0.59，短债覆盖偏紧；商誉虽降至 6.3 亿仍有少量减值余地。</li>
+</ol>
+<h3>可验证跟踪信号（按最早验证排序）</h3>
+<ol class="risk">
+<li><b>液奶经销商库存天数与 Q4/2027Q1 液奶增速</b>（对应 T4 假设①）——最早验证复苏，若库存继续降、增速回 4–5% 则中性情景确认。</li>
+<li><b>原奶合同价是否温和上行至 3.2–3.3 元/kg</b>（假设②）——急涨则下修毛利率。</li>
+<li><b>2027 年净利是否兑现 +28.5% 修复</b>（对应一次性因素出清）——验证低基数逻辑。</li>
+<li><b>分红率是否维持 75%+、每股≥1.22 元</b>——验证股东回报承诺与高股息防御属性。</li>
+</ol>
+</section>
+
+<section>
+<h2>数据来源与非事实声明</h2>
+<p class="small"><b>数据来源：</b>东方财富 F10 主要财务指标、东方财富数据浏览器（利润表/资产负债表/现金流量表/分红送配/主营构成）、domain_search 多源检索（公司公告、券商研报、尼尔森/马上赢零售监测、政策文件）、腾讯行情接口（K 线）；取数时点均为 2026-12-18。</p>
+<p class="small"><b>已知数据缺口：</b>2017 年报现金流量表三项净额、期末现金、资产/负债总额接口未返回，T2/T2-B 相应单元格标 N/A、未插值未估算；相关累计/均值基于可得年份计算并已标注。蒙牛为港股半年报，与 A 股三季报错期约 3 个月，已在 T5-B 标注。市占率因第三方口径差异未列入 T5-B 数值列。</p>
+<p class="small"><b>预测假设与局限：</b>T4 全表为预测、非事实，FY2029–FY2030 为独立外推；三情景概率为主观赋值。K 线图用不复权价（图中有除权跳空），含分红总回报另用后复权口径计算，两者不可混用。</p>
+<p class="small"><b>大师评估的局限性说明：</b>第四层为模拟推演，无法穷尽大师真实决策上下文；A 股制度环境与大师实际投资区域存在差异；结论须与前三层客观数据交叉印证，不可单独作为决策依据。</p>
+</section>
+
+<div class="disc">
+<b>免责声明</b><br>
+以上内容基于公开数据和量化分析，包含十年历史回溯与未来五年前瞻预测（预测部分为假设推演、非既成事实），叠加投资大师方法论的模拟推演，仅供参考，不构成投资建议。第四层大师视角为基于公开著作与投资哲学的推演，非大师本人观点。市场有风险，投资需谨慎。任何投资决策应结合个人风险承受能力、资金状况和投资目标独立判断，必要时咨询持牌专业机构。过往表现不预示未来收益，预测数据可能与实际结果存在重大差异。
+</div>
+
+</div>
+</body>
+</html>

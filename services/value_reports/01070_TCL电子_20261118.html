@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>TCL电子 01070.HK 综合参考分析</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:0;background:#f4f6f8;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#1c2530;font-size:14px;line-height:1.75}
+.wrap{max-width:1000px;margin:0 auto;padding:40px 44px 64px;background:#fff}
+.top{border-bottom:3px solid #1f4e79;padding-bottom:18px;margin-bottom:26px}
+.kicker{font-size:12px;color:#7d8b9a;letter-spacing:.5px;margin-bottom:8px}
+h1{font-size:29px;margin:0 0 14px;font-weight:700;letter-spacing:-.3px}
+.price{font-size:34px;font-weight:700;color:#1f4e79;line-height:1.1}
+.chg{font-size:15px;margin-left:10px;font-weight:600}
+.down2{color:#12805c}
+.meta{font-size:13.5px;color:#5b6b7c;margin-top:8px}
+.badges{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:24px 0 18px}
+.badge{border-radius:8px;padding:13px 16px;border:1px solid;font-size:12.8px;line-height:1.6}
+.badge b{display:block;font-size:14px;margin-bottom:5px}
+.b1{background:#f2f7fb;border-color:#d3e2ef}.b1 b{color:#1f4e79}
+.b2{background:#fdf8ef;border-color:#f0e2c8}.b2 b{color:#8a5a12}
+.b3{background:#f4f8f4;border-color:#d8e7da}.b3 b{color:#2d6141}
+.b4{background:#faf6fa;border-color:#e8dbe8}.b4 b{color:#6b3a6b}
+.strip{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:#e3e8ee;border:1px solid #e3e8ee;border-radius:6px;overflow:hidden;margin-bottom:34px}
+.strip div{background:#fbfcfd;padding:11px 8px;text-align:center}
+.strip .k{font-size:11px;color:#7d8b9a;display:block;margin-bottom:3px}
+.strip .v{font-size:16px;font-weight:700;color:#1c2530}
+h2{font-size:20px;margin:44px 0 6px;padding-left:11px;border-left:4px solid #1f4e79;font-weight:700}
+h3{font-size:15.5px;margin:26px 0 10px;color:#26333f;font-weight:700}
+p{margin:10px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0 4px;font-size:12.6px}
+caption{caption-side:top;text-align:left;font-size:13px;font-weight:700;color:#1f4e79;padding-bottom:7px}
+th{background:#eef2f6;color:#3b4b5c;font-weight:600;padding:8px 6px;text-align:right;border-bottom:2px solid #d5dde6;white-space:nowrap}
+td{padding:6px 6px;text-align:right;border-bottom:1px solid #eef1f4;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td.l,th.l{text-align:left;white-space:normal}
+tbody tr:nth-child(even){background:#fafbfc}
+tr.tot td{background:#f2f6fa;font-weight:700;border-top:2px solid #d5dde6}
+.up{color:#c0392b;font-weight:600}
+.down{color:#12805c;font-weight:600}
+.note{font-size:11.5px;color:#7d8b9a;line-height:1.65;margin:6px 0 0}
+.read{background:#f8fafc;border-left:3px solid #9fb4c8;padding:11px 15px;font-size:13px;color:#33424f;margin:12px 0 4px;border-radius:0 5px 5px 0}
+.t3badge{display:inline-block;margin-left:8px;font-size:10.5px;padding:1px 8px;border-radius:20px;vertical-align:middle}
+.b-core{background:#e9f4ee;color:#14603f;border:1px solid #c6e0d3}
+.b-mid{background:#eef2f6;color:#4a5b6c;border:1px solid #dae2ea}
+.b-drag{background:#fdf0ee;color:#a5342a;border:1px solid #eecfc9}
+.master{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.card{border:1px solid #e3e8ee;border-radius:8px;padding:15px 17px;background:#fbfcfd}
+.card h4{margin:0 0 4px;font-size:14.5px}
+.card .line{font-size:11.5px;color:#7d8b9a;margin-bottom:8px}
+.card .res{display:inline-block;font-size:11.5px;padding:2px 10px;border-radius:20px;margin-bottom:9px;font-weight:700}
+.r-buy{background:#e9f4ee;color:#14603f;border:1px solid #c6e0d3}
+.r-wait{background:#fdf8ef;color:#8a5a12;border:1px solid #f0e2c8}
+.r-no{background:#fdf0ee;color:#a5342a;border:1px solid #eecfc9}
+.card p{font-size:12.6px;margin:7px 0;line-height:1.65}
+.chartbox{border:1px solid #e3e8ee;border-radius:8px;padding:10px 6px 4px;background:#fff;margin:14px 0}
+.dis{font-size:11.5px;color:#6b7a89;background:#f8fafc;border:1px solid #e9eef3;border-radius:6px;padding:14px 17px;margin-top:16px;line-height:1.7}
+.dis b{color:#3b4b5c}
+.foot{margin-top:26px;padding-top:13px;border-top:1px solid #e3e8ee;font-size:11.5px;color:#8a96a3;text-align:center}
+table.val td:nth-child(3),table.val th:nth-child(3),table.val td:nth-child(4),table.val th:nth-child(4){text-align:left;white-space:normal}
+table.val td:nth-child(4),table.val th:nth-child(4){border-left:1px solid #e3e8ee;padding-left:12px}
+table.t5a td,table.t5a th{font-size:12px}
+table.t5b td,table.t5b th{font-size:12px}
+tr.me td{background:#f2f7fb;font-weight:600}
+table.t4b th:nth-child(6),table.t4b td:nth-child(6){text-align:left;white-space:normal;min-width:240px;line-height:1.5}
+table.asm td,table.asm th{font-size:12.2px}
+</style></head><body><div class="wrap">
+
+<div class="top">
+  <div class="kicker">TCL电子控股 · 01070.HK · 港交所主板 · 消费电子／智能终端 ｜ 行情为 2026-11-18 收盘</div>
+  <h1>TCL 电子 综合参考分析</h1>
+  <div><span class="price">15.24</span><span class="chg down2">−0.36（−2.31%）</span></div>
+  <div class="meta">总市值 439.49 亿港元 ｜ PE(TTM) 14.02× ｜ PB 2.15× ｜ 股息率 3.27% ｜ 52 周区间 9.05–18.23</div>
+</div>
+
+<div class="badges">
+  <div class="badge b1"><b>基本面 · 利润在爆发，但净利率只有 2.2%</b>十年营收 CAGR 14.7%、归母净利 CAGR 33.7%（低基数），2025 年毛利率 15.62%、净利率 2.18%。这是一门「用规模换利润」的生意，不是高毛利生意。</div>
+  <div class="badge b2"><b>估值 · 不便宜了</b>PE 14.0× 比十年中位 8.3× 高 69%；PB 2.15× 是十年最高；股息率 3.27% 低于十年均值 4.99%。便宜的部分要等 2027 年空调并表才兑现。</div>
+  <div class="badge b3"><b>技术面 · 十年 81% 分位</b>2024-01 的 2.16 到 2026-10 的 18.23，两年半 8.4 倍。距高点 −16.4%，距低点 +606%。十年含分红总回报 +521.5%，年化 20.1%。</div>
+  <div class="badge b4"><b>大师 · 分歧明显</b>索罗斯看到的是「高端化→毛利→利润→估值」的正反身性循环；价值派三人回避的理由一致：毛利薄、负债率 78%、靠并购做大。</div>
+</div>
+
+<div class="strip">
+  <div><span class="k">十年营收 CAGR</span><span class="v">14.7%</span></div>
+  <div><span class="k">十年净利 CAGR</span><span class="v">33.7%</span></div>
+  <div><span class="k">十年累计自由现金流</span><span class="v">136.5 亿</span></div>
+  <div><span class="k">资产负债率</span><span class="v">78.3%</span></div>
+  <div><span class="k">当前股息率</span><span class="v">3.27%</span></div>
+  <div><span class="k">五年营收 CAGR（预测）</span><span class="v">12.2%</span></div>
+</div>
+
+<h2>一、近十年回溯（第一层 · 基本面）</h2>
+
+<table>
+<colgroup><col style="width:8%"><col style="width:12%"><col style="width:11%"><col style="width:11%"><col style="width:10%"><col style="width:11%"><col style="width:11%"><col style="width:10%"><col style="width:9%"><col style="width:7%"></colgroup>
+<caption>T1　十年成长与盈利表（亿港元）</caption>
+<thead><tr><th>财年</th><th>营业额</th><th>同比</th><th>毛利</th><th>毛利率</th><th>归母净利</th><th>同比</th><th>净利率</th><th>EPS(港元)</th><th>ROE</th></tr></thead>
+<tbody><tr><td><b>2016</b></td><td>333.6</td><td>—</td><td>58.2</td><td>17.43%</td><td>1.83</td><td>—</td><td>0.55%</td><td>0.1140</td><td>3.40%</td></tr>
+<tr><td><b>2017</b></td><td>408.2</td><td><span class="up">+22.36%</span></td><td>63.0</td><td>15.44%</td><td>8.15</td><td><span class="up">+345.73%</span></td><td>2.00%</td><td>0.4743</td><td>11.57%</td></tr>
+<tr><td><b>2018</b></td><td>455.8</td><td><span class="up">+11.66%</span></td><td>69.5</td><td>15.25%</td><td>10.41</td><td><span class="up">+27.76%</span></td><td>2.28%</td><td>0.4699</td><td>10.85%</td></tr>
+<tr><td><b>2019</b></td><td>363.4</td><td><span class="up">+3.09%</span><sup>a</sup></td><td>74.4</td><td>20.48%</td><td>22.83</td><td><span class="up">+119.39%</span></td><td>6.28%</td><td>1.0024</td><td>21.25%</td></tr>
+<tr><td><b>2020</b></td><td>509.5</td><td><span class="up">+40.23%</span></td><td>96.6</td><td>18.96%</td><td>35.99</td><td><span class="up">+57.63%</span></td><td>7.06%</td><td>1.5443</td><td>25.94%</td></tr>
+<tr><td><b>2021</b></td><td>748.5</td><td><span class="up">+46.89%</span></td><td>125.3</td><td>16.75%</td><td>11.84</td><td><span class="down">-67.11%</span></td><td>1.58%</td><td>0.4926</td><td>6.94%</td></tr>
+<tr><td><b>2022</b></td><td>713.5</td><td><span class="down">-4.67%</span></td><td>131.1</td><td>18.38%</td><td>4.47</td><td><span class="down">-62.25%</span></td><td>0.63%</td><td>0.1853</td><td>2.60%</td></tr>
+<tr><td><b>2023</b></td><td>789.9</td><td><span class="up">+10.70%</span></td><td>136.7</td><td>17.31%</td><td>7.44</td><td><span class="up">+66.37%</span></td><td>0.94%</td><td>0.3065</td><td>4.48%</td></tr>
+<tr><td><b>2024</b></td><td>993.2</td><td><span class="up">+25.75%</span></td><td>155.5</td><td>15.66%</td><td>17.59</td><td><span class="up">+136.59%</span></td><td>1.77%</td><td>0.7239</td><td>10.38%</td></tr>
+<tr><td><b>2025</b></td><td>1145.8</td><td><span class="up">+15.36%</span></td><td>179.0</td><td>15.62%</td><td>24.95</td><td><span class="up">+41.82%</span></td><td>2.18%</td><td>1.0341</td><td>13.71%</td></tr></tbody></table>
+<p class="note">a　2019 年公司采纳新收入准则，部分全品类营销业务由总额法改为净额法，2018 年比较数重述为 352.6 亿港元；表中 2018 年为原披露值（455.8 亿），故 2019 年同比按公司重述口径列示。十年 CAGR 用 2016 与 2025 原披露值计算，跨口径，仅作量级参考。数据来源：公司年报（港元报表原值），东财 RPT_HKF10_FN_INCOME，取数时点 2026-11-18。</p>
+<div class="read">① <b>十年净利涨了 13.6 倍，但这是低基数故事</b>：归母净利从 1.83 亿到 24.95 亿（CAGR 33.7%），起点是 2016 年净利率 0.55% 的谷底。同口径看营收只涨 3.4 倍（CAGR 14.7%），净利的超额增长来自「毛利率修复 + 费用率下降」，不是收入加速。<br>
+② <b>四个坑，两次爬出来</b>：2019–2020 面板价格下行带来利润高峰（净利率 6.3%/7.1%），2021–2022 面板暴涨把净利率打回 0.63%（净利从 35.99 亿掉到 4.47 亿，−88%），2023–2025 靠 Mini LED 高端化把毛利率从 15.66% 拉回 17.0%（2026 前三季）。<b>这家公司的利润是毛利率的杠杆，不是收入的杠杆</b>——毛利率每动 1pct，2025 年对应净利变动约 23%。<br>
+③ <b>净利率天花板很低</b>：十年均值 2.53%，最好年份 7.06%（2020，含面板下行红利）。2026 前三季 2.4%（归母 21.04/957.93），这已经是历史第二好的水平——意味着「利润率修复」这个故事的空间已经不大了。</div>
+
+<table>
+<colgroup><col style="width:9%"><col style="width:14%"><col style="width:11%"><col style="width:13%"><col style="width:14%"><col style="width:12%"><col style="width:14%"><col style="width:13%"></colgroup>
+<caption>T2　十年现金与股东回报表（亿港元）</caption>
+<thead><tr><th>财年</th><th>经营现金流</th><th>OCF/净利</th><th>资本开支</th><th>自由现金流</th><th>DPS(港元)</th><th>股息率*</th><th>分红率</th></tr></thead>
+<tbody><tr><td><b>2016</b></td><td>11.0</td><td>6.00</td><td>1.14</td><td>9.8</td><td>N/A</td><td>N/A</td><td>N/A</td></tr>
+<tr><td><b>2017</b></td><td>7.5</td><td>0.92</td><td>1.58</td><td>5.9</td><td>0.1887</td><td>4.84%</td><td>39.8%</td></tr>
+<tr><td><b>2018</b></td><td>20.7</td><td>1.99</td><td>1.29</td><td>19.4</td><td>0.1918</td><td>6.39%</td><td>40.8%</td></tr>
+<tr><td><b>2019</b></td><td>22.2</td><td>0.97</td><td>4.54</td><td>17.6</td><td>0.2116</td><td>5.78%</td><td>21.1%</td></tr>
+<tr><td><b>2020</b></td><td>25.3</td><td>0.70</td><td>8.77</td><td>16.5</td><td>0.2120</td><td>3.65%</td><td>13.7%</td></tr>
+<tr><td><b>2021</b></td><td>8.0</td><td>0.67</td><td>12.44</td><td>-4.5</td><td>0.1670</td><td>4.12%</td><td>33.9%</td></tr>
+<tr><td><b>2022</b></td><td>13.7</td><td>3.05</td><td>9.36</td><td>4.3</td><td>0.1270</td><td>4.06%</td><td>68.5%</td></tr>
+<tr><td><b>2023</b></td><td>16.0</td><td>2.16</td><td>5.75</td><td>10.3</td><td>0.1600</td><td>6.27%</td><td>52.2%</td></tr>
+<tr><td><b>2024</b></td><td>26.3</td><td>1.49</td><td>8.93</td><td>17.4</td><td>0.3180</td><td>5.01%</td><td>43.9%</td></tr>
+<tr><td><b>2025</b></td><td>49.2</td><td>1.97</td><td>9.50</td><td>39.7</td><td>0.4980</td><td>4.80%</td><td>48.2%</td></tr>
+<tr class="tot"><td>十年累计／均值</td><td>199.8</td><td>1.37</td><td>63.3</td><td>136.5</td><td>—</td><td>4.99%</td><td>41.6%</td></tr>
+</tbody></table>
+<p class="note">* 股息率＝该财年 DPS ÷ 年末不复权收盘价。资本开支＝购买固定资产＋购买无形资产。DPS 2020–2025 取公司官网「股息资料」全年口径（2020 年 21.20、2021 年 16.70、2022 年 12.70、2023 年 16.00、2024 年 31.80、2025 年 49.80 港仙）；2017–2019 为按除权日归集的中期＋末期合计，可能与年报口径差 ±1 港仙；2016 年度公开分红记录中无派息，标 N/A。分红率＝DPS ÷ 每股基本盈利（公司口径为「经调整归母净利润」的 45–50%，2020、2022 因非经常项差异较大）。数据来源：东财 RPT_HKF10_FN_MAININDICATOR、富途港股现金流量表、公司股息资料页。</p>
+<div class="read">① <b>利润基本能变成现金，但要靠压供应商</b>：十年经营现金流 199.8 亿＝净利 145.5 亿的 1.37 倍，扣掉 63.3 亿资本开支后自由现金流 136.5 亿＝净利的 94%。单年看波动极大（OCF/净利 0.67–6.0），因为营运资本随面板备货与旺季周期摆动——2024 年存货 +30.77 亿、应收 +67.85 亿，把 OCF 压到 26.3 亿；2025 年应付账款 +58.21 亿又把 OCF 推到 49.2 亿。<b>这是一门「用别人的钱做周转」的生意，现金流好坏很大程度取决于对上游的账期</b>。<br>
+② <b>分红在改善，但股息率在下降</b>：DPS 从 2019 年的 0.21 元涨到 2025 年的 0.498 元（+136%），分红率稳定在 45–50%；但股价涨得更快，股息率从 2023 年的 6.27% 降到现在的 3.27%。这是「好公司变贵」的标准形态：分红在增长，收益率在下降。</div>
+
+<table>
+<colgroup><col style="width:8%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:13%"><col style="width:11%"><col style="width:11%"><col style="width:10%"><col style="width:8%"><col style="width:9%"></colgroup>
+<caption>T2-B　十年资产负债与现金流结构表（亿港元；比率 %）</caption>
+<thead><tr><th>财年</th><th>经营CF</th><th>投资CF</th><th>筹资CF</th><th>期末现金及等价物</th><th>资产总额</th><th>负债总额</th><th>资产负债率</th><th>ROA</th><th>ROE</th></tr></thead>
+<tbody><tr><td><b>2016</b></td><td>11.0</td><td>-1.5</td><td>8.2</td><td>38.8</td><td>203.1</td><td>137.5</td><td>67.72%</td><td>0.95%</td><td>3.40%</td></tr>
+<tr><td><b>2017</b></td><td>7.5</td><td>-2.3</td><td>13.3</td><td>59.1</td><td>260.6</td><td>183.7</td><td>70.47%</td><td>3.51%</td><td>11.57%</td></tr>
+<tr><td><b>2018</b></td><td>20.7</td><td>-5.5</td><td>-4.9</td><td>67.4</td><td>283.0</td><td>184.3</td><td>65.11%</td><td>3.48%</td><td>10.85%</td></tr>
+<tr><td><b>2019</b></td><td>22.2</td><td>-8.1</td><td>1.7</td><td>81.9</td><td>333.3</td><td>213.9</td><td>64.18%</td><td>7.41%</td><td>21.25%</td></tr>
+<tr><td><b>2020</b></td><td>25.3</td><td>-1.8</td><td>-8.5</td><td>103.8</td><td>523.4</td><td>356.0</td><td>68.02%</td><td>8.40%</td><td>25.94%</td></tr>
+<tr><td><b>2021</b></td><td>8.0</td><td>-8.2</td><td>11.3</td><td>115.1</td><td>595.3</td><td>411.6</td><td>69.14%</td><td>2.12%</td><td>6.94%</td></tr>
+<tr><td><b>2022</b></td><td>13.7</td><td>-7.7</td><td>-22.4</td><td>93.9</td><td>551.1</td><td>382.3</td><td>69.37%</td><td>0.78%</td><td>2.60%</td></tr>
+<tr><td><b>2023</b></td><td>16.0</td><td>0.2</td><td>-2.5</td><td>107.4</td><td>647.8</td><td>474.7</td><td>73.28%</td><td>1.24%</td><td>4.48%</td></tr>
+<tr><td><b>2024</b></td><td>26.3</td><td>-21.7</td><td>-23.4</td><td>87.7</td><td>763.7</td><td>586.9</td><td>76.85%</td><td>2.49%</td><td>10.38%</td></tr>
+<tr><td><b>2025</b></td><td>49.2</td><td>1.4</td><td>-4.8</td><td>135.2</td><td>917.3</td><td>718.4</td><td>78.31%</td><td>2.97%</td><td>13.71%</td></tr>
+<tr class="tot"><td>十年累计／均值</td><td>199.8</td><td>−55.2</td><td>−32.0</td><td>+113.1</td><td>—</td><td>—</td><td>70.25%</td><td>3.33%</td><td>11.11%</td></tr>
+</tbody></table>
+<p class="note">勾稽：经营＋投资＋筹资与「现金及等价物净增加额」的差额为汇率影响，十年合计约 +0.5 亿（各年 −7 至 +7 亿不等），已消化在筹资列。期末现金取资产负债表「现金及等价物」，与利润表同源同币种。ROA＝净利润（含少数股东）÷ 平均总资产；ROE＝年报披露加权平均归母口径。2025 年现金 135.22 亿、有息负债 60.74 亿（短期 58.50＋长期 2.24），净现金 74.5 亿，占市值 17.0%。数据来源：东财 RPT_HKF10_FN_BALANCE / MAININDICATOR，富途现金流量表。</p>
+<div class="read">① <b>十年赚 199.8 亿、投出去 55.2 亿、还给市场 32.0 亿，现金从 22.2 亿涨到 135.2 亿</b>。方向组合是 `+ − −`，但注意两处异常：2016/2017/2021 三年筹资为正（分别 +8.2/+13.3/+11.3 亿），说明公司在扩张期是要钱的；2022 与 2024 年筹资大幅流出（−22.4/−23.4 亿），对应分红、回购与还债。<b>这不是一台「永不需要融资」的机器，是一台「边赚钱边融资边扩张」的机器</b>——十年里股本从 17.4 亿股增到 25.2 亿股（+45%），2026 年 11 月又为收购空调增发 3.63 亿股（+12.6%）。<br>
+② <b>负债率 78.3% 看着吓人，实际是「经营性杠杆」不是「财务杠杆」</b>：负债 718.4 亿里，应付账款 324.7＋应付票据 124.5＋其他应付款 170.0＝619.2 亿（86%）是无息的经营性占款；有息负债只有 60.7 亿，对应 135.2 亿现金，<b>净现金为正 74.5 亿</b>。真正的风险不在偿债，在周转——存货 230.9＋应收 239.6＝470.5 亿，占总资产 51%，一旦 TV 需求断崖，这两项就是减值与跌价的来源。<br>
+③ <b>ROE 的驱动是净利率，不是杠杆</b>：ROE 从 2016 年的 3.40% 到 2020 年的 25.94% 再到 2025 年的 13.71%，与净利率（0.55%→7.06%→2.18%）几乎同形；同期负债率从 67.7% 升到 78.3%，但权益乘数只从 3.1 倍升到 4.8 倍，不足以解释 ROE 的波动。<b>换句话说：这家公司的股东回报完全绑在毛利率上，而毛利率绑在面板价格与产品结构上</b>——这是它最本质的脆弱点，也是 2021–2022 年利润崩塌的原因。</div>
+
+<table>
+<colgroup><col style="width:24%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:39%"></colgroup>
+<caption>T3-A　业务结构表（FY2025）</caption>
+<thead><tr><th class="l">业务板块 / 判定</th><th>收入(亿)</th><th>占比</th><th>同比</th><th>毛利率</th><th class="l">增长驱动</th></tr></thead>
+<tbody><tr><td class="l"><b>大尺寸显示（TCL 品牌 TV）</b><span class="t3badge b-core">核心引擎</span></td><td>647.10</td><td>56.5%</td><td>+7.7%</td><td>16.8%</td><td class="l">65 吋及以上与 Mini LED 结构性上移；2025 年 Mini LED 全球出货 +118%、市占 31.1% 全球第一</td></tr>
+<tr><td class="l"><b>中小尺寸显示 + 智慧商显</b><span class="t3badge b-mid">配套</span></td><td>111.34</td><td>9.7%</td><td>+21.3%</td><td>N/A</td><td class="l">手机/平板模组与商用屏，2026 前三季中小尺寸 +32.2%，随 AI 终端与车载屏起量</td></tr>
+<tr><td class="l"><b>互联网业务</b><span class="t3badge b-core">高毛利引擎</span></td><td>31.09</td><td>2.7%</td><td>+18.3%</td><td>56.4%</td><td class="l">TCL Channel 累计用户 5,699 万；海外 Roku/Google/Netflix 分成，收入小但贡献接近一半毛利</td></tr>
+<tr><td class="l"><b>光伏业务</b><span class="t3badge b-drag">低毛利扩张</span></td><td>210.60</td><td>18.4%</td><td>+63.6%</td><td>约 9%</td><td class="l">户用分布式整县推进 + 欧洲「光储热一体」；收入增速最快但毛利率个位数，且 2026 年行业逆风</td></tr>
+<tr><td class="l"><b>全品类营销及其他</b><span class="t3badge b-mid">协同配套</span></td><td>145.70</td><td>12.7%</td><td>+8.8%</td><td>N/A</td><td class="l">冰洗、空调（交割前由集团代销）、智能连接；2026-11 空调 51% 股权已完成注入</td></tr></tbody></table>
+<p class="note">2025 年分部按公司披露的板块增速与大类合计倒算：显示业务 758.4 亿（大尺寸 647.1＋中小尺寸与商显 111.3）、创新业务 356.3 亿（光伏 210.6＋全品类营销约 136＋智能连接约 9.5）。「中小尺寸＋商显」的拆分为本报告估算，非公司披露。数据来源：公司 2025 年报主席报告、2024 年度业绩公告分部表。</p>
+<div class="read"><b>引擎判定</b>：按本 skill 标准（收入占比 ≥15% 且增速高于整体），<b>大尺寸显示是唯一的核心引擎</b>（56.5%、+7.7%，但增速低于整体的 15.4%——它是基本盘不是增长源）；<b>光伏是唯一增速高于整体的板块</b>（+63.6%），但毛利率只有个位数、2026 年增速已掉到 +11.8%，属于「用收入换规模、用规模换渠道」的战略性业务；<b>互联网业务是利润率最高的板块</b>（毛利率 56.4%，2026 前三季 60.9%），收入只占 2.7% 却贡献了接近一半的毛利增量，是真正的「隐形引擎」。</div>
+
+<table>
+<colgroup><col style="width:8%"><col style="width:19%"><col style="width:15%"><col style="width:15%"><col style="width:29%"><col style="width:14%"></colgroup>
+<caption>T3-B　三大板块收入矩阵（亿港元）</caption>
+<thead><tr><th>财年</th><th>大尺寸显示</th><th>互联网业务</th><th>光伏业务</th><th>其他（中小尺寸/商显/全品类）</th><th>合计</th></tr></thead>
+<tbody><tr><td><b>2023</b></td><td>486.32</td><td>27.63</td><td>62.99</td><td>212.92</td><td>789.86</td></tr><tr><td><b>2024</b></td><td>601.08</td><td>26.27</td><td>128.74</td><td>237.13</td><td>993.22</td></tr><tr><td><b>2025</b></td><td>647.10</td><td>31.09</td><td>210.60</td><td>257.04</td><td>1,145.83</td></tr></tbody></table>
+<p class="note">分部口径 2023 年起稳定，2023 年前的分部名称与归集方式不同（2022 年及以前「光伏」并入创新业务未单列），故只列 2023–2025 三年，不插值。数据来源：公司 2024 年度业绩公告分部表、2025 年报主席报告。</p>
+<div class="read"><b>结构变化的三年</b>：大尺寸从 486.3 涨到 647.1（+33%），光伏从 63.0 涨到 210.6（+234%）——<b>三年里新增的 355.9 亿收入，有 41% 来自光伏、35% 来自大尺寸</b>。这意味着「TCL 电子」这家公司的内核在三年内被换掉了一半：从「一家电视公司」变成「一家电视＋光伏公司」，2026 年 11 月又变成「电视＋光伏＋空调」。<b>每一次换内核都伴随着一次估值重评</b>（PE 从 2023 年的 8.3× 到现在的 14.0×），这也是理解当前股价的关键。</div>
+
+<h3>质地判断：一台好用的增长机器，但不是一台好生意</h3>
+<p>要分开看两组指标。<b>经营效率在改善</b>：毛利率 15.66%→17.0%（2026 前三季）、销售费用率 7.6%→7.7%（2026Q3）、归母净利 17.59→24.95 亿（+42%）、2026 前三季再 +43.6%。<b>但生意的底层参数并不好</b>：净利率 2.2%、ROE 13.7%、资产负债率 78.3%、存货＋应收占总资产 51%、十年里有三年净利腰斩以上（2021、2022、2019 的毛利率波动）。</p>
+<p>用一句话概括：<b>这是一家「把 2% 的净利率做到全球第二」的公司</b>——它的能力是运营效率与规模，不是定价权。判断依据有三条：① 毛利率十年在 15.2%–20.5% 之间，从未突破 21%，说明没有定价权；② 净利波动幅度（−88% 到 +136%）远大于收入波动（−20% 到 +47%），说明利润是价格的被动接受者；③ 十年股本增发 45%、2026 年再增发 12.6%，内生现金不足以支撑扩张。</p>
+<p>这三条不否定它是一家好公司——它确实是全球 TV 出货第二、Mini LED 全球第一、把海信和三星都压在身后的公司。但它属于「优秀的制造商」，不属于「伟大的生意」。这两者的估值中枢天然不同：前者 8–12×，后者 20× 以上。</p>
+
+<h2>二、估值（第二层）</h2>
+
+<table class="val">
+<colgroup><col style="width:16%"><col style="width:10%"><col style="width:32%"><col style="width:42%"></colgroup>
+<caption>估值快照与十年区间</caption>
+<thead><tr><th>指标</th><th>当前</th><th>十年区间（年末口径）</th><th>位置</th></tr></thead>
+<tbody>
+<tr><td>PE(TTM)</td><td><b>14.02×</b></td><td>3.7×（2019）– 33.8×（2016），中位 8.3×</td><td class="l">11 个年度值中<b>第 3 高</b>，高于中位 69%；前两名（2016 的 33.8×、2022 的 16.9×）均为利润塌陷年份</td></tr>
+<tr><td>PE(2027E)</td><td>9.4×</td><td>—</td><td class="l">按 2027E 归母 46.5 亿、市值 439.49 亿计；卖方一致预期对应 9.4–10.0×</td></tr>
+<tr><td>PB</td><td>2.15×</td><td>0.44×（2023）– 2.15×（当前）</td><td class="l"><b>十年最高</b>，是 2023 年低点 0.44× 的 4.9 倍（用 2026H1 归母权益 204.54 亿）</td></tr>
+<tr><td>股息率</td><td>3.27%</td><td>3.34%（2024）– 6.39%（2018）</td><td class="l">十年均值 4.99%，当前低于均值 1.7pct，为 2020 年以来最低区间</td></tr>
+<tr><td>PS(TTM)</td><td>0.38×</td><td>—</td><td class="l">TTM 营收 1,128 亿（2025 全年 1,145.8＋2026 前三季增量）</td></tr>
+<tr><td>EV / 归母净利</td><td>11.6×</td><td>—</td><td class="l">剔除净现金 74.5 亿：企业价值 365.0 亿 ÷ TTM 归母 31.3 亿</td></tr>
+<tr><td>净现金 / 市值</td><td>17.0%</td><td>—</td><td class="l">净现金＝现金 135.22 − 有息负债 60.74＝74.5 亿</td></tr>
+</tbody></table>
+<p class="note">十年 PE/PB 区间为「该年末收盘价 × 28.84 亿股 ÷ 当年归母净利（或归母权益）」自算，样本为 2016–2025 十个年末值加当前值，非逐日分位。总股本 28.84 亿股为空调收购发行 3.63 亿代价股份后的口径（2026-11-02 交割），收购前为 25.21 亿股。股息率＝FY2025 DPS 0.498 元 ÷ 现价 15.24 元。</p>
+
+<h3>三锚互证</h3>
+<p><b>① 历史 PE 分位（最不利的锚）</b>：14.0× 处在十年第 3 高。但要注意口径陷阱——2019、2020 年的 3.7×/3.8× 是「利润高峰 × 股价低谷」的产物（当时市场把它当纯电视周期股，给的是清算估值），2022 年的 16.9× 是「利润塌陷」的产物。剔除这两个极端，正常的估值区间是 <b>6.4×–10.4×</b>，当前 14.0× 已经在正常区间上沿之外。</p>
+<p><b>② 前瞻 PE（最有利的锚）</b>：2026E 归母 34.0 亿→13.0×，2027E 46.5 亿→9.4×。若空调并表兑现、显示毛利率再提 1pct，9.4× 对一个「利润三年 CAGR 30%」的公司确实不贵。卖方 16 家机构 100% 买入、目标均价 20.57 元（对应 13× 2027E），逻辑就在这里。</p>
+<p><b>③ 现金回报视角</b>：FCF yield＝39.7/439.49＝<b>9.0%</b>（2025 年 FCF 39.7 亿），股息率 3.27%，"FCF − 分红" 每年留在账上约 25 亿——这些钱要么投产能、要么并购（2026 年就花了 56.1 亿买空调），<b>它是「再投资驱动型」而不是「分红驱动型」</b>，所以用股息率给它定价会系统性低估，用 FCF/EV 更合适：365.0/39.7＝9.2×。</p>
+<p><b>判断：合理偏高，便宜要靠 2027 年兑现。</b>三个锚给出三个答案：历史分位说贵（第 3 高）、前瞻 PE 说合理（9.4×）、现金回报说中性（FCF yield 9.0%）。它们不矛盾——<b>当前的 14× 是在「为还没有发生的并表利润提前付钱」</b>。如果 2027 年归母真到 46.5 亿，现价对应 9.4×，便宜；如果只到 38 亿，对应 11.6×，合理；如果空调整合失败、回到 32 亿，对应 13.7×，贵。</p>
+
+<h2>三、技术面：现价处在十年什么位置（第三层）</h2>
+<div class="chartbox">
+<svg viewBox="0 0 940 380" width="100%" xmlns="http://www.w3.org/2000/svg">
+<rect x="0" y="0" width="940" height="380" fill="#ffffff"/>
+<line x1="64" y1="304.8" x2="918" y2="304.8" stroke="#eef1f4" stroke-width="1"/>
+<line x1="64" y1="254.5" x2="918" y2="254.5" stroke="#eef1f4" stroke-width="1"/>
+<line x1="64" y1="204.2" x2="918" y2="204.2" stroke="#eef1f4" stroke-width="1"/>
+<line x1="64" y1="153.8" x2="918" y2="153.8" stroke="#eef1f4" stroke-width="1"/>
+<line x1="64" y1="103.5" x2="918" y2="103.5" stroke="#eef1f4" stroke-width="1"/>
+<line x1="64" y1="53.2" x2="918" y2="53.2" stroke="#eef1f4" stroke-width="1"/>
+<text x="54" y="308.8" font-size="11" fill="#8a96a3" text-anchor="end">3</text>
+<text x="54" y="258.5" font-size="11" fill="#8a96a3" text-anchor="end">6</text>
+<text x="54" y="208.2" font-size="11" fill="#8a96a3" text-anchor="end">9</text>
+<text x="54" y="157.8" font-size="11" fill="#8a96a3" text-anchor="end">12</text>
+<text x="54" y="107.5" font-size="11" fill="#8a96a3" text-anchor="end">15</text>
+<text x="54" y="57.2" font-size="11" fill="#8a96a3" text-anchor="end">18</text>
+<text x="54" y="19" font-size="10.5" fill="#a3adb8" text-anchor="end">港元</text>
+<text x="82" y="350" font-size="10.5" fill="#8a96a3" text-anchor="middle">2017</text>
+<text x="251" y="350" font-size="10.5" fill="#8a96a3" text-anchor="middle">2019</text>
+<text x="420" y="350" font-size="10.5" fill="#8a96a3" text-anchor="middle">2021</text>
+<text x="590" y="350" font-size="10.5" fill="#8a96a3" text-anchor="middle">2023</text>
+<text x="759" y="350" font-size="10.5" fill="#8a96a3" text-anchor="middle">2025</text>
+<line x1="67.5" y1="288.4" x2="67.5" y2="292.6" stroke="#12805c" stroke-width="1"/>
+<rect x="65.3" y="289.6" width="4.4" height="1.8" fill="#12805c" opacity="0.92"/>
+<line x1="74.6" y1="289.7" x2="74.6" y2="296.4" stroke="#c0392b" stroke-width="1"/>
+<rect x="72.4" y="290.6" width="4.4" height="1.2" fill="#c0392b" opacity="0.92"/>
+<line x1="81.6" y1="288.4" x2="81.6" y2="296.3" stroke="#12805c" stroke-width="1"/>
+<rect x="79.5" y="292.6" width="4.4" height="2.2" fill="#12805c" opacity="0.92"/>
+<line x1="88.7" y1="292.1" x2="88.7" y2="298.5" stroke="#c0392b" stroke-width="1"/>
+<rect x="86.5" y="293.6" width="4.4" height="1.2" fill="#c0392b" opacity="0.92"/>
+<line x1="95.8" y1="280.5" x2="95.8" y2="295.6" stroke="#c0392b" stroke-width="1"/>
+<rect x="93.6" y="285.0" width="4.4" height="8.7" fill="#c0392b" opacity="0.92"/>
+<line x1="102.8" y1="282.5" x2="102.8" y2="290.9" stroke="#12805c" stroke-width="1"/>
+<rect x="100.6" y="285.0" width="4.4" height="5.5" fill="#12805c" opacity="0.92"/>
+<line x1="109.9" y1="288.4" x2="109.9" y2="293.8" stroke="#12805c" stroke-width="1"/>
+<rect x="107.7" y="289.6" width="4.4" height="2.7" fill="#12805c" opacity="0.92"/>
+<line x1="116.9" y1="289.7" x2="116.9" y2="295.1" stroke="#12805c" stroke-width="1"/>
+<rect x="114.7" y="291.6" width="4.4" height="2.3" fill="#12805c" opacity="0.92"/>
+<line x1="124.0" y1="286.4" x2="124.0" y2="295.4" stroke="#c0392b" stroke-width="1"/>
+<rect x="121.8" y="290.6" width="4.4" height="1.5" fill="#c0392b" opacity="0.92"/>
+<line x1="131.0" y1="287.9" x2="131.0" y2="294.1" stroke="#12805c" stroke-width="1"/>
+<rect x="128.9" y="290.1" width="4.4" height="2.0" fill="#12805c" opacity="0.92"/>
+<line x1="138.1" y1="291.9" x2="138.1" y2="297.6" stroke="#12805c" stroke-width="1"/>
+<rect x="135.9" y="292.8" width="4.4" height="1.2" fill="#12805c" opacity="0.92"/>
+<line x1="145.2" y1="282.7" x2="145.2" y2="294.8" stroke="#c0392b" stroke-width="1"/>
+<rect x="143.0" y="284.7" width="4.4" height="8.2" fill="#c0392b" opacity="0.92"/>
+<line x1="152.2" y1="270.3" x2="152.2" y2="288.1" stroke="#12805c" stroke-width="1"/>
+<rect x="150.0" y="285.4" width="4.4" height="1.7" fill="#12805c" opacity="0.92"/>
+<line x1="159.3" y1="283.0" x2="159.3" y2="292.8" stroke="#12805c" stroke-width="1"/>
+<rect x="157.1" y="286.4" width="4.4" height="3.4" fill="#12805c" opacity="0.92"/>
+<line x1="166.3" y1="280.5" x2="166.3" y2="294.4" stroke="#12805c" stroke-width="1"/>
+<rect x="164.2" y="290.1" width="4.4" height="2.7" fill="#12805c" opacity="0.92"/>
+<line x1="173.4" y1="292.1" x2="173.4" y2="298.3" stroke="#12805c" stroke-width="1"/>
+<rect x="171.2" y="292.9" width="4.4" height="1.5" fill="#12805c" opacity="0.92"/>
+<line x1="180.5" y1="291.1" x2="180.5" y2="296.8" stroke="#c0392b" stroke-width="1"/>
+<rect x="178.3" y="293.8" width="4.4" height="1.2" fill="#c0392b" opacity="0.92"/>
+<line x1="187.5" y1="291.2" x2="187.5" y2="295.9" stroke="#12805c" stroke-width="1"/>
+<rect x="185.3" y="293.9" width="4.4" height="1.2" fill="#12805c" opacity="0.92"/>
+<line x1="194.6" y1="284.4" x2="194.6" y2="294.9" stroke="#c0392b" stroke-width="1"/>
+<rect x="192.4" y="290.1" width="4.4" height="3.9" fill="#c0392b" opacity="0.92"/>
+<line x1="201.6" y1="285.2" x2="201.6" y2="294.3" stroke="#12805c" stroke-width="1"/>
+<rect x="199.4" y="290.4" width="4.4" height="2.0" fill="#12805c" opacity="0.92"/>
+<line x1="208.7" y1="285.9" x2="208.7" y2="298.1" stroke="#c0392b" stroke-width="1"/>
+<rect x="206.5" y="291.1" width="4.4" height="1.5" fill="#c0392b" opacity="0.92"/>
+<line x1="215.7" y1="290.4" x2="215.7" y2="297.5" stroke="#12805c" stroke-width="1"/>
+<rect x="213.6" y="290.9" width="4.4" height="1.2" fill="#12805c" opacity="0.92"/>
+<line x1="222.8" y1="290.6" x2="222.8" y2="296.6" stroke="#12805c" stroke-width="1"/>
+<rect x="220.6" y="291.2" width="4.4" height="1.5" fill="#12805c" opacity="0.92"/>
+<line x1="229.9" y1="291.6" x2="229.9" y2="302.1" stroke="#12805c" stroke-width="1"/>
+<rect x="227.7" y="292.8" width="4.4" height="8.9" fill="#12805c" opacity="0.92"/>
+<line x1="236.9" y1="298.1" x2="236.9" y2="302.8" stroke="#12805c" stroke-width="1"/>
+<rect x="234.7" y="300.6" width="4.4" height="1.2" fill="#12805c" opacity="0.92"/>
+<line x1="244.0" y1="299.6" x2="244.0" y2="306.8" stroke="#12805c" stroke-width="1"/>
+<rect x="241.8" y="300.1" width="4.4" height="4.7" fill="#12805c" opacity="0.92"/>
+<line x1="251.0" y1="289.2" x2="251.0" y2="307.0" stroke="#c0392b" stroke-width="1"/>
+<rect x="248.8" y="292.8" width="4.4" height="11.7" fill="#c0392b" opacity="0.92"/>
+<line x1="258.1" y1="287.6" x2="258.1" y2="293.4" stroke="#c0392b" stroke-width="1"/>
+<rect x="255.9" y="290.2" width="4.4" height="2.2" fill="#c0392b" opacity="0.92"/>
+<line x1="265.1" y1="273.3" x2="265.1" y2="290.9" stroke="#c0392b" stroke-width="1"/>
+<rect x="263.0" y="283.2" width="4.4" height="7.0" fill="#c0392b" opacity="0.92"/>
+<line x1="272.2" y1="275.3" x2="272.2" y2="285.0" stroke="#12805c" stroke-width="1"/>
+<rect x="270.0" y="283.5" width="4.4" height="1.2" fill="#12805c" opacity="0.92"/>
+<line x1="279.3" y1="284.0" x2="279.3" y2="299.0" stroke="#12805c" stroke-width="1"/>
+<rect x="277.1" y="285.4" width="4.4" height="13.6" fill="#12805c" opacity="0.92"/>
+<line x1="286.3" y1="289.7" x2="286.3" y2="300.0" stroke="#c0392b" stroke-width="1"/>
+<rect x="284.1" y="291.9" width="4.4" height="8.1" fill="#c0392b" opacity="0.92"/>
+<line x1="293.4" y1="288.1" x2="293.4" y2="295.9" stroke="#12805c" stroke-width="1"/>
+<rect x="291.2" y="290.9" width="4.4" height="4.5" fill="#12805c" opacity="0.92"/>
+<line x1="300.4" y1="293.1" x2="300.4" y2="304.0" stroke="#12805c" stroke-width="1"/>
+<rect x="298.3" y="295.9" width="4.4" height="1.3" fill="#12805c" opacity="0.92"/>
+<line x1="307.5" y1="284.7" x2="307.5" y2="297.3" stroke="#c0392b" stroke-width="1"/>
+<rect x="305.3" y="289.2" width="4.4" height="7.9" fill="#c0392b" opacity="0.92"/>
+<line x1="314.6" y1="287.6" x2="314.6" y2="294.4" stroke="#12805c" stroke-width="1"/>
+<rect x="312.4" y="289.4" width="4.4" height="3.4" fill="#12805c" opacity="0.92"/>
+<line x1="321.6" y1="289.9" x2="321.6" y2="300.8" stroke="#12805c" stroke-width="1"/>
+<rect x="319.4" y="293.4" width="4.4" height="4.0" fill="#12805c" opacity="0.92"/>
+<line x1="328.7" y1="292.6" x2="328.7" y2="300.5" stroke="#c0392b" stroke-width="1"/>
+<rect x="326.5" y="293.8" width="4.4" height="3.0" fill="#c0392b" opacity="0.92"/>
+<line x1="335.7" y1="286.4" x2="335.7" y2="297.1" stroke="#12805c" stroke-width="1"/>
+<rect x="333.5" y="293.3" width="4.4" height="3.0" fill="#12805c" opacity="0.92"/>
+<line x1="342.8" y1="279.2" x2="342.8" y2="299.0" stroke="#c0392b" stroke-width="1"/>
+<rect x="340.6" y="282.4" width="4.4" height="14.1" fill="#c0392b" opacity="0.92"/>
+<line x1="349.8" y1="279.3" x2="349.8" y2="307.2" stroke="#12805c" stroke-width="1"/>
+<rect x="347.7" y="282.4" width="4.4" height="18.3" fill="#12805c" opacity="0.92"/>
+<line x1="356.9" y1="294.8" x2="356.9" y2="304.0" stroke="#12805c" stroke-width="1"/>
+<rect x="354.7" y="301.0" width="4.4" height="1.2" fill="#12805c" opacity="0.92"/>
+<line x1="364.0" y1="295.4" x2="364.0" y2="304.0" stroke="#c0392b" stroke-width="1"/>
+<rect x="361.8" y="300.1" width="4.4" height="2.5" fill="#c0392b" opacity="0.92"/>
+<line x1="371.0" y1="291.4" x2="371.0" y2="300.5" stroke="#c0392b" stroke-width="1"/>
+<rect x="368.8" y="291.6" width="4.4" height="7.9" fill="#c0392b" opacity="0.92"/>
+<line x1="378.1" y1="271.8" x2="378.1" y2="292.2" stroke="#c0392b" stroke-width="1"/>
+<rect x="375.9" y="278.2" width="4.4" height="10.2" fill="#c0392b" opacity="0.92"/>
+<line x1="385.1" y1="242.3" x2="385.1" y2="281.0" stroke="#c0392b" stroke-width="1"/>
+<rect x="382.9" y="266.2" width="4.4" height="11.4" fill="#c0392b" opacity="0.92"/>
+<line x1="392.2" y1="251.5" x2="392.2" y2="267.6" stroke="#c0392b" stroke-width="1"/>
+<rect x="390.0" y="255.2" width="4.4" height="10.1" fill="#c0392b" opacity="0.92"/>
+<line x1="399.2" y1="222.8" x2="399.2" y2="268.3" stroke="#12805c" stroke-width="1"/>
+<rect x="397.1" y="256.0" width="4.4" height="11.2" fill="#12805c" opacity="0.92"/>
+<line x1="406.3" y1="238.1" x2="406.3" y2="267.3" stroke="#c0392b" stroke-width="1"/>
+<rect x="404.1" y="252.8" width="4.4" height="14.4" fill="#c0392b" opacity="0.92"/>
+<line x1="413.4" y1="241.4" x2="413.4" y2="270.8" stroke="#12805c" stroke-width="1"/>
+<rect x="411.2" y="252.7" width="4.4" height="5.0" fill="#12805c" opacity="0.92"/>
+<line x1="420.4" y1="227.8" x2="420.4" y2="262.2" stroke="#c0392b" stroke-width="1"/>
+<rect x="418.2" y="243.6" width="4.4" height="14.1" fill="#c0392b" opacity="0.92"/>
+<line x1="427.5" y1="221.8" x2="427.5" y2="250.6" stroke="#12805c" stroke-width="1"/>
+<rect x="425.3" y="241.1" width="4.4" height="8.1" fill="#12805c" opacity="0.92"/>
+<line x1="434.5" y1="241.4" x2="434.5" y2="257.7" stroke="#12805c" stroke-width="1"/>
+<rect x="432.3" y="246.1" width="4.4" height="8.2" fill="#12805c" opacity="0.92"/>
+<line x1="441.6" y1="248.1" x2="441.6" y2="259.9" stroke="#12805c" stroke-width="1"/>
+<rect x="439.4" y="252.8" width="4.4" height="6.0" fill="#12805c" opacity="0.92"/>
+<line x1="448.7" y1="257.4" x2="448.7" y2="270.8" stroke="#12805c" stroke-width="1"/>
+<rect x="446.5" y="258.9" width="4.4" height="9.7" fill="#12805c" opacity="0.92"/>
+<line x1="455.7" y1="266.6" x2="455.7" y2="281.3" stroke="#12805c" stroke-width="1"/>
+<rect x="453.5" y="268.8" width="4.4" height="8.7" fill="#12805c" opacity="0.92"/>
+<line x1="462.8" y1="276.5" x2="462.8" y2="293.4" stroke="#12805c" stroke-width="1"/>
+<rect x="460.6" y="277.3" width="4.4" height="11.4" fill="#12805c" opacity="0.92"/>
+<line x1="469.8" y1="276.0" x2="469.8" y2="290.7" stroke="#c0392b" stroke-width="1"/>
+<rect x="467.6" y="286.0" width="4.4" height="1.2" fill="#c0392b" opacity="0.92"/>
+<line x1="476.9" y1="278.5" x2="476.9" y2="290.9" stroke="#12805c" stroke-width="1"/>
+<rect x="474.7" y="285.7" width="4.4" height="4.4" fill="#12805c" opacity="0.92"/>
+<line x1="483.9" y1="280.0" x2="483.9" y2="294.9" stroke="#c0392b" stroke-width="1"/>
+<rect x="481.8" y="284.2" width="4.4" height="5.9" fill="#c0392b" opacity="0.92"/>
+<line x1="491.0" y1="276.0" x2="491.0" y2="288.7" stroke="#12805c" stroke-width="1"/>
+<rect x="488.8" y="283.2" width="4.4" height="2.9" fill="#12805c" opacity="0.92"/>
+<line x1="498.1" y1="278.3" x2="498.1" y2="290.6" stroke="#12805c" stroke-width="1"/>
+<rect x="495.9" y="285.5" width="4.4" height="1.7" fill="#12805c" opacity="0.92"/>
+<line x1="505.1" y1="281.8" x2="505.1" y2="290.9" stroke="#12805c" stroke-width="1"/>
+<rect x="502.9" y="286.7" width="4.4" height="2.2" fill="#12805c" opacity="0.92"/>
+<line x1="512.2" y1="285.5" x2="512.2" y2="294.6" stroke="#12805c" stroke-width="1"/>
+<rect x="510.0" y="288.1" width="4.4" height="5.7" fill="#12805c" opacity="0.92"/>
+<line x1="519.2" y1="293.1" x2="519.2" y2="312.0" stroke="#12805c" stroke-width="1"/>
+<rect x="517.0" y="294.1" width="4.4" height="4.9" fill="#12805c" opacity="0.92"/>
+<line x1="526.3" y1="294.6" x2="526.3" y2="301.1" stroke="#c0392b" stroke-width="1"/>
+<rect x="524.1" y="294.8" width="4.4" height="5.0" fill="#c0392b" opacity="0.92"/>
+<line x1="533.3" y1="290.1" x2="533.3" y2="299.6" stroke="#c0392b" stroke-width="1"/>
+<rect x="531.2" y="290.7" width="4.4" height="5.7" fill="#c0392b" opacity="0.92"/>
+<line x1="540.4" y1="290.6" x2="540.4" y2="296.3" stroke="#12805c" stroke-width="1"/>
+<rect x="538.2" y="292.1" width="4.4" height="1.2" fill="#12805c" opacity="0.92"/>
+<line x1="547.5" y1="286.4" x2="547.5" y2="295.3" stroke="#c0392b" stroke-width="1"/>
+<rect x="545.3" y="292.6" width="4.4" height="1.2" fill="#c0392b" opacity="0.92"/>
+<line x1="554.5" y1="258.9" x2="554.5" y2="298.3" stroke="#12805c" stroke-width="1"/>
+<rect x="552.3" y="291.4" width="4.4" height="1.2" fill="#12805c" opacity="0.92"/>
+<line x1="561.6" y1="290.4" x2="561.6" y2="311.4" stroke="#12805c" stroke-width="1"/>
+<rect x="559.4" y="292.9" width="4.4" height="16.1" fill="#12805c" opacity="0.92"/>
+<line x1="568.6" y1="301.6" x2="568.6" y2="309.7" stroke="#c0392b" stroke-width="1"/>
+<rect x="566.4" y="304.8" width="4.4" height="4.9" fill="#c0392b" opacity="0.92"/>
+<line x1="575.7" y1="294.9" x2="575.7" y2="305.5" stroke="#c0392b" stroke-width="1"/>
+<rect x="573.5" y="301.8" width="4.4" height="2.2" fill="#c0392b" opacity="0.92"/>
+<line x1="582.8" y1="298.5" x2="582.8" y2="304.8" stroke="#12805c" stroke-width="1"/>
+<rect x="580.6" y="302.3" width="4.4" height="1.2" fill="#12805c" opacity="0.92"/>
+<line x1="589.8" y1="289.2" x2="589.8" y2="303.0" stroke="#c0392b" stroke-width="1"/>
+<rect x="587.6" y="295.3" width="4.4" height="6.5" fill="#c0392b" opacity="0.92"/>
+<line x1="596.9" y1="290.9" x2="596.9" y2="299.3" stroke="#12805c" stroke-width="1"/>
+<rect x="594.7" y="294.8" width="4.4" height="3.5" fill="#12805c" opacity="0.92"/>
+<line x1="603.9" y1="295.8" x2="603.9" y2="304.3" stroke="#12805c" stroke-width="1"/>
+<rect x="601.7" y="299.1" width="4.4" height="1.2" fill="#12805c" opacity="0.92"/>
+<line x1="611.0" y1="292.9" x2="611.0" y2="301.5" stroke="#c0392b" stroke-width="1"/>
+<rect x="608.8" y="293.8" width="4.4" height="5.7" fill="#c0392b" opacity="0.92"/>
+<line x1="618.0" y1="291.9" x2="618.0" y2="304.0" stroke="#12805c" stroke-width="1"/>
+<rect x="615.9" y="293.1" width="4.4" height="8.2" fill="#12805c" opacity="0.92"/>
+<line x1="625.1" y1="283.0" x2="625.1" y2="302.5" stroke="#c0392b" stroke-width="1"/>
+<rect x="622.9" y="286.9" width="4.4" height="14.3" fill="#c0392b" opacity="0.92"/>
+<line x1="632.2" y1="283.9" x2="632.2" y2="292.4" stroke="#12805c" stroke-width="1"/>
+<rect x="630.0" y="286.2" width="4.4" height="2.5" fill="#12805c" opacity="0.92"/>
+<line x1="639.2" y1="284.4" x2="639.2" y2="304.8" stroke="#12805c" stroke-width="1"/>
+<rect x="637.0" y="288.9" width="4.4" height="14.8" fill="#12805c" opacity="0.92"/>
+<line x1="646.3" y1="301.5" x2="646.3" y2="306.2" stroke="#12805c" stroke-width="1"/>
+<rect x="644.1" y="303.7" width="4.4" height="1.2" fill="#12805c" opacity="0.92"/>
+<line x1="653.3" y1="303.3" x2="653.3" y2="310.0" stroke="#12805c" stroke-width="1"/>
+<rect x="651.1" y="304.8" width="4.4" height="4.7" fill="#12805c" opacity="0.92"/>
+<line x1="660.4" y1="306.5" x2="660.4" y2="311.4" stroke="#12805c" stroke-width="1"/>
+<rect x="658.2" y="309.2" width="4.4" height="1.7" fill="#12805c" opacity="0.92"/>
+<line x1="667.4" y1="310.2" x2="667.4" y2="314.9" stroke="#12805c" stroke-width="1"/>
+<rect x="665.3" y="310.7" width="4.4" height="1.7" fill="#12805c" opacity="0.92"/>
+<line x1="674.5" y1="311.9" x2="674.5" y2="318.9" stroke="#12805c" stroke-width="1"/>
+<rect x="672.3" y="312.0" width="4.4" height="2.0" fill="#12805c" opacity="0.92"/>
+<line x1="681.6" y1="300.3" x2="681.6" y2="314.7" stroke="#c0392b" stroke-width="1"/>
+<rect x="679.4" y="307.0" width="4.4" height="7.7" fill="#c0392b" opacity="0.92"/>
+<line x1="688.6" y1="302.5" x2="688.6" y2="308.0" stroke="#12805c" stroke-width="1"/>
+<rect x="686.4" y="306.7" width="4.4" height="1.2" fill="#12805c" opacity="0.92"/>
+<line x1="695.7" y1="266.6" x2="695.7" y2="304.8" stroke="#c0392b" stroke-width="1"/>
+<rect x="693.5" y="268.4" width="4.4" height="34.7" fill="#c0392b" opacity="0.92"/>
+<line x1="702.7" y1="248.6" x2="702.7" y2="269.9" stroke="#c0392b" stroke-width="1"/>
+<rect x="700.5" y="260.2" width="4.4" height="9.1" fill="#c0392b" opacity="0.92"/>
+<line x1="709.8" y1="238.2" x2="709.8" y2="260.9" stroke="#c0392b" stroke-width="1"/>
+<rect x="707.6" y="249.1" width="4.4" height="11.7" fill="#c0392b" opacity="0.92"/>
+<line x1="716.9" y1="247.1" x2="716.9" y2="275.3" stroke="#12805c" stroke-width="1"/>
+<rect x="714.7" y="248.3" width="4.4" height="20.1" fill="#12805c" opacity="0.92"/>
+<line x1="723.9" y1="267.9" x2="723.9" y2="282.2" stroke="#12805c" stroke-width="1"/>
+<rect x="721.7" y="268.3" width="4.4" height="8.7" fill="#12805c" opacity="0.92"/>
+<line x1="731.0" y1="253.8" x2="731.0" y2="280.5" stroke="#c0392b" stroke-width="1"/>
+<rect x="728.8" y="259.0" width="4.4" height="17.1" fill="#c0392b" opacity="0.92"/>
+<line x1="738.0" y1="253.5" x2="738.0" y2="276.0" stroke="#12805c" stroke-width="1"/>
+<rect x="735.8" y="259.0" width="4.4" height="3.5" fill="#12805c" opacity="0.92"/>
+<line x1="745.1" y1="252.8" x2="745.1" y2="273.8" stroke="#12805c" stroke-width="1"/>
+<rect x="742.9" y="262.9" width="4.4" height="5.9" fill="#12805c" opacity="0.92"/>
+<line x1="752.1" y1="247.1" x2="752.1" y2="271.8" stroke="#c0392b" stroke-width="1"/>
+<rect x="750.0" y="248.6" width="4.4" height="20.0" fill="#c0392b" opacity="0.92"/>
+<line x1="759.2" y1="234.7" x2="759.2" y2="261.5" stroke="#c0392b" stroke-width="1"/>
+<rect x="757.0" y="241.4" width="4.4" height="6.4" fill="#c0392b" opacity="0.92"/>
+<line x1="766.3" y1="220.9" x2="766.3" y2="251.0" stroke="#c0392b" stroke-width="1"/>
+<rect x="764.1" y="236.7" width="4.4" height="4.7" fill="#c0392b" opacity="0.92"/>
+<line x1="773.3" y1="195.8" x2="773.3" y2="236.7" stroke="#c0392b" stroke-width="1"/>
+<rect x="771.1" y="198.0" width="4.4" height="38.8" fill="#c0392b" opacity="0.92"/>
+<line x1="780.4" y1="177.0" x2="780.4" y2="253.0" stroke="#c0392b" stroke-width="1"/>
+<rect x="778.2" y="190.6" width="4.4" height="6.9" fill="#c0392b" opacity="0.92"/>
+<line x1="787.4" y1="166.9" x2="787.4" y2="196.3" stroke="#c0392b" stroke-width="1"/>
+<rect x="785.2" y="183.7" width="4.4" height="9.9" fill="#c0392b" opacity="0.92"/>
+<line x1="794.5" y1="180.3" x2="794.5" y2="202.2" stroke="#12805c" stroke-width="1"/>
+<rect x="792.3" y="183.7" width="4.4" height="11.4" fill="#12805c" opacity="0.92"/>
+<line x1="801.5" y1="174.6" x2="801.5" y2="200.6" stroke="#c0392b" stroke-width="1"/>
+<rect x="799.4" y="184.7" width="4.4" height="10.2" fill="#c0392b" opacity="0.92"/>
+<line x1="808.6" y1="165.6" x2="808.6" y2="200.6" stroke="#c0392b" stroke-width="1"/>
+<rect x="806.4" y="175.3" width="4.4" height="8.4" fill="#c0392b" opacity="0.92"/>
+<line x1="815.7" y1="173.0" x2="815.7" y2="195.4" stroke="#12805c" stroke-width="1"/>
+<rect x="813.5" y="173.0" width="4.4" height="6.0" fill="#12805c" opacity="0.92"/>
+<line x1="822.7" y1="164.4" x2="822.7" y2="202.5" stroke="#12805c" stroke-width="1"/>
+<rect x="820.5" y="177.3" width="4.4" height="23.0" fill="#12805c" opacity="0.92"/>
+<line x1="829.8" y1="179.2" x2="829.8" y2="205.7" stroke="#c0392b" stroke-width="1"/>
+<rect x="827.6" y="183.7" width="4.4" height="15.9" fill="#c0392b" opacity="0.92"/>
+<line x1="836.8" y1="161.2" x2="836.8" y2="187.2" stroke="#c0392b" stroke-width="1"/>
+<rect x="834.6" y="181.0" width="4.4" height="3.2" fill="#c0392b" opacity="0.92"/>
+<line x1="843.9" y1="136.0" x2="843.9" y2="190.7" stroke="#c0392b" stroke-width="1"/>
+<rect x="841.7" y="153.7" width="4.4" height="27.3" fill="#c0392b" opacity="0.92"/>
+<line x1="851.0" y1="132.0" x2="851.0" y2="164.2" stroke="#c0392b" stroke-width="1"/>
+<rect x="848.8" y="149.1" width="4.4" height="4.9" fill="#c0392b" opacity="0.92"/>
+<line x1="858.0" y1="137.9" x2="858.0" y2="178.0" stroke="#c0392b" stroke-width="1"/>
+<rect x="855.8" y="141.1" width="4.4" height="10.2" fill="#c0392b" opacity="0.92"/>
+<line x1="865.1" y1="92.4" x2="865.1" y2="140.2" stroke="#c0392b" stroke-width="1"/>
+<rect x="862.9" y="103.2" width="4.4" height="32.2" fill="#c0392b" opacity="0.92"/>
+<line x1="872.1" y1="83.5" x2="872.1" y2="126.8" stroke="#12805c" stroke-width="1"/>
+<rect x="869.9" y="103.2" width="4.4" height="19.8" fill="#12805c" opacity="0.92"/>
+<line x1="879.2" y1="102.2" x2="879.2" y2="147.1" stroke="#12805c" stroke-width="1"/>
+<rect x="877.0" y="122.3" width="4.4" height="16.6" fill="#12805c" opacity="0.92"/>
+<line x1="886.2" y1="76.7" x2="886.2" y2="143.3" stroke="#c0392b" stroke-width="1"/>
+<rect x="884.1" y="83.9" width="4.4" height="55.0" fill="#c0392b" opacity="0.92"/>
+<line x1="893.3" y1="67.3" x2="893.3" y2="98.3" stroke="#c0392b" stroke-width="1"/>
+<rect x="891.1" y="74.1" width="4.4" height="14.8" fill="#c0392b" opacity="0.92"/>
+<line x1="900.4" y1="53.5" x2="900.4" y2="86.1" stroke="#c0392b" stroke-width="1"/>
+<rect x="898.2" y="59.9" width="4.4" height="13.6" fill="#c0392b" opacity="0.92"/>
+<line x1="907.4" y1="49.3" x2="907.4" y2="102.5" stroke="#12805c" stroke-width="1"/>
+<rect x="905.2" y="61.6" width="4.4" height="38.6" fill="#12805c" opacity="0.92"/>
+<line x1="914.5" y1="64.9" x2="914.5" y2="121.6" stroke="#c0392b" stroke-width="1"/>
+<rect x="912.3" y="99.5" width="4.4" height="18.5" fill="#c0392b" opacity="0.92"/>
+<line x1="907.4" y1="49.3" x2="907.4" y2="35.3" stroke="#c0392b" stroke-width="1" stroke-dasharray="2 2"/>
+<rect x="833.4" y="15.3" width="128" height="19" rx="4" fill="#fff" stroke="#eecfc9"/>
+<text x="897.4" y="29.3" font-size="10.5" fill="#a5342a" text-anchor="middle">2026-10 高 18.23</text>
+<line x1="674.5" y1="318.9" x2="674.5" y2="332.9" stroke="#12805c" stroke-width="1" stroke-dasharray="2 2"/>
+<rect x="644.5" y="334.9" width="120" height="19" rx="4" fill="#fff" stroke="#c6e0d3"/>
+<text x="704.5" y="348.9" font-size="10.5" fill="#14603f" text-anchor="middle">2024-01 低 2.16</text>
+<line x1="64" y1="99.5" x2="918" y2="99.5" stroke="#1f4e79" stroke-width="1.1" stroke-dasharray="5 3" opacity="0.7"/>
+<rect x="74" y="105.5" width="176" height="20" rx="4" fill="#1f4e79"/>
+<text x="162" y="119.5" font-size="10.5" fill="#fff" text-anchor="middle">现价 15.24 · 十年 81% 分位</text>
+</svg>
+</div>
+<p class="note">月 K 线共 121 根（2016-11 至 2026-11-18），<b>不复权</b>原始价，涨红跌绿；最后一根为 11 月至今的部分月。区间高低点取盘中价。十年总回报按「分红按年末收盘价再投」自算，非交易所后复权序列。</p>
+<div class="read">① <b>形态＝「两年半的死亡 → 两年半的重生」</b>：2016-11 的 3.80 一路阴跌到 2024-01 的 2.16（−43%，七年新低），然后从 2.16 涨到 2026-10 的 18.23（<b>8.4 倍</b>）。前半段杀的是「TV 周期股 + 光伏投入拖累」，后半段买的是「Mini LED 高端化 + 光伏放量 + 空调注入」。<br>
+② <b>区间位置 81%</b>：现价 15.24 落在十年区间（盘中 2.16–18.23）的 81% 分位；距 2026-10 高点 <b>−16.4%</b>，距 2024-01 低点 <b>+606%</b>。若按收盘口径（2.45–17.60）为 84%，两种口径差 3pct。<br>
+③ <b>十年含分红总回报 +521.5%，年化 20.1%</b>（3.80 → 15.24，分红按年末价再投）；同期净利从 1.83 亿到 24.95 亿（CAGR 33.7%）。<b>股东回报低于利润增速</b>——差额被两件事吃掉：股本十年增发 45%（每股摊薄），以及 PE 从 33.8× 压到 10.0×（2025 年末）。这是典型的「业绩涨得比股价快」，也是它现在还能被叫作「成长股」的原因。<br>
+④ <b>位置定性：高位（81% &gt; 70%）</b>。而且这个高位是「刚冲完一波」的高位——2026-10-07 见 18.23 后回落 16%，当前处在高位震荡的下沿，不是突破形态。</div>
+
+<h2>四、前瞻与竞争（T4 / T5）</h2>
+
+<table>
+<colgroup><col style="width:9%"><col style="width:11%"><col style="width:9%"><col style="width:11%"><col style="width:9%"><col style="width:9%"><col style="width:42%"></colgroup>
+<caption>T4-A　中性情景逐年明细（亿港元，预测，非事实）</caption>
+<thead><tr><th>财年(预测)</th><th>营业额</th><th>同比</th><th>归母净利</th><th>同比</th><th>净利率</th><th class="l">关键假设</th></tr></thead>
+<tbody><tr><td><b>FY2026E</b></td><td>1,365</td><td>+19.1%</td><td>34.0</td><td>+36.3%</td><td>2.49%</td><td class="l">9M 实际归母 21.04 亿；Q4 内生按 +30% 推，另含空调 2 个月并表（约 1.6 亿）</td></tr><tr><td><b>FY2027E</b></td><td>1,740</td><td>+27.5%</td><td>46.5</td><td>+36.8%</td><td>2.67%</td><td class="l">空调全年并表（收入约 380 亿、51% 权益净利约 11 亿）+ 显示毛利率再提 1pct</td></tr><tr><td><b>FY2028E</b></td><td>1,840</td><td>+5.7%</td><td>54.0</td><td>+16.1%</td><td>2.93%</td><td class="l">内生增速回归个位数；互联网与空调贡献利润增量，光伏若分拆则收入口径缩水</td></tr><tr><td><b>FY2029E</b></td><td>1,940</td><td>+5.4%</td><td>59.0</td><td>+9.3%</td><td>3.04%</td><td class="l">全球 TV 出货零增长环境下的份额与结构红利接近用尽</td></tr><tr><td><b>FY2030E</b></td><td>2,040</td><td>+5.2%</td><td>64.0</td><td>+8.5%</td><td>3.14%</td><td class="l">进入稳态，营收增速与全球家电名义增速接近</td></tr>
+<tr class="tot"><td>5 年 CAGR</td><td>—</td><td>+12.2%</td><td>—</td><td>+20.7%</td><td>—</td><td class="l">以 FY2025 实际值（1,145.8 亿／24.95 亿）为基期</td></tr>
+</tbody></table>
+<p class="note">2027 年营收同比 +27.5% 中，约 22pct 来自空调业务全年并表（会计口径变化），仅 5–6pct 为内生增长——<b>不要把并表增速当成长增速</b>。空调 2025 年收入 338 亿港元、净利超 19 亿，51% 权益对应归母约 11 亿/年。</p>
+
+<table class="t4b">
+<colgroup><col style="width:12%"><col style="width:12%"><col style="width:11%"><col style="width:12%"><col style="width:11%"><col style="width:34%"><col style="width:8%"></colgroup>
+<caption>T4-B　三情景对照（均为预测）</caption>
+<thead><tr><th>情景</th><th>5年营收CAGR</th><th>FY2030E 营收</th><th>5年净利CAGR</th><th>FY2030E 净利</th><th class="l">触发条件（可验证）</th><th>概率</th></tr></thead>
+<tbody><tr><td><b>乐观</b></td><td>+15.5%</td><td>2,350</td><td>+26.2%</td><td>80.0</td><td class="l">空调协同超预期 + 索尼合资 2027 年落地 + 光伏分拆释放价值 + Mini LED 份额破 35%</td><td>25%</td></tr><tr><td><b>中性（基准）</b></td><td>+12.2%</td><td>2,040</td><td>+20.7%</td><td>64.0</td><td class="l">空调按 51% 并表、年增 8%；显示毛利率每年 +0.5pct；光伏留存但增速降至 5%</td><td>50%</td></tr><tr><td><b>悲观</b></td><td>+8.2%</td><td>1,700</td><td>+11.0%</td><td>42.0</td><td class="l">面板/存储成本上行侵蚀毛利 + 空调整合不及预期 + 光伏分拆搁置 + TV 出货继续下滑</td><td>25%</td></tr></tbody></table>
+<p class="note">方法：自下而上为主——TV 按「出货量 × 均价 × 毛利率」推（2025 年出货约 2,900 万台、均价约 2,200 港元），光伏按装机 × 单瓦收入推，空调按 51% 权益直接并表；自上而下交叉验证——全球 TV 出货 2030 年约 1.85 亿台（TrendForce 预测 2027 年 1.912 亿台后继续微降）× TCL 份额 17% ≈ 3,150 万台，与自下而上的 3,200 万台差 1.6%，一致。与卖方一致预期对照：九方 2026–2028 年归母 33.6/46.9/54.3 亿、国金 34.0/43.9/54.3 亿，本报告 34.0/46.5/54.0 亿，差异在 ±1% 内。</p>
+
+<h3>五条可证伪假设</h3>
+<table class="asm">
+<colgroup><col style="width:6%"><col style="width:52%"><col style="width:18%"><col style="width:24%"></colgroup>
+<thead><tr><th>编号</th><th class="l">假设（若 X 发生则 Y）</th><th class="l">验证时点</th><th class="l">对应 T5-A 依据</th></tr></thead>
+<tbody><tr><td><b>A1</b></td><td class="l">若 2027 年空调业务全年贡献归母净利 ≥ 10 亿港元（对应 51% 权益、净利 20 亿以上），则 FY2027E 的 46.5 亿成立；若不足 7 亿，中性情景下修至 42 亿</td><td class="l">2027 中报分部披露</td><td class="l">空调需求与整合</td></tr><tr><td><b>A2</b></td><td class="l">若 2027 年综合毛利率 ≥ 17.5%（2026 前三季 17.0%），则「高端化对冲成本」成立；若回落至 16% 以下，净利率无法维持 2.7%</td><td class="l">2027 中报</td><td class="l">面板与存储成本</td></tr><tr><td><b>A3</b></td><td class="l">若光伏业务于 2027 年内完成实物分派分拆，则收入口径减少约 210 亿、但估值应按「显示+互联网+空调」重估；若搁置，光伏的个位数毛利继续拖累综合毛利率</td><td class="l">公司公告</td><td class="l">光伏行业逆风</td></tr><tr><td><b>A4</b></td><td class="l">若与索尼的家庭娱乐合资公司于 2027 上半年获批并表，则高端份额再上一台阶；若延期或条件恶化，乐观情景概率下调</td><td class="l">公司公告</td><td class="l">竞争格局</td></tr><tr><td><b>A5</b></td><td class="l">若互联网业务 2027 年收入 ≥ 40 亿港元（2026 前三季 26.95 亿），则「硬件铺量→软件变现」闭环成立；若低于 33 亿，高毛利引擎熄火</td><td class="l">2027 中报</td><td class="l">技术/场景迁移</td></tr></tbody></table>
+
+<table class="t5a">
+<colgroup><col style="width:13%"><col style="width:12%"><col style="width:40%"><col style="width:27%"><col style="width:8%"></colgroup>
+<caption>T5-A　市场变化表（未来 5 年行业环境）</caption>
+<thead><tr><th class="l">维度</th><th class="l">变化方向</th><th class="l">关键数据 / 证据</th><th class="l">对公司的影响</th><th>影响时点</th></tr></thead>
+<tbody><tr><td class="l"><b>全球 TV 出货量</b></td><td class="l">零增长/微降</td><td class="l">2025 年 1.962 亿台（−0.8%）；2026E 1.935 亿台（−1.4%）；2027E 1.912 亿台（−1.2%）；中国 2026 年预计 3,012 万台，创 17 年新低</td><td class="l">总量不再增长，增长只能来自份额与结构（大尺寸、Mini LED）</td><td>2026–2028</td></tr><tr><td class="l"><b>技术路线</b></td><td class="l">Mini LED 快速渗透</td><td class="l">2026 年全球 Mini LED TV 出货 2,878 万台（+116%），渗透率约 15%；中国渗透率 27.5%（2025）→43.8%（2026）；TCL 市占 31.1%，全球第一</td><td class="l">TCL 是这一轮技术升级的最大受益者：Mini LED 出货占比 17.5%（2026 前三季），直接抬升大尺寸毛利率 3.2pct</td><td>2026–2028</td></tr><tr><td class="l"><b>成本结构</b></td><td class="l">上行压力</td><td class="l">面板占整机成本 40–50%，2026 年「前高后低」；DRAM 占 BOM 从 2.5–3% 升至 6–7%，4GB DDR4 合约价一年涨超 4 倍</td><td class="l">2027 年毛利率能否守住 17.5% 是核心变量；TCL 靠高端结构对冲，中小尺寸承压更明显</td><td>2026–2027</td></tr><tr><td class="l"><b>竞争格局</b></td><td class="l">中国双雄挤压韩系</td><td class="l">2026H1 三星 1,760 万台（18.8%）、TCL 1,508 万台（16.1%）、海信 1,423 万台（15.2%）、LG 1,130 万台；TCL 增速 7.1% 领跑前四；三星 2026-05 退出中国市场</td><td class="l">份额红利仍在，但 TCL 与海信仅差 30 万台（3Q26），价格战风险上升</td><td>已发生</td></tr><tr><td class="l"><b>空调（新并表）</b></td><td class="l">全球扩容</td><td class="l">TCL 空调 2025 年收入 338 亿港元（+16%）、净利超 19 亿（+40%），销量 2,200 万台，外销占比 76%，出口中国品牌前二；产能 3,800 万台</td><td class="l">以 4.13× EV/EBITDA、56.1 亿对价装入 51% 权益，若整合顺利可贡献归母约 11 亿/年</td><td>2027 起</td></tr><tr><td class="l"><b>光伏（在服）</b></td><td class="l">行业逆风</td><td class="l">2025 年光伏收入 210.6 亿（+63.6%），2026 前三季仅 +11.8%；国内户用装机受政策与消纳约束，价格战持续</td><td class="l">从「增长引擎」退化为「拖累项」：毛利率个位数、增速掉到个位数，公司已在评估分拆</td><td>2026–2027</td></tr></tbody></table>
+<p class="note">行业数据来源：TrendForce 2026-11 电视出货调查、DISCIEN 2026 年 TV 产业链报告、公司 2026 前三季业绩公告、TCL 空调收购公告。口径警示：TV 出货量为品牌出货（sell-in）口径，与零售（sell-out）口径存在 1–2 个季度错位。</p>
+<div class="read"><b>对公司 5 年财务的影响</b>：全球 TV 出货零增长（−1.2%/年）意味着 TCL 的收入增长必须来自「份额 + 结构 + 并表」三件事。份额已到 16.1%（全球第二），距三星 18.8% 还有 2.7pct 空间，但每提升 1pct 都要用价格与渠道费用换；结构（大尺寸 + Mini LED）是唯一「不花钱的增长」，2026 前三季大尺寸毛利率 19.5%（+3.2pct）已经证明有效；并表（空调）是 2027 年最大的确定性增量，但它是「买来的增长」，不是「长出来的增长」。<b>三者叠加，中性情景把 5 年营收 CAGR 定在 12.2%、净利 CAGR 20.7%；若把并表剔除，内生营收 CAGR 只有 5.8%。</b></div>
+
+<table class="t5b">
+
+<caption>T5-B　同行竞争对比表（FY2025，统一折算为人民币亿元）</caption>
+<thead><tr><th class="l">公司</th><th>代码</th><th>市值</th><th>营收</th><th>营收同比</th><th>归母</th><th>净利同比</th><th>毛利率</th><th>净利率</th><th>ROE</th><th>PE</th><th>PB</th></tr></thead>
+<tbody><tr class="me"><td class="l"><b>TCL电子</b></td><td>01070.HK</td><td>396.9</td><td>1,034.9</td><td>+15.4%</td><td>22.5</td><td>+41.8%</td><td>15.62%</td><td>2.21%</td><td>13.71%</td><td>14.02</td><td>2.15</td></tr><tr><td class="l"><b>海信视像</b></td><td>600060.SH</td><td>369.3</td><td>576.8</td><td>−1.45%</td><td>24.5</td><td>+9.24%</td><td>16.70%</td><td>4.87%</td><td>12.11%</td><td>13.83</td><td>1.66</td></tr><tr><td class="l"><b>创维集团</b></td><td>00751.HK</td><td>53.6</td><td>703.2</td><td>+8.17%</td><td>3.6</td><td>−37.32%</td><td>12.82%</td><td>1.19%</td><td>1.99%</td><td>15.07</td><td>0.42</td></tr><tr><td class="l"><b>兆驰股份</b></td><td>002429.SZ</td><td>279.8</td><td>178.1</td><td>−12.39%</td><td>13.0</td><td>−18.67%</td><td>18.10%</td><td>8.24%</td><td>7.98%</td><td>26.21</td><td>1.67</td></tr><tr><td class="l"><b>创维数字</b></td><td>000810.SZ</td><td>114.3</td><td>88.1</td><td>+1.33%</td><td>1.8</td><td>−28.28%</td><td>13.29%</td><td>1.94%</td><td>2.80%</td><td>33.81</td><td>1.70</td></tr></tbody></table>
+<p class="note">市值取 2026-11-18 收盘：A 股为人民币，港股按 1 港元＝0.903 人民币折算（TCL 电子 439.49 亿港元→396.9 亿元，创维集团 59.41 亿港元→53.6 亿元）。财务取 FY2025 年报，港股公司营收按同一汇率折算。康佳（000016.SZ）因 2025 年净利 −125.8 亿、净资产为负，PE/PB 无意义，已剔除，不纳入均值。数据来源：东财 RPT_F10_FINANCE_MAINFINADATA / RPT_HKF10_FN_MAININDICATOR、腾讯行情。</p>
+<div class="read">① <b>能力排位：增速第一、ROE 第一、毛利率中游</b>。营收 +15.4%（同业 −12.4%~+8.2%）、ROE 13.71%（同业 1.99%–12.11%）、毛利率 15.62%（同业 12.82%–18.10%）——在这一轮 TV 行业零增长里，TCL 是唯一「营收两位数增长 + ROE 双位数」的公司。但净利率 2.21% 只排第三，落后兆驰 8.24% 与海信视像 4.87%，说明它的盈利能力是靠周转而不是靠加价。<br>
+② <b>估值折价的来源不是「便宜」，是「不确定性」</b>：PE 14.02× 低于兆驰 26.21×、创维数字 33.81×，高于海信视像 13.83%——基本持平。但 PB 2.15× 是五家里最高的（同业 0.42×–1.70×），<b>PE 平价 + PB 溢价 = 市场给了它更高的 ROE 预期</b>（13.71% vs 同业均值 5.7%），这个溢价在 ROE 兑现时成立，在 ROE 回落时会双杀。<br>
+③ <b>格局判断：这是「双雄 + 一堆代工」的市场</b>。全球看是三星、TCL、海信、LG 四家占 54.4%，中国看是海信与 TCL 争第一（3Q26 差 30 万台）。创维、兆驰、创维数字都在毛利 12–18% 的区间里做代工或细分，ROE 掉到 2–8%。<b>TCL 的相对优势是真实的，但它的绝对盈利能力（净利率 2.2%）说明这个行业没有赢家通吃，只有赢家微利</b>。</div>
+
+<h2>五、四位大师视角（第四层）</h2>
+
+<div class="master">
+<div class="card">
+<h4>巴菲特</h4><div class="line">谱系：价值投资 ｜ 核心：护城河 + 安全边际</div>
+<div class="res r-wait">观察等待</div>
+<p><b>能力圈 ✓（勉强）</b>：一句话说清——「把电视造得比三星便宜、比海信快，卖到全球」。但「能不能看懂十年后它还在不在牌桌上」是另一回事：TV 行业十年里技术路线换了三次（LCD→OLED→Mini LED），每次换路线都要重投产能。</p>
+<p><b>护城河 △</b>：品牌（全球第二）+ 规模（2,900 万台）+ 渠道（20 多国前三）是真的，但都不构成「定价权」——毛利率十年最高 20.5%，从未突破 21%。<b>他真正在意的「提价能力」这一项，这家公司是不及格的。</b></p>
+<p><b>「1 美元原则」✗</b>：十年净利 145.5 亿、经营现金流 199.8 亿，但股本从 17.4 亿股增到 28.8 亿股（+66%），2026 年又为收购增发 12.6%。<b>赚到的钱没有全部留给股东，而是不断向股东要钱去扩张</b>——这正是他最不喜欢的一类资本配置。</p>
+<p><b>安全边际 ✗</b>：按他常用的永续法（r=10%、g=3%），2026E 自由现金流约 35 亿 → 35/(0.10−0.03)＝500 亿 + 净现金 74.5＝574.5 亿 vs 市值 439.5 亿，折让 23.4%，<b>勉强过线</b>；但若 g 只给 2%（TV 行业零增长），内在价值 437.5＋74.5＝512 亿，折让 14.2%，<b>不够</b>。他的结论会是：「价格合理，但生意不够好，等更好的价格或更好的生意。」</p>
+<p><b>对 T4 的态度</b>：认可「空调并表增厚」，但对 20.7% 的 5 年净利 CAGR 存疑——「靠并购做出来的增长，不算增长」。A1（空调贡献 10 亿）他会当作重要验证点，A4（索尼合资）他会归入「不可预测」。</p>
+</div>
+
+<div class="card">
+<h4>芒格</h4><div class="line">谱系：价值投资 ｜ 核心：多元思维模型 + 反过来想</div>
+<div class="res r-no">不投</div>
+<p><b>五模型打分</b>：会计 ✓（报表干净，没有靠应计撑利润，OCF/净利十年均值 1.37）；经济 ✗（无定价权，毛利率被面板价格牵着走）；心理 ✓（「TCL 是中国人的电视」有品牌情感，但不构成购买溢价）；生物 ✗（生态位在「组装 + 渠道」，可替代性高）；物理 ✗（没有网络效应、没有转换成本，用户换一台电视的成本是零）。</p>
+<p><b>反过来想——什么会杀死它？</b>三条：① 面板/存储成本再度暴涨（2021–2022 已经杀过一次，净利 −88%）；② 并购整合失败，56.1 亿买来的空调变成新的资本开支黑洞；③ 大股东 TCL 实业持续用上市公司平台做集团资产证券化（空调已经是第二次，第一次是光伏）。<b>第三条是最芒格式的担心：他在意「管理层把股东的钱当谁的钱」。</b></p>
+<p><b>「合理价格买好公司」还是「便宜价格买平庸公司」？</b>他会归后者，并且会补一句：「14 倍 PE 买一个净利率 2% 的制造商，这不是便宜价格。」他更可能说的是：「我宁可用 25 倍买一门毛利率 50% 的生意，也不用 14 倍买毛利率 15% 的生意。」</p>
+<p><b>对 T4 的态度</b>：认为中性偏乐观。理由不是数据，是结构：「一个每年需要重投产能、股本还在扩张的公司，不该给 20% 的净利 CAGR。」他会把乐观档概率从 25% 压到 15%。</p>
+</div>
+
+<div class="card">
+<h4>索罗斯</h4><div class="line">谱系：市场博弈 ｜ 核心：反身性 + 识别错误认知</div>
+<div class="res r-buy">顺势参与（设止损）</div>
+<p><b>反身性循环：这一次是真的在建立</b>。旧循环（2019–2021）是「TV 出货量 → 面板降价 → 毛利扩张 → 利润高峰」，2021 年面板反转时就破了。新循环（2023 至今）是「Mini LED 高端化 → 大尺寸毛利率 19.5% → 利润超预期 → 估值重评 → 用高估值发股票买资产（空调）」——<b>这是一个能自我强化的循环</b>：股价越高，收购的股票对价越值钱，并购越容易，增长越快，股价越高。</p>
+<p><b>市场错在哪？</b>错在还有人把它当「TV 周期股」定价（8–10×）。如果它真的变成「全球智能终端平台」（TV + 光伏 + 空调 + 互联网），可比对象就从海信视像（13.8×）换成美的/海尔（12–15×），估值中枢上移是合理的。<b>但也要看到，16 家机构 100% 买入、目标均价 20.57 元（较现价 +35%），说明这个认知已经被大多数人接受——反身性最猛的那一段（2024-01 的 2.16 到 2026-10 的 18.23）已经走完。</b></p>
+<p><b>三个拐点信号，两个及格</b>：毛利率 ✓（17.0%，+1.8pct）、互联网收入 ✓（+28.2%，海外提速）、空调并表 ✓（2026-11-02 交割）。三个都成立了——这是他愿意参与的理由；但也是「利好出尽」的理由。</p>
+<p><b>生存优先：赔率还行但不对称性下降</b>。下行有净现金 74.5 亿（17% 市值）+ 3.27% 股息垫着，跌不深；上行看 2027 年 46.5 亿净利，若给 13× 就是 604 亿（+37%）。<b>「跌 20% / 涨 37%」——他会做，但仓位不会重，且止损设在 2026-10 高点下方 20%。</b></p>
+<p><b>对 T4 的态度</b>：认可中性情景，认为「空调并表是可见的，索尼是期权」。他唯一会 challenge 的是 A3（光伏分拆）——「分拆对股价是利好还是利空，取决于分拆后的母公司还剩多少增长故事」。</p>
+</div>
+
+<div class="card">
+<h4>段永平</h4><div class="line">谱系：价值投资 ｜ 核心：商业模式 + 本分</div>
+<div class="res r-no">不投（不是看不懂，是不想要）</div>
+<p><b>先算账</b>：439.5 亿港元买下，账上净现金 74.5 亿，真实付出 365 亿，买一个年赚 31.3 亿（TTM）的生意——11.6× 企业价值、9.0% FCF yield、3.27% 股息。<b>价格在他的标准里是「可以接受」的。</b></p>
+<p><b>但商业模式这一关过不去</b>：毛利率 15.6%、净利率 2.2%、存货＋应收占总资产 51%、每年资本开支 9–12 亿、股本十年增发 66%。他会问三个问题：① 「它的产品十年后会不会被替代？」会（技术路线还在变）。② 「它能不能自己定价？」不能（面板成本占 40–50%，价格由上游和对手决定）。③ 「它赚的钱是自己的还是上游的？」一半是上游账期给的。<b>三个答案都指向「这不是一门好生意」。</b></p>
+<p><b>「本分」这一项打折</b>：分红率 45–50% 算体面；但连续把集团资产（先光伏、后空调）装进上市公司，用上市公司股票作为收购货币——这在公司治理上叫「集团资产证券化」，在股东视角是「我买的公司越来越不像我当初买的那个」。<b>段永平会说：「这不是骗人，但也不是本分。」</b></p>
+<p><b>对 T4 的态度</b>：认为中性情景「在数学上成立，在商业上可疑」。他的依据很具体：<b>「一个净利率 2% 的公司，用 56 亿买一个净利率 5.6% 的资产，然后指望它把整体净利率拉到 2.7%——这是财务工程，不是生意变好。」</b> 他认为 20.7% 的净利 CAGR 里，至少 12pct 来自并表，剩下 8pct 才是「生意本身」。</p>
+</div>
+</div>
+
+<h3>共识与分歧</h3>
+<p><b>共识度：分歧明显</b>——一位（索罗斯）愿意顺势参与，三位（巴菲特、芒格、段永平）回避。这是本 skill 分析过的标的中分歧最大的一类：<b>它不是「贵或便宜」的分歧，是「这算不算一门好生意」的分歧</b>。</p>
+<p><b>真正的分歧有三处</b>：① <b>增长的性质</b>——索罗斯认为「并购 + 高端化」构成新的成长曲线，段永平认为「并表是会计，不是成长」。这场分歧的裁决点是 A1（2027 年空调贡献是否 ≥10 亿）与 A5（互联网能否到 40 亿）。</p>
+<p>② <b>14× 是高还是低</b>——巴菲特用永续法算出折让 14–23%（勉强），芒格用「毛利率定估值」的框架算出「该给 8–10×」（贵），索罗斯用「平台化重估」算出「该给 13×」（便宜）。<b>同一组数字，三种估值框架，三个结论——这恰恰说明这家公司处在「范式切换」的中间地带。</b></p>
+<p>③ <b>光伏分拆是利好还是利空</b>——索罗斯认为分拆释放价值，巴菲特认为分拆说明「公司自己也不知道该拿它怎么办」。这是 2027 年最大的不确定性。</p>
+<p><b>一句话总结四位的位置</b>：他们都不怀疑这家公司明年会不会更好（会，空调并表 + 高端化），他们怀疑的是「十年后它还值不值得拥有」。而这恰恰是 T1 的 15.6% 毛利率和 T4 的 2.7% 净利率回答不了的问题。</p>
+
+<h2>六、点睛</h2>
+<p>只看前三层，会得出一个很顺的结论：利润在爆发（2024 +137%、2025 +42%、2026 前三季 +44%）、估值不高（14×，2027E 只有 9.4×）、机构一致看多（16 家 100% 买入，目标均价 20.57 元，较现价 +35%）、技术面强势（十年 81% 分位）。<b>每一条都在说「买」。</b></p>
+<p><b>会犯的第一个错，是把「并表增长」当成「内生增长」。</b>T4 里 2027 年营收 +27.5%，其中 22pct 是空调并表——同一笔资产，从集团搬到上市公司，收入凭空多出 380 亿，但社会总需求一点没变。同样，2027 年净利 +36.8% 里有约 10 亿是「买来的」。<b>这不是造假，但它意味着「成长股的估值」被用在了一次「资产重组」上。</b></p>
+<p><b>会犯的第二个错，是忽略股本的持续扩张。</b>十年股本从 17.4 亿股到 25.2 亿股（+45%），2026 年再发 3.63 亿股（+12.6%，用于买空调）。<b>净利 CAGR 33.7%，但每股净利 CAGR 只有 27.7%</b>——6 个百分点的差距，是股东为「扩张」付的钱。这也是为什么十年股价涨 301%、净利涨 1,263%：差额全被摊薄和估值下移吃掉了。</p>
+<p><b>加上第四层，看到的是完全不同的东西。</b>三位价值派没有一个人讨论「它明年赚多少」——他们讨论的是「这门生意十年后还在不在、还是不是它的」。芒格的反问最狠：「二十年后人们还需要一台电视吗？需要。但为什么一定是 TCL 造的？」这个问题没有答案，因为答案不在财报里，在「毛利率能不能突破 21%」里——而它十年都没突破过。</p>
+<p><b>所以这只股票的核心变量不是空调能不能并表，是毛利率能不能站上 18%。</b>如果 2027 年综合毛利率到 18%（大尺寸 20%、互联网占比提升、光伏分拆），净利率就能到 3%，46.5 亿净利成立，9.4× 是真的便宜；如果毛利率回落到 16%（面板与存储成本传导），净利率会掉回 1.8%，净利只有 38 亿，14× 就是贵的。<b>它现在是一只「用并购换时间、等毛利率给答案」的股票——时间买到了（2027 年），答案还没到。</b></p>
+
+<h2>七、风险与跟踪信号</h2>
+<table class="risk">
+<colgroup><col style="width:17%"><col style="width:30%"><col style="width:9%"><col style="width:44%"></colgroup>
+<thead><tr><th class="l">跟踪指标</th><th class="l">当前值</th><th class="l">对应假设</th><th class="l">阈值与动作</th></tr></thead>
+<tbody>
+<tr><td class="l">综合毛利率</td><td class="l">17.0%（2026 前三季）；15.62%（FY2025）</td><td class="l">A2</td><td class="l">2027 年 ≥17.5% → 维持中性 46.5 亿；回落至 16% 以下 → 下修至 40 亿、PE 中枢降至 10×</td></tr>
+<tr><td class="l">空调业务贡献</td><td class="l">2026-11-02 交割，51% 权益；2025 年净利 19 亿</td><td class="l">A1</td><td class="l">2027 年贡献归母 ≥10 亿 → 成立；不足 7 亿 → 中性下修至 42 亿</td></tr>
+<tr><td class="l">光伏分拆进展</td><td class="l">公司称「正考虑实物分派方式分拆」</td><td class="l">A3</td><td class="l">完成分拆 → 收入口径 −210 亿、估值按剩余业务重估；搁置 → 毛利率继续被拖累</td></tr>
+<tr><td class="l">互联网业务收入</td><td class="l">26.95 亿（2026 前三季，+28.2%），毛利率 60.9%</td><td class="l">A5</td><td class="l">2027 年 ≥40 亿 → 高毛利引擎成立；＜33 亿 → 中性降至 2.5% 净利率</td></tr>
+<tr><td class="l">索尼合资审批</td><td class="l">2026-03-31 签框架协议，2026-09-30 尚未完成</td><td class="l">A4</td><td class="l">获批并表 → 乐观概率上调；延期/条件恶化 → 乐观概率下调至 15%</td></tr>
+</tbody></table>
+<p class="note">优先跟踪前两项——毛利率是季度可见的（每季业绩公告都会披露），空调贡献在 2027 年中报首次完整披露。第 3、5 项靠公告触发，无固定时点。</p>
+
+<div class="dis">
+<b>数据来源与时点</b>：财务数据取自公司年报（港元报表原值，经东方财富 RPT_HKF10_FN_INCOME / RPT_HKF10_FN_BALANCE / RPT_HKF10_FN_MAININDICATOR 接口取数）、现金流量表取自富途港股财务数据；分红数据取自公司官网「股息资料」页（2020–2025）与公开除权记录（2017–2019）；行情取自腾讯 qt.gtimg.cn 与 web.ifzq.gtimg.cn K 线接口；行业数据取自 TrendForce、DISCIEN、公司 2026 前三季业绩公告与 TCL 空调收购公告；卖方预期取自九方智投、国金证券、花旗研报摘要与腾讯自选股机构一致预期汇总。全部取数时点 2026-11-18，行情为当日收盘。<br><br>
+<b>已知数据缺口</b>：① 2016–2019 年分业务收入分部口径与 2020 年后不同，T3-B 只列 2023–2025 三年，不插值；② 2016 年度 DPS 未取得官方全年口径（公开分红记录无对应除权），标 N/A；③ 2017–2019 年 DPS 为按除权日归集的中期＋末期合计，可能与年报口径差 ±1 港仙；④ 2025 年「中小尺寸显示」与「智慧商显」的拆分（111.3 亿）为本报告按大类合计倒算的估算值；⑤ 筹资现金流由「现金净增加额 − 经营 − 投资」与中资口径换算双重校验后取值，各年汇率影响 −7 至 +7 亿不等；⑥ 富途现金流量表未提供「已付股息」明细，分红现金支出未单列。<br><br>
+<b>预测假设与局限</b>：T4 全表（FY2026E–FY2030E）为预测、非既成事实，基于「空调 51% 权益 2027 年全年并表、显示毛利率每年 +0.5pct、光伏增速降至 5%、不发生新的重大并购」四项前提。三情景概率为主观赋值。2027 年营收增速含约 22pct 的并表口径变化，不可与内生增速混用。技术面十年 K 线为不复权原始价，十年总回报按分红再投入自算（非交易所后复权），与行情软件的后复权收益率会有差异。禁止把 T4 数字当作既成事实引用。<br><br>
+<b>大师评估的局限性</b>：第四层为基于公开著作与投资哲学的模拟推演，非巴菲特、芒格、索罗斯、段永平本人的真实观点，亦非其对本标的的实时表态。方法论提炼必然损失其真实决策的上下文（持仓成本、资金性质、机会成本）。文中引号内的语句为对其方法论的归纳表述，非原话；「我宁可用 25 倍买一门毛利率 50% 的生意」等为风格化转述，不应作为原文引用。<br><br>
+<b>关于本标的的特殊说明</b>：TCL 电子与 A 股 TCL 科技（000100.SZ）、TCL 中环（002129.SZ）为不同上市主体，业务与股权结构均不同，不可混同。本文所指「TCL 电子」仅指 01070.HK。2026 年 11 月 2 日完成收购的 TCL 空调业务为控股股东 TCL 实业旗下资产，构成关联交易，已按 51% 权益并表口径处理。
+</div>
+
+<div class="dis" style="margin-top:14px;background:#fff;border-color:#e3e8ee">
+以上内容基于公开数据和量化分析，包含十年历史回溯与未来五年前瞻预测（预测部分为假设推演、非既成事实），叠加投资大师方法论的模拟推演，仅供参考，不构成投资建议。第四层大师视角为基于公开著作与投资哲学的推演，非大师本人观点。市场有风险，投资需谨慎。任何投资决策应结合个人风险承受能力、资金状况和投资目标独立判断，必要时咨询持牌专业机构。过往表现不预示未来收益，预测数据可能与实际结果存在重大差异。
+</div>
+
+<div class="foot">TCL电子（01070.HK）综合参考分析 ｜ 生成于 2026-11-18 ｜ 六张数据表 + 十年 K 线图 ｜ 不含 PDF 输出</div>
+
+</div></body></html>

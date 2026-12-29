@@ -1,7 +1,9 @@
 """价值投资分析 API（凡人资本分析技能）
 
-- GET  /api/value-analysis/meta     技能与 LLM 状态（前端展示「引擎来源」）
-- POST /api/value-analysis/analyze  {market: a|hk|us, code}
+- GET  /api/value-analysis/meta             技能与 LLM 状态（前端展示「引擎来源」）
+- GET  /api/value-analysis/reports          已完成的深度分析报告列表（随项目发布）
+- GET  /api/value-analysis/reports/<id>     单份报告原始 HTML（前端 iframe 展示）
+- POST /api/value-analysis/analyze          {market: a|hk|us, code}
         → 数据底稿 + Markdown 报告；LLM 未配置/失败时降级为确定性底稿
 """
 from __future__ import annotations
@@ -9,12 +11,13 @@ from __future__ import annotations
 import logging
 import re
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, Response, jsonify, request
 
 import config as C
 import llm
 from app.security import csrf_required, login_required
 from services import value_analysis as VA
+from services import value_reports as VR
 
 log = logging.getLogger("app.value_analysis")
 
@@ -45,6 +48,21 @@ def _llm_meta() -> dict:
 @login_required
 def api_meta():
     return jsonify(_llm_meta())
+
+
+@bp.route("/api/value-analysis/reports")
+@login_required
+def api_reports():
+    return jsonify({"items": VR.list_reports()})
+
+
+@bp.route("/api/value-analysis/reports/<report_id>")
+@login_required
+def api_report_html(report_id: str):
+    html = VR.read_report(report_id)
+    if html is None:
+        return jsonify({"ok": False, "message": "报告不存在"}), 404
+    return Response(html, content_type="text/html; charset=utf-8")
 
 
 @bp.route("/api/value-analysis/analyze", methods=["POST"])
