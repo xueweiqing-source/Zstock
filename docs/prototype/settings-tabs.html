@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zstock 原型 · 规则与研判（页签拆分）</title>
+<style>
+:root{--primary:#1677ff;--primary-hover:#4096ff;--primary-bg:#e6f4ff;--primary-bd:#91caff;
+--success:#52c41a;--warning:#faad14;--error:#cf1322;--error-bd:#ffccc7;--error-bg:#fff2f0;
+--text:rgba(0,0,0,.88);--text2:rgba(0,0,0,.65);--text3:rgba(0,0,0,.45);--text4:rgba(0,0,0,.25);
+--border:#d9d9d9;--border2:#f0f0f0;--bg:#f5f5f5;--card:#fff;--radius:8px;--sider:#001529;}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+font-size:14px;color:var(--text);background:var(--bg);line-height:1.5715}
+a{color:var(--primary);text-decoration:none;cursor:pointer}
+a:hover{color:var(--primary-hover)}
+.layout{display:flex;min-height:100vh}
+.sider{width:208px;flex:0 0 208px;background:var(--sider);color:#fff;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.logo{height:56px;display:flex;align-items:center;padding:0 20px;font-weight:600;font-size:16px;border-bottom:1px solid rgba(255,255,255,.08)}
+.logo .mark{width:24px;height:24px;margin-right:10px;border-radius:4px;background:var(--primary);display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex:none}
+.menu{padding:8px 0;flex:1;overflow:auto}
+.menu-item{display:flex;align-items:center;height:40px;padding:0 24px;color:rgba(255,255,255,.65);cursor:pointer;font-size:14px;margin:4px 8px;border-radius:6px;transition:background .15s}
+.menu-item:hover{background:rgba(255,255,255,.08);color:#fff}
+.menu-item.active{background:var(--primary);color:#fff;font-weight:500}
+.sider-foot{padding:12px 20px;font-size:11px;color:rgba(255,255,255,.35);border-top:1px solid rgba(255,255,255,.08);line-height:1.8}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.header{height:56px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 24px;box-shadow:0 1px 4px rgba(0,21,41,.06);position:sticky;top:0;z-index:5}
+.crumb{font-size:14px;color:var(--text3)}
+.crumb .cur{color:var(--text)}
+.crumb .sep{margin:0 8px;color:var(--text4)}
+.user{display:flex;align-items:center;gap:4px;cursor:pointer}
+.avatar{width:30px;height:30px;border-radius:50%;background:var(--primary);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:500}
+.caret{font-size:10px;color:var(--text3)}
+.proto-bar{background:#fffbe6;border-bottom:1px solid #ffe58f;color:#ad6800;font-size:12px;padding:6px 24px;line-height:1.7}
+.content{padding:20px 24px 48px;flex:1;min-width:0}
+.page-title{margin:0 0 8px;font-size:20px;font-weight:600;line-height:1.4}
+.page-desc{margin:0 0 16px;color:var(--text3);font-size:14px;line-height:1.7}
+/* 页签：与「回测与准确率 / 股票池 / 指标管理」一致（antd Tabs small） */
+.tabs{display:flex;gap:32px;border-bottom:1px solid var(--border2);margin-bottom:16px}
+.tab{padding:10px 0;cursor:pointer;color:var(--text);font-size:14px;border-bottom:2px solid transparent;margin-bottom:-1px;transition:color .15s,border-color .15s;user-select:none}
+.tab:hover{color:var(--primary-hover)}
+.tab.active{color:var(--primary);border-bottom-color:var(--primary);font-weight:500}
+/* 卡片 */
+.card{background:var(--card);border-radius:var(--radius);border:1px solid var(--border2);margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.02)}
+.card-hd{padding:10px 16px;border-bottom:1px solid var(--border2);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;min-height:44px}
+.card-hd h3{margin:0;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.card-bd{padding:14px 16px}
+.sub{color:var(--text3);font-size:12px;font-weight:400}
+/* 表单 */
+.form-inline{display:flex;flex-wrap:wrap;gap:8px 0}
+.fi{display:inline-flex;align-items:center;gap:8px;margin-right:20px;margin-bottom:8px}
+.fi label{font-size:14px;color:var(--text);white-space:nowrap}
+.input{height:32px;border:1px solid var(--border);border-radius:6px;padding:4px 11px;font-size:14px;color:var(--text);background:#fff;outline:none;transition:border-color .15s,box-shadow .15s;font-family:inherit}
+.input:hover{border-color:var(--primary-hover)}
+.input:focus{border-color:var(--primary);box-shadow:0 0 0 2px rgba(5,145,255,.1)}
+.input.num{text-align:left;font-variant-numeric:tabular-nums}
+.vform{max-width:520px}
+.vfi{margin-bottom:14px}
+.vfi>label{display:block;font-size:14px;color:var(--text);margin-bottom:6px}
+.vfi .hint{margin-top:4px;color:var(--text3);font-size:12px;line-height:1.6}
+.vrow{display:flex;align-items:center;gap:12px}
+/* 按钮 */
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn{height:32px;padding:4px 15px;border-radius:6px;border:1px solid var(--border);background:#fff;color:var(--text);font-size:14px;cursor:pointer;font-family:inherit;white-space:nowrap;transition:all .15s}
+.btn:hover{color:var(--primary-hover);border-color:var(--primary-hover)}
+.btn-primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn-primary:hover{background:var(--primary-hover);border-color:var(--primary-hover);color:#fff}
+.btn-danger{color:var(--error);border-color:var(--error)}
+.btn-danger:hover{color:#ff7875;border-color:#ff7875}
+.btn-sm{height:24px;padding:0 8px;font-size:12px;border-radius:4px}
+.btn-link{border:none;background:none;color:var(--primary);padding:0 4px;height:auto}
+/* 提示条 */
+.alert{display:flex;align-items:flex-start;gap:8px;padding:8px 12px;border-radius:var(--radius);border:1px solid transparent;font-size:14px;margin-bottom:12px;line-height:1.6}
+.alert .ico{flex:none;width:16px;height:16px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;margin-top:3px;font-weight:700}
+.alert-info{background:var(--primary-bg);border-color:var(--primary-bd);color:var(--text)}
+.alert-info .ico{background:var(--primary);color:#fff}
+.alert-success{background:#f6ffed;border-color:#b7eb8f}
+.alert-success .ico{background:var(--success);color:#fff}
+.alert-error{background:var(--error-bg);border-color:var(--error-bd)}
+.alert-error .ico{background:var(--error);color:#fff}
+.alert .body{flex:1;min-width:0}
+.alert .close{margin-left:8px;color:var(--text3);cursor:pointer;font-size:14px;line-height:1.4;user-select:none}
+.alert .close:hover{color:var(--text)}
+/* 开关 */
+.switch{display:inline-block;width:44px;height:22px;border-radius:11px;background:rgba(0,0,0,.25);position:relative;cursor:pointer;transition:background .2s;vertical-align:middle;flex:none}
+.switch:after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.switch.on{background:var(--primary)}
+.switch.on:after{left:24px}
+.switch.sm{width:28px;height:16px}
+.switch.sm:after{width:12px;height:12px}
+.switch.sm.on:after{left:14px}
+/* 标签 */
+.tag{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:4px;font-size:12px;line-height:20px;border:1px solid transparent;white-space:nowrap}
+.tag-green{background:#f6ffed;border-color:#b7eb8f;color:#389e0d}
+.tag-orange{background:#fff7e6;border-color:#ffd591;color:#d46b08}
+.tag-red{background:var(--error-bg);border-color:var(--error-bd);color:var(--error)}
+.tag-default{background:#fafafa;border-color:#d9d9d9;color:var(--text2)}
+/* 统计 */
+.stat-row{display:flex;flex-wrap:wrap;gap:8px 0}
+.stat-item{flex:1 1 150px;min-width:150px;padding-right:16px}
+.stat-item .label{color:var(--text3);font-size:13px;margin-bottom:4px}
+.stat-item .value{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.3}
+.stat-item .s{color:var(--text3);font-size:12px;margin-top:2px;line-height:1.6}
+.divider{height:1px;background:var(--border2);margin:12px 0}
+.mono{font-family:SFMono-Regular,Consolas,"Liberation Mono",Menlo,monospace;font-variant-numeric:tabular-nums}
+/* 表格 */
+.table-wrap{overflow-x:auto}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t th{background:#fafafa;color:var(--text);font-weight:500;text-align:left;padding:8px 10px;border-bottom:1px solid var(--border2);white-space:nowrap}
+table.t td{padding:8px 10px;border-bottom:1px solid var(--border2);vertical-align:middle}
+table.t tbody tr:hover td{background:#fafafa}
+.empty{padding:24px 0;text-align:center;color:var(--text3);font-size:13px}
+.select{height:24px;border:1px solid var(--border);border-radius:4px;padding:0 6px;font-size:12px;color:var(--text);background:#fff;outline:none;font-family:inherit}
+.tip-box{color:var(--text3);font-size:12px;line-height:1.8;margin-top:8px}
+.section-label{font-size:13px;font-weight:500;margin:0 0 6px}
+.toast{position:fixed;top:20px;left:50%;transform:translateX(-50%) translateY(-20px);background:#fff;border-radius:8px;box-shadow:0 6px 16px rgba(0,0,0,.12);padding:9px 16px;font-size:14px;opacity:0;pointer-events:none;transition:all .25s;z-index:99}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sider">
+    <div class="logo"><span class="mark">Z</span>Zstock</div>
+    <div class="menu">
+      <div class="menu-item" data-menu="home">首页</div>
+      <div class="menu-item" data-menu="pool">股票池</div>
+      <div class="menu-item" data-menu="value">价值投资分析</div>
+      <div class="menu-item" data-menu="masters">大师持仓</div>
+      <div class="menu-item" data-menu="reports">报告中心</div>
+      <div class="menu-item" data-menu="backtest">回测与准确率</div>
+      <div class="menu-item active" data-menu="settings">规则与研判</div>
+    </div>
+    <div class="sider-foot">原型 · 数据为模拟<br>用于确认信息架构与交互</div>
+  </aside>
+  <div class="main">
+    <header class="header">
+      <div class="crumb">Zstock<span class="sep">/</span><span class="cur">规则与研判</span></div>
+      <div class="user"><span class="avatar">A</span><span class="caret">▾</span></div>
+    </header>
+    <div class="proto-bar">原型说明：本次改造把「规则与研判」一张长滚动页按能力拆成 3 个页签（规则与研判 / LLM 研判配置 / 系统配置），
+      页签样式对齐「回测与准确率」；页签状态写入 URL hash（#/settings、#/settings/llm、#/settings/system），刷新与前进后退保持。
+      字段、校验、接口沿用现网，数据为模拟。</div>
+    <div class="content">
+      <h2 class="page-title">规则与研判</h2>
+      <p class="page-desc">按能力拆分为规则阈值 / LLM 研判 / 系统运行参数三块；修改下次运行生效，历史报告与回测记录不变。完整规则版本管理请前往「指标管理」。</p>
+      <div class="tabs" id="tabs"></div>
+      <div id="pane"></div>
+    </div>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+/* ============ 状态 ============ */
+const RULE_DEFAULTS = {
+  w_fund: 0.35, w_val: 0.30, w_tech: 0.35, dir_bull: 62, dir_bear: 45,
+  fund_debt_ok: 50, fund_debt_mid: 70, fund_cf_pos: 0.05, fund_verdict_good: 68, fund_verdict_mid: 42,
+  val_pe_cheap: 15, val_pe_fair: 30, val_pe_expensive: 60, val_pb_cheap: 1.2, val_pb_fair: 3,
+  val_pos_low: 30, val_pos_high: 70, val_peg_good: 1, val_peg_fair: 2,
+  tech_ma20_w: 14, tech_ma60_w: 13, tech_ma120_w: 9, tech_macd_w: 10,
+  tech_rsi_overbought: 70, tech_rsi_oversold: 30, tech_vol_confirm: 1.2, tech_verdict_bull: 62,
+  breadth_healthy: 55, breadth_weak: 42, breadth_soft: 48, backtest_flat_pct: 1,
+};
+const SYS_DEFAULTS = {
+  index_refresh_sec: 10, watch_refresh_sec: 5, news_interval_sec: 300,
+  news_keep_days: 7, bt_keep_runs: 500,
+  sources_enabled: { eastmoney: true, tencent: true, ths: true, rss: true },
+};
+const TABS = [
+  { key: 'rules',  label: '规则与研判',     hash: '#/settings' },
+  { key: 'llm',    label: 'LLM 研判配置',   hash: '#/settings/llm' },
+  { key: 'system', label: '系统配置',       hash: '#/settings/system' },
+];
+const HASH2TAB = {
+  '#/settings': 'rules', '#/settings/rules': 'rules',
+  '#/settings/llm': 'llm', '#/settings/system': 'system',
+};
+
+const state = {
+  tab: 'rules',
+  rules: JSON.parse(JSON.stringify(RULE_DEFAULTS)),
+  ruleMsg: null,
+  llm: {
+    enabled: true, api_base: 'https://api.deepseek.com/v1',
+    api_key: '',            // GET 不再下发掩码串；留空 = 不修改
+    api_key_set: true,
+    model: 'deepseek-chat',
+  },
+  llmMsg: null,
+  statDays: 30,
+  sys: JSON.parse(JSON.stringify(SYS_DEFAULTS)),
+  sysMsg: null,
+  schedules: [
+    { name: '股票池全量同步', schedule: '每日 08:00', managed_by: 'worker 内置调度（容器内）' },
+    { name: '交易日历同步',   schedule: '每周日 08:15', managed_by: 'worker 内置调度（容器内）' },
+    { name: '预测对账结算',   schedule: '每日 15:10', managed_by: 'worker 内置调度（容器内）' },
+    { name: '指数日线落库',   schedule: '每日 16:40', managed_by: 'worker 内置调度（容器内）' },
+    { name: 'K 线回补',       schedule: '每日 18:30', managed_by: 'worker 内置调度（容器内）' },
+    { name: '分析流水线',     schedule: '每日 22:00', managed_by: 'worker 内置调度（容器内）' },
+  ],
+};
+
+/* ============ 模拟数据：LLM 调用统计 ============ */
+function statsData(days) {
+  const base = {
+    7:  { total: 10,  ok: 10,  used: 9,   avg: 3.71 },
+    30: { total: 42,  ok: 41,  used: 39,  avg: 3.86 },
+    90: { total: 126, ok: 119, used: 111, avg: 4.12 },
+    0:  { total: 318, ok: 301, used: 276, avg: 4.35 },
+  }[days];
+  const pct = (a, b) => a == null ? null : +(a / b * 100).toFixed(1);
+  const ratio = days / 30 || 1;
+  const marketTotal = Math.max(1, Math.round(base.total * 0.72));
+  const stockTotal = Math.max(1, base.total - marketTotal);
+  const groups = [
+    {
+      kind: 'market_narrative', label: '大盘研判', total: marketTotal,
+      ok_count: Math.round(marketTotal * 0.976), used_count: Math.round(marketTotal * 0.929),
+      success_rate: 97.6, used_rate: 92.9, avg_sec: +(base.avg + 0.02).toFixed(2),
+      last_at: '2026-12-28 22:03:12',
+    },
+    {
+      kind: 'stock_narratives', label: '个股观点', total: stockTotal,
+      ok_count: Math.round(stockTotal * 0.96), used_count: Math.round(stockTotal * 0.88),
+      success_rate: 96.0, used_rate: 88.0, avg_sec: +(base.avg + 2.6).toFixed(2),
+      last_at: '2026-12-28 22:03:48',
+    },
+  ];
+  const recent = [
+    { created_at: '2026-12-28 22:03:48', kind: 'stock_narratives', model: 'deepseek-chat', ok: 1, used: 1, duration_sec: 5.12, error: '' },
+    { created_at: '2026-12-28 22:03:12', kind: 'market_narrative', model: 'deepseek-chat', ok: 1, used: 1, duration_sec: 3.92, error: '' },
+    { created_at: '2026-12-27 22:02:55', kind: 'stock_narratives', model: 'deepseek-chat', ok: 1, used: 0, duration_sec: 6.31, error: '' },
+    { created_at: '2026-12-27 22:02:20', kind: 'market_narrative', model: 'deepseek-chat', ok: 1, used: 1, duration_sec: 4.08, error: '' },
+    { created_at: '2026-12-26 22:01:47', kind: 'market_narrative', model: 'deepseek-chat', ok: 0, used: 0, duration_sec: 30.0, error: 'ReadTimeout: HTTPSConnectionPool(host=\'api.deepseek.com\', port=443) read timed out' },
+    { created_at: '2026-12-26 22:01:10', kind: 'stock_narratives', model: 'deepseek-chat', ok: 1, used: 1, duration_sec: 5.44, error: '' },
+    { created_at: '2026-12-25 22:04:02', kind: 'stock_narratives', model: 'deepseek-chat', ok: 1, used: 1, duration_sec: 4.87, error: '' },
+    { created_at: '2026-12-25 22:03:30', kind: 'market_narrative', model: 'deepseek-chat', ok: 1, used: 1, duration_sec: 3.61, error: '' },
+    { created_at: '2026-12-24 22:02:41', kind: 'market_narrative', model: 'deepseek-chat', ok: 1, used: 0, duration_sec: 3.70, error: '' },
+    { created_at: '2026-12-24 22:02:05', kind: 'stock_narratives', model: 'deepseek-chat', ok: 1, used: 1, duration_sec: 5.18, error: '' },
+  ];
+  const errors = [
+    { count: Math.max(1, Math.round(3 * ratio)), error: 'HTTP 429: rate limit reached for model' },
+    { count: 1, error: 'ReadTimeout: HTTPSConnectionPool(host=\'api.deepseek.com\', port=443) read timed out' },
+  ];
+  return {
+    business: {
+      total: base.total, ok_count: base.ok, used_count: base.used,
+      success_rate: pct(base.ok, base.total), used_rate: pct(base.used, base.total),
+      avg_sec: base.avg, last_at: '2026-12-28 22:03:48',
+    },
+    groups, recent, errors,
+    state: 'enabled',
+    state_note: '已启用：流水线大盘研判会尝试调用 LLM，失败自动降级为规则叙事',
+    kind_labels: { market_narrative: '大盘研判', stock_narratives: '个股观点', connectivity_test: '连通性测试' },
+  };
+}
+
+/* ============ 渲染工具 ============ */
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function alertBox(type, text, closeKey) {
+  if (!text) return '';
+  const ico = type === 'info' ? 'i' : type === 'success' ? '✓' : '!';
+  return '<div class="alert alert-' + type + '"><span class="ico">' + ico + '</span><div class="body">' + text + '</div>' +
+    (closeKey ? '<span class="close" data-act="close-msg" data-k="' + closeKey + '">×</span>' : '') + '</div>';
+}
+function card(title, body, extra) {
+  return '<div class="card"><div class="card-hd"><h3>' + title + '</h3>' + (extra || '') + '</div><div class="card-bd">' + body + '</div></div>';
+}
+function numField(label, key, val, opt) {
+  opt = opt || {};
+  return '<span class="fi"><label>' + label + '</label>' +
+    '<input class="input num" style="width:' + (opt.w || 100) + 'px" type="number" step="' + (opt.step || 1) +
+    '" value="' + esc(val) + '" data-rule="' + key + '"></span>';
+}
+function sysNumField(label, key, val, opt) {
+  opt = opt || {};
+  return '<span class="fi"><label>' + label + '</label>' +
+    '<input class="input num" style="width:' + (opt.w || 100) + 'px" type="number" step="' + (opt.step || 1) +
+    '" min="' + (opt.min == null ? '' : opt.min) + '" max="' + (opt.max == null ? '' : opt.max) +
+    '" value="' + esc(val) + '" data-sys="' + key + '"></span>';
+}
+const fxp = (v) => v == null ? '—' : Number(v).toFixed(1) + '%';
+const fxs = (v) => v == null ? '—' : Number(v).toFixed(2) + ' 秒';
+const rateColor = (v) => v == null ? 'rgba(0,0,0,.35)' : (v >= 90 ? '#cf1322' : (v >= 60 ? '#d46b08' : '#389e0d'));
+
+/* ============ 页签 1：规则与研判 ============ */
+function paneRules() {
+  const r = state.rules;
+  let html = '';
+  html += alertBox('info', '规则阈值已接入版本管理：每次保存生成新版本快照，可在 <a data-act="goto-indicators">回测管理 → 指标管理</a> 查看历史与回滚。');
+  html += alertBox(state.ruleMsg ? state.ruleMsg.type : '', state.ruleMsg ? state.ruleMsg.text : '', 'rules');
+
+  html += card('三层权重与方向阈值', '<div class="form-inline">' +
+    numField('基本面权重 W1', 'w_fund', r.w_fund, { step: 0.05, w: 110 }) +
+    numField('估值权重 W2', 'w_val', r.w_val, { step: 0.05, w: 110 }) +
+    numField('技术面权重 W3', 'w_tech', r.w_tech, { step: 0.05, w: 110 }) +
+    numField('看涨阈值', 'dir_bull', r.dir_bull, { step: 1, w: 110 }) +
+    numField('看跌阈值', 'dir_bear', r.dir_bear, { step: 1, w: 110 }) +
+    '</div>');
+
+  html += card('基本面规则', '<div class="form-inline">' +
+    numField('负债率低杠杆线 %', 'fund_debt_ok', r.fund_debt_ok) +
+    numField('负债率中等线 %', 'fund_debt_mid', r.fund_debt_mid) +
+    numField('现金流健康线', 'fund_cf_pos', r.fund_cf_pos, { step: 0.01 }) +
+    numField('好公司阈值', 'fund_verdict_good', r.fund_verdict_good) +
+    numField('一般分界', 'fund_verdict_mid', r.fund_verdict_mid) +
+    '</div>');
+
+  html += card('估值规则', '<div class="form-inline">' +
+    numField('PE 低估线', 'val_pe_cheap', r.val_pe_cheap) +
+    numField('PE 合理上限', 'val_pe_fair', r.val_pe_fair) +
+    numField('PE 偏贵上限', 'val_pe_expensive', r.val_pe_expensive) +
+    numField('PB 破净线', 'val_pb_cheap', r.val_pb_cheap, { step: 0.1 }) +
+    numField('PB 合理上限', 'val_pb_fair', r.val_pb_fair, { step: 0.5 }) +
+    numField('52周低位 %', 'val_pos_low', r.val_pos_low) +
+    numField('52周高位 %', 'val_pos_high', r.val_pos_high) +
+    numField('PEG 合理', 'val_peg_good', r.val_peg_good, { step: 0.1 }) +
+    numField('PEG 偏贵', 'val_peg_fair', r.val_peg_fair, { step: 0.1 }) +
+    '</div>');
+
+  html += card('技术面规则', '<div class="form-inline">' +
+    numField('MA20 权重', 'tech_ma20_w', r.tech_ma20_w, { w: 90 }) +
+    numField('MA60 权重', 'tech_ma60_w', r.tech_ma60_w, { w: 90 }) +
+    numField('MA120 权重', 'tech_ma120_w', r.tech_ma120_w, { w: 90 }) +
+    numField('MACD 权重', 'tech_macd_w', r.tech_macd_w, { w: 90 }) +
+    numField('RSI 超买', 'tech_rsi_overbought', r.tech_rsi_overbought, { w: 90 }) +
+    numField('RSI 超卖', 'tech_rsi_oversold', r.tech_rsi_oversold, { w: 90 }) +
+    numField('放量比', 'tech_vol_confirm', r.tech_vol_confirm, { step: 0.1, w: 90 }) +
+    numField('偏多阈值', 'tech_verdict_bull', r.tech_verdict_bull, { w: 90 }) +
+    '</div>');
+
+  html += card('大盘与回测', '<div class="form-inline">' +
+    numField('广度健康 %', 'breadth_healthy', r.breadth_healthy) +
+    numField('广度弱势 %', 'breadth_weak', r.breadth_weak) +
+    numField('广度偏软 %', 'breadth_soft', r.breadth_soft) +
+    numField('回测震荡阈值 %', 'backtest_flat_pct', r.backtest_flat_pct, { step: 0.1 }) +
+    '</div>');
+
+  html += '<div class="row" style="margin:12px 0 12px">' +
+    '<button class="btn btn-primary" data-act="save-rules">保存规则</button>' +
+    '<button class="btn btn-danger" data-act="reset-rules">恢复默认规则</button>' +
+    '<span class="sub">保存只提交 rules：只生成一版新的规则快照，不触碰 LLM 与系统配置</span></div>';
+
+  html += card('说明', '<p style="margin:0;color:var(--text2);font-size:13px;line-height:1.8">' +
+    '修改只影响之后的运行，已生成的历史报告与回测记录不变。规则调整后建议观察 3-5 期命中率变化再决定是否回调。' +
+    '分档类参数（营收/净利/ROE）为 JSON 数组格式 <code class="mono">[[阈值,加分],...]</code>，完整编辑与版本回滚请前往' +
+    ' <a data-act="goto-indicators">指标管理</a>。保存时会校验权重和=1 与阈值单调性，不合法会被拒绝。</p>');
+  return html;
+}
+
+/* ============ 页签 2：LLM 研判配置 ============ */
+function paneLlm() {
+  const l = state.llm;
+  const st = statsData(state.statDays);
+  let html = '';
+
+  /* 配置卡片 */
+  const keyPlaceholder = l.api_key_set ? '已配置（留空保持不变）' : 'sk-...';
+  let cfg = '<div class="vform">' +
+    '<div class="vfi"><label>启用 LLM 研判</label><div class="vrow"><span class="switch ' + (l.enabled ? 'on' : '') + '" data-act="toggle-llm"></span>' +
+      '<span class="sub" style="font-size:12px">关闭时全部走确定性规则</span></div></div>' +
+    '<div class="vfi"><label>API Base</label><input class="input" style="width:100%" value="' + esc(l.api_base) + '" data-llm="api_base" placeholder="https://api.deepseek.com/v1"></div>' +
+    '<div class="vfi"><label>API Key</label><input class="input" type="password" style="width:100%" value="' + esc(l.api_key) + '" data-llm="api_key" placeholder="' + keyPlaceholder + '" autocomplete="new-password">' +
+      '<div class="hint">' + (l.api_key_set ? '已配置密钥（不回显）。留空保存保持不变，填写新值则覆盖。' : '尚未配置密钥。') + '</div></div>' +
+    '<div class="vfi"><label>模型</label><input class="input" style="width:240px" value="' + esc(l.model) + '" data-llm="model" placeholder="deepseek-chat"></div>' +
+    '</div>' +
+    '<div class="row" style="margin-top:4px">' +
+      '<button class="btn btn-primary" data-act="save-llm">保存 LLM 配置</button>' +
+      '<button class="btn" data-act="test-llm">测试 LLM 连接</button>' +
+      '<span class="sub">保存只提交 llm：不改规则阈值、不生成新规则版本</span>' +
+    '</div>' +
+    '<div class="tip-box">降级策略：未配置或调用失败时自动降级为确定性规则叙事，系统照常出报告；报告与首页均标注本期真实引擎来源。</div>';
+  html += card('LLM 研判配置', alertBox(state.llmMsg ? state.llmMsg.type : '', state.llmMsg ? state.llmMsg.text : '', 'llm') + cfg);
+
+  /* 统计卡片 */
+  const stateMeta = {
+    enabled:    { label: '已启用',   color: 'tag-green' },
+    disabled:   { label: '未启用',   color: 'tag-default' },
+    incomplete: { label: '配置不全', color: 'tag-orange' },
+  }[st.state];
+  const extra = '<span style="display:inline-flex;align-items:center;gap:8px">' +
+    '<span class="tag ' + stateMeta.color + '">' + stateMeta.label + '</span>' +
+    '<select class="select" data-act="stat-days">' +
+      [7, 30, 90, 0].map((d) => '<option value="' + d + '"' + (d === state.statDays ? ' selected' : '') + '>' +
+        (d === 0 ? '全部' : '近 ' + d + ' 天') + '</option>').join('') +
+    '</select>' +
+    '<button class="btn btn-sm" data-act="refresh-stats">刷新</button></span>';
+
+  let body = alertBox('info', st.state_note);
+  const b = st.business;
+  body += '<div class="stat-row">' +
+    '<div class="stat-item"><div class="label">最近调用</div><div class="value" style="font-size:15px">' + esc(b.last_at) + '</div><div class="s">研判口径，不含连通性测试</div></div>' +
+    '<div class="stat-item"><div class="label">调用成功率</div><div class="value" style="color:' + rateColor(b.success_rate) + '">' + fxp(b.success_rate) + '</div><div class="s">' + b.ok_count + ' / ' + b.total + ' 次拿到响应</div></div>' +
+    '<div class="stat-item"><div class="label">结论采用率</div><div class="value" style="color:' + rateColor(b.used_rate) + '">' + fxp(b.used_rate) + '</div><div class="s">' + b.used_count + ' 次输出合规被采用</div></div>' +
+    '<div class="stat-item"><div class="label">平均耗时</div><div class="value">' + fxs(b.avg_sec) + '</div><div class="s">单次请求实测，含网络往返</div></div>' +
+    '</div>';
+  body += '<div class="tip-box">成功率 = HTTP 拿到响应；采用率 = 输出通过 JSON 与枚举校验、真正写进本期结论。' +
+    '两者差距就是「接通了但输出不合规」的比例——这部分同样会降级为规则叙事。</div>';
+
+  body += '<div class="divider"></div><div class="section-label">分组明细</div>';
+  body += '<div class="table-wrap"><table class="t"><thead><tr>' +
+    '<th>调用类型</th><th style="width:70px">次数</th><th style="width:110px">成功率</th><th style="width:90px">采用率</th>' +
+    '<th style="width:100px">平均耗时</th><th style="width:170px">最近调用</th></tr></thead><tbody>' +
+    st.groups.map((g) =>
+      '<tr><td>' + esc(g.label) + '<div class="mono" style="font-size:11px;color:var(--text3)">' + esc(g.kind) + '</div></td>' +
+      '<td>' + g.total + '</td>' +
+      '<td><span style="color:' + rateColor(g.success_rate) + '">' + fxp(g.success_rate) + '</span>' +
+        '<div style="font-size:11px;color:var(--text3)">' + g.ok_count + '/' + g.total + '</div></td>' +
+      '<td>' + fxp(g.used_rate) + '</td>' +
+      '<td>' + fxs(g.avg_sec) + '</td>' +
+      '<td>' + esc(g.last_at || '—') + '</td></tr>').join('') +
+    '</tbody></table></div>';
+
+  body += '<div class="divider"></div><div class="section-label">失败原因 TOP5</div>' +
+    st.errors.map((e) => '<div style="font-size:12px;line-height:1.9"><span class="tag tag-red">' + e.count + ' 次</span> ' +
+      '<span class="mono" style="color:var(--text2);word-break:break-all">' + esc(e.error) + '</span></div>').join('');
+
+  body += '<div class="divider"></div><div class="section-label">最近 10 次调用</div>';
+  body += '<div class="table-wrap"><table class="t"><thead><tr>' +
+    '<th style="width:170px">时间</th><th style="width:100px">类型</th><th style="width:140px">模型</th>' +
+    '<th style="width:110px">结果</th><th style="width:90px">耗时</th><th>错误摘要</th></tr></thead><tbody>' +
+    st.recent.map((x) => {
+      const res = x.used ? '<span class="tag tag-green">已采用</span>'
+        : (x.ok ? '<span class="tag tag-orange">输出不合规</span>' : '<span class="tag tag-red">调用失败</span>');
+      return '<tr><td>' + esc(x.created_at) + '</td><td>' + esc(st.kind_labels[x.kind] || x.kind) + '</td>' +
+        '<td>' + esc(x.model) + '</td><td>' + res + '</td><td>' + fxs(x.duration_sec) + '</td>' +
+        '<td>' + (x.error ? '<span class="mono" style="font-size:11px;word-break:break-all">' + esc(x.error) + '</span>' : '<span style="color:var(--text4)">—</span>') + '</td></tr>';
+    }).join('') +
+    '</tbody></table></div>';
+
+  html += card('<span>LLM 调用统计</span>', body, extra);
+  return html;
+}
+
+/* ============ 页签 3：系统配置 ============ */
+function paneSystem() {
+  const s = state.sys;
+  const sourceLabels = { eastmoney: '东方财富', tencent: '腾讯财经', ths: '同花顺', rss: '国外 RSS' };
+  let body = '<div class="form-inline">' +
+    sysNumField('指数刷新(秒)', 'index_refresh_sec', s.index_refresh_sec, { min: 5, max: 300 }) +
+    sysNumField('自选刷新(秒)', 'watch_refresh_sec', s.watch_refresh_sec, { min: 3, max: 300 }) +
+    sysNumField('新闻拉取(秒)', 'news_interval_sec', s.news_interval_sec, { min: 60, max: 3600, step: 60, w: 110 }) +
+    sysNumField('新闻保留(天)', 'news_keep_days', s.news_keep_days, { min: 1, max: 90 }) +
+    sysNumField('回测保留(条)', 'bt_keep_runs', s.bt_keep_runs, { min: 10, max: 10000, step: 50, w: 110 }) +
+    '</div>' +
+    '<div class="tip-box">指数/自选间隔仅交易时段生效（休市自动降频或停刷）；回测保留只修剪已完成/失败的历史任务，排队与执行中的不受影响。</div>' +
+    '<div class="divider"></div>' +
+    '<div class="row" style="gap:16px">' +
+      '<span style="font-size:13px">数据源开关：</span>' +
+      Object.keys(sourceLabels).map((k) =>
+        '<span style="display:inline-flex;align-items:center;gap:6px">' +
+        '<span class="switch sm ' + (s.sources_enabled[k] ? 'on' : '') + '" data-act="toggle-source" data-k="' + k + '"></span>' +
+        '<span style="font-size:13px">' + sourceLabels[k] + '</span></span>').join('') +
+      '<span class="sub" style="font-size:12px">摘除后该源短路，走备源/缓存降级并如实标缺口</span>' +
+    '</div>' +
+    '<div class="divider"></div>' +
+    '<div style="font-size:13px;margin-bottom:6px">定时任务（只读）：</div>' +
+    '<div class="table-wrap"><table class="t"><thead><tr><th>任务</th><th>时间</th><th>管理方式</th></tr></thead><tbody>' +
+    state.schedules.map((x) => '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.schedule) + '</td><td>' + esc(x.managed_by) + '</td></tr>').join('') +
+    '</tbody></table></div>' +
+    '<div class="tip-box">定时任务由 worker 内置调度执行（容器内，不再依赖宿主机 crontab）。修改时刻保存后下一轮检查即生效，无需重启；总开关关闭后只有「任务状态」页的手动触发会执行。</div>' +
+    '<div style="margin-top:6px;font-size:13px">执行情况与手动重跑请见 <a data-act="goto-tasks">任务状态</a>（执行记录 / 回测队列 / 限流重跑）。</div>' +
+    '<div class="row" style="margin-top:12px">' +
+      '<button class="btn btn-primary" data-act="save-sys">保存系统配置</button>' +
+      '<button class="btn" data-act="reset-sys">恢复默认</button>' +
+    '</div>' +
+    '<div style="margin-top:10px">' + alertBox(state.sysMsg ? state.sysMsg.type : '', state.sysMsg ? state.sysMsg.text : '', 'sys') + '</div>';
+
+  return card('<span>系统配置</span><span class="sub" style="font-size:12px;font-weight:400">刷新间隔 / 数据保留 / 数据源开关 · 保存即时生效，无需重启</span>', body);
+}
+
+/* ============ 渲染 ============ */
+function renderTabs() {
+  document.getElementById('tabs').innerHTML = TABS.map((t) =>
+    '<div class="tab ' + (state.tab === t.key ? 'active' : '') + '" data-tab="' + t.key + '">' + t.label + '</div>'
+  ).join('');
+}
+function renderPane() {
+  const pane = { rules: paneRules, llm: paneLlm, system: paneSystem }[state.tab] || paneRules;
+  document.getElementById('pane').innerHTML = pane();
+}
+function render() {
+  renderTabs();
+  renderPane();
+}
+
+/* ============ 交互 ============ */
+let toastTimer = null;
+function toast(text) {
+  const el = document.getElementById('toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+function applyHash() {
+  const h = (location.hash || '#/settings').split('?')[0];
+  if (h === '#/settings/tasks') {
+    // 原型：任务状态页不在本页签内，保持现状由独立路由承接
+    state.tab = 'rules';
+    toast('原型：任务状态为独立页面（#/settings/tasks），不属于本页三个页签');
+    return;
+  }
+  let tab = HASH2TAB[h];
+  if (!tab) {
+    tab = 'rules';   // 未知子路径回落规则与研判
+  }
+  state.tab = tab;
+}
+
+document.addEventListener('click', (e) => {
+  const tabEl = e.target.closest('[data-tab]');
+  if (tabEl) {
+    const t = TABS.find((x) => x.key === tabEl.dataset.tab);
+    if (t) {
+      if (state.tab === t.key) return;
+      state.tab = t.key;
+      if (location.hash !== t.hash) location.hash = t.hash;   // 写回 hash，刷新/前进后退保持
+      render();
+    }
+    return;
+  }
+  const menuEl = e.target.closest('[data-menu]');
+  if (menuEl) {
+    if (menuEl.dataset.menu === 'settings') {
+      if (location.hash !== '#/settings') location.hash = '#/settings';
+      state.tab = 'rules'; render();
+    } else {
+      toast('原型仅演示「规则与研判」页');
+    }
+    return;
+  }
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act;
+
+  if (act === 'close-msg') {
+    state[el.dataset.k + 'Msg'] = null; render(); return;
+  }
+  if (act === 'goto-indicators') { toast('原型：跳转 #/backtest/indicators（回测管理 → 指标管理）'); return; }
+  if (act === 'goto-tasks') { toast('原型：跳转 #/settings/tasks（任务状态）'); return; }
+
+  if (act === 'toggle-llm') {
+    state.llm.enabled = !state.llm.enabled;
+    toast(state.llm.enabled ? '已开启 LLM 研判（未保存）' : '已关闭 LLM 研判（未保存）');
+    render(); return;
+  }
+  if (act === 'toggle-source') {
+    const k = el.dataset.k;
+    state.sys.sources_enabled[k] = !state.sys.sources_enabled[k];
+    render(); return;
+  }
+  if (act === 'save-rules') {
+    // 模拟：只提交 rules；权重和校验演示
+    const sum = Number(state.rules.w_fund) + Number(state.rules.w_val) + Number(state.rules.w_tech);
+    if (Math.abs(sum - 1) > 1e-6) {
+      state.ruleMsg = { type: 'error', text: '权重之和必须等于 1（当前 ' + sum.toFixed(2) + '），保存被拒绝' };
+    } else {
+      state.ruleMsg = { type: 'success', text: '规则已保存（生成新版本），下次运行生效' };
+    }
+    render(); return;
+  }
+  if (act === 'reset-rules') {
+    state.rules = JSON.parse(JSON.stringify(RULE_DEFAULTS));
+    state.ruleMsg = { type: 'info', text: '已恢复默认规则（LLM 配置不受影响）' };
+    render(); return;
+  }
+  if (act === 'save-llm') {
+    state.llm.api_key_set = state.llm.api_key_set || !!state.llm.api_key;
+    state.llm.api_key = '';   // 保存后清空输入框，回到「留空保持不变」语义
+    state.llmMsg = { type: 'success', text: 'LLM 配置已保存，下次研判生效' + (state.llm.api_key_set ? '（API Key 保持原值）' : '') };
+    render(); return;
+  }
+  if (act === 'test-llm') {
+    state.llmMsg = { type: 'success', text: 'LLM 连接成功（' + (state.llm.model || 'deepseek-chat') + '，耗时 1.24s）' };
+    render(); return;
+  }
+  if (act === 'refresh-stats') { render(); toast('统计已刷新'); return; }
+  if (act === 'save-sys') {
+    state.sysMsg = { type: 'success', text: '系统配置已保存（刷新间隔/新闻调度/源开关即时生效，无需重启）' };
+    render(); return;
+  }
+  if (act === 'reset-sys') {
+    state.sys = JSON.parse(JSON.stringify(SYS_DEFAULTS));
+    state.sysMsg = { type: 'info', text: '已填入默认值（尚未保存，点「保存系统配置」生效）' };
+    render(); return;
+  }
+});
+
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (el.dataset.rule) {
+    state.rules[el.dataset.rule] = el.value === '' ? '' : Number(el.value);
+    if (el.dataset.rule) state.ruleMsg = null;
+  } else if (el.dataset.llm) {
+    state.llm[el.dataset.llm] = el.value;
+    state.llmMsg = null;
+  } else if (el.dataset.sys) {
+    state.sys[el.dataset.sys] = el.value === '' ? '' : Number(el.value);
+    state.sysMsg = null;
+  }
+});
+
+document.addEventListener('change', (e) => {
+  if (e.target.dataset && e.target.dataset.act === 'stat-days') {
+    state.statDays = Number(e.target.value);
+    render();   // 切换天数即时重拉统计（原型用本地模拟数据）
+  }
+});
+
+window.addEventListener('hashchange', () => {
+  const before = state.tab;
+  applyHash();
+  render();
+});
+
+/* 初始化：按 URL hash 落地页签 */
+applyHash();
+render();
+if (!location.hash) history.replaceState(null, '', '#/settings');
+</script>
+</body>
+</html>
