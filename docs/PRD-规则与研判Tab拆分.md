@@ -24,6 +24,15 @@
 | 6 | 页面标题 | `h2` 固定「规则与研判」（与侧栏菜单、面包屑一致），不随页签变化；页签承担板块区分 |
 | 7 | 本期范围 | 仅前端信息架构 + 一处处存量缺陷顺带修复（API Key 掩码回填，见 §3.3）；**不改**阈值项、接口语义、数据表 |
 
+## 0.2 落地状态（2026-12-29 已实现）
+
+| 项 | 结果 |
+|---|---|
+| 前端 | `settings.js` 改为页签容器，新增 `settings-rules.js` / `settings-llm.js` / `settings-system.js`；`router.js` 产出 `params.tab`；`main.js` 注册三个新组件；`npm run build` 通过（模板预编译 0 失败） |
+| 后端 | `GET /api/settings` 不再下发 `api_key` 掩码串（返回空串 + `api_key_set`）；`POST /api/settings` 未改 |
+| 测试 | 新增 `build/test/render-smoke-settings.js`（15 个场景全过）；`render-smoke-indicators.js` 的设置相关场景改走对应页签路由后全部通过；`render-smoke.js` / `render-smoke-m2m3.js` / `render-smoke-watchlist.js` 均通过 |
+| 后端接口验证 | 用隔离 stub 单测验证：GET 不下发掩码、留空 key 保留原值、只存 llm 不写规则、只存 rules 不写 llm、`reset_rules` 不触碰 llm、`test_llm` 回落已存 key（17 项全过）；`deploy/test/verify_app_split.py` 补一条「不下发 api_key 掩码串」断言，需 MySQL 环境在部署侧复跑 |
+
 ## 1. 背景与现状
 
 | 项 | 现状 |

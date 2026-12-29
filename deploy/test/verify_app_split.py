@@ -140,6 +140,8 @@ sj = r.get_json() or {}
 check("/api/settings 含 rules/llm/defaults",
       all(k in sj for k in ("rules", "llm", "defaults")))
 check("/api/settings 对 api_key 脱敏", "api_key_set" in (sj.get("llm") or {}))
+# 2026-12-29 规则与研判页签拆分：掩码串不再下发（前端回传真 key 会被覆盖），只留 api_key_set
+check("/api/settings 不下发 api_key 掩码串", (sj.get("llm") or {}).get("api_key") == "")
 
 print("\n" + "=" * 70)
 print("E. CSRF 保护（写接口必须校验）")

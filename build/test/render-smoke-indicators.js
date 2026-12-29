@@ -492,11 +492,21 @@ const scenarios = [
     ],
   },
   {
+    // 规则与研判页签拆分（docs/PRD-规则与研判Tab拆分.md）：#/settings 默认落规则页签
     hash: '#/settings', wait: 700,
     checks: [
       ['设置页迁移提示', t => t.includes('规则阈值已接入版本管理')],
       ['指标管理跳转链接', t => t.includes('回测管理 → 指标管理')],
-      ['LLM 配置仍在', t => t.includes('LLM 研判配置')],
+      ['三个页签齐全', t => t.includes('规则与研判') && t.includes('LLM 研判配置') && t.includes('系统配置')],
+      ['规则页签内容', t => t.includes('三层权重与方向阈值') && t.includes('基本面规则')
+        && t.includes('估值规则') && t.includes('技术面规则') && t.includes('大盘与回测')],
+      ['规则保存/恢复默认按钮', t => t.includes('保存规则') && t.includes('恢复默认规则')],
+      ['默认页签不渲染系统配置', t => !t.includes('保存系统配置')],
+    ],
+  },
+  {
+    hash: '#/settings/system', wait: 700,
+    checks: [
       ['系统配置卡片', t => t.includes('系统配置') && t.includes('保存即时生效，无需重启')],
       ['5 个数值字段', t => t.includes('指数刷新(秒)') && t.includes('自选刷新(秒)')
         && t.includes('新闻拉取(秒)') && t.includes('新闻保留(天)') && t.includes('回测保留(条)')],
@@ -507,7 +517,7 @@ const scenarios = [
       }],
       ['4 个数据源开关', t => t.includes('东方财富') && t.includes('腾讯财经')
         && t.includes('同花顺') && t.includes('国外 RSS')],
-      // 设置页另有 LLM enabled 开关，须限定在系统配置卡片内数
+      // 页签保活后系统卡片与 LLM 卡片可能同时在 DOM（隐藏），须限定在系统配置卡片内数
       ['源开关组件渲染 4 个', (t, w) => {
         const card = [...w.document.querySelectorAll('.ant-card')].find(c => {
           const h = c.querySelector('.ant-card-head-title');
@@ -523,7 +533,7 @@ const scenarios = [
     ],
   },
   {
-    hash: '#/settings', wait: 700,
+    hash: '#/settings/system', wait: 700,
     checks: [['系统配置就绪', t => t.includes('保存系统配置')]],
     actions: [
       // 改指数刷新 20→30，摘除同花顺开关，点保存 → 断言 POST 携带完整配置
@@ -747,7 +757,7 @@ const scenarios = [
 
   // ---------- §9.1 LLM 调用统计卡片 ----------
   {
-    hash: '#/settings', wait: 900,
+    hash: '#/settings/llm', wait: 900,
     before: () => { llmStatsMode = 'full'; },
     checks: [
       ['统计卡片标题', t => t.includes('LLM 调用统计')],
@@ -785,7 +795,7 @@ const scenarios = [
     ],
   },
   {
-    hash: '#/settings', wait: 900,
+    hash: '#/settings/llm', wait: 900,
     before: () => { llmStatsMode = 'empty'; },
     checks: [
       ['无记录显示空态', t => t.includes('暂无 LLM 调用记录')],

@@ -45,7 +45,13 @@ export function parseRoute() {
     return { name: 'backtest', params: { tab: seg[1] === 'accuracy' ? 'accuracy' : 'tasks' } };
   }
   // PRD §4.1：任务状态是「配置管理」第三块 → #/settings/tasks
-  if (name === 'settings' && seg[1] === 'tasks') return { name: 'tasks', params: {} };
+  if (name === 'settings') {
+    if (seg[1] === 'tasks') return { name: 'tasks', params: {} };
+    // 规则与研判页签（docs/PRD-规则与研判Tab拆分.md）：#/settings 空段与 /rules 都落规则页签，
+    // 未知子路径同样回落规则页签，避免 activeKey 无匹配导致页签全灰
+    const tab = ['llm', 'system'].includes(seg[1]) ? seg[1] : 'rules';
+    return { name: 'settings', params: { tab } };
+  }
   return { name, params: { id: seg[1], market: seg[1], code: seg[2] } };
 }
 

@@ -31,6 +31,9 @@ import { BacktestDetail } from './pages/backtest-detail.js';
 import { BacktestCompare } from './pages/backtest-compare.js';
 import { Indicators } from './pages/indicators.js';
 import { Settings } from './pages/settings.js';
+import { SettingsRules } from './pages/settings-rules.js';
+import { SettingsLlm } from './pages/settings-llm.js';
+import { SettingsSystem } from './pages/settings-system.js';
 import { Tasks } from './pages/tasks.js';
 import { ValueAnalysis } from './pages/value-analysis.js';
 import { Masters } from './pages/masters.js';
@@ -42,7 +45,8 @@ app.use(Antd);
 for (const [name, comp] of Object.entries({
   LoginPage, AppLayout, Home, KlinePanel, RunsList, ReportDetail, StockDetail,
   Pool, Watchlist, Groups, AddWatchModal, BacktestHub, Backtest, BacktestTasks,
-  BacktestDetail, BacktestCompare, Indicators, Settings, Tasks, ValueAnalysis, Masters,
+  BacktestDetail, BacktestCompare, Indicators, Settings, SettingsRules, SettingsLlm,
+  SettingsSystem, Tasks, ValueAnalysis, Masters,
 })) {
   app.component(name, comp);
 }

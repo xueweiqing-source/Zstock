@@ -26,11 +26,13 @@ bp = Blueprint("settings", __name__)
 def api_settings_get():
     rules = C.load_rules()
     llm = C.load_llm_config()
-    masked = dict(llm)
-    key = masked.get("api_key") or ""
-    masked["api_key_set"] = bool(key)
-    masked["api_key"] = (key[:8] + "…" + "*" * min(8, max(0, len(key) - 12))) if len(key) > 12 else ("已配置" if key else "")
-    return jsonify({"rules": rules, "llm": masked, "defaults": C.DEFAULT_RULES})
+    key = llm.get("api_key") or ""
+    out = dict(llm)
+    out["api_key_set"] = bool(key)
+    # 不下发掩码串：前端把掩码当真实 key 回传保存会把真 key 覆盖掉
+    # （拆页签后 LLM 配置单独保存更频繁，这里必须返回空串，留空 = 保持不变）
+    out["api_key"] = ""
+    return jsonify({"rules": rules, "llm": out, "defaults": C.DEFAULT_RULES})
 
 
 @bp.route("/api/settings", methods=["POST"])

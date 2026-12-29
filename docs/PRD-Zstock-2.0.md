@@ -143,7 +143,7 @@ Zstock 1.x 是「每日一期预测报告」系统：22:00 定时跑 pipeline（
 **状态：报告池路由已实现（2026-12-10）** —— `#/reports` / `#/reports/<run_id>` 上线，
 `#/runs` / `#/report/<id>` 保留兼容别名，与首页预测栏双向期号联动（详见 §7）。
 
-**状态：规则与研判页签化（2026-12-29）** —— `#/settings` 按能力拆为 3 个页签：
+**状态：规则与研判页签化已实现（2026-12-29）** —— `#/settings` 按能力拆为 3 个页签：
 规则与研判（`#/settings`，默认）/ LLM 研判配置（`#/settings/llm`）/ 系统配置（`#/settings/system`），
 页签样式对齐回测页，状态写入 hash；`#/settings/tasks` 仍为独立任务状态页。
 细则见 `docs/PRD-规则与研判Tab拆分.md`，原型 `docs/prototype/settings-tabs.html`。
